@@ -151,15 +151,33 @@ Asking instead of guessing is not a setting. It is the point.
 
 ## How it compares
 
-1,500 questions the library had never seen, written in five styles (sloppy typing, combined forms, traps, voice dictation, rare time words) and checked against a hand-written answer key:
+1,500 questions none of these libraries had seen, written in five styles (sloppy typing, combined forms, traps, voice dictation, rare time words) and checked against one hand-written answer key. Same text, same clock, same time zone for everyone.
 
-| | calendo | chrono-node 2.10.3 |
-|---|---:|---:|
-| Right | **79%** | 24% |
-| Wrong date or a guess | **5%** | 48% |
-| Silent where there was a date or a question | **6%** | 27% |
+<p align="center"><img src="assets/benchmark.svg" alt="calendo gets 80% right with 5% wrong; the other libraries get between 14% and 30% right with 8% to 59% wrong" width="100%"></p>
 
-chrono-node is an excellent, multilingual library built for a different job: finding dates in text and returning its best guess. calendo is English only for now, and it is built for the cases where a wrong guess costs you. More libraries are joining this comparison.
+| Library | Right | Wrong or guessed | Silent |
+|---|---:|---:|---:|
+| **calendo** | **80%** | **5%** | **6%** |
+| compromise-dates 3.12 | 30% | 41% | 29% |
+| chrono-node 2.10.3 | 24% | 48% | 27% |
+| sherlockjs 1.4.2 | 21% | 55% | 24% |
+| dateparser 1.5.1 (Python) | 20% | 57% | 23% |
+| sugar-date 2.0.6 | 20% | 8% | 72% |
+| parsedatetime 2.6 (Python) | 18% | 59% | 23% |
+| dateutil 4.0, fuzzy (Python) | 14% | 41% | 45% |
+| any-date-parser 2.2.4 | 14% | 52% | 34% |
+
+The rest of calendo's answers are questions where the key expected a direct answer: not wrong, just one click more.
+
+<details>
+<summary>How this was measured</summary>
+
+- Every library gets the whole question as written, the way a user types it, read in its best mode: text search where it has one (chrono-node, dateparser, compromise-dates, sherlockjs, parsedatetime, dateutil with fuzzy parsing), whole-string parsing otherwise (sugar-date, any-date-parser).
+- When a library says how precise its answer is (a month, a week, a year), that is read as the whole period. A right period with a different precision counts as right.
+- None of the other libraries can ask. Where the key says a person would have to ask, an answer counts as a guess.
+- These libraries are good at what they were built for: finding dates in text in many languages, or parsing date strings. calendo is English only for now and built for one job: never return a date it is not sure of.
+
+</details>
 
 ## How it is tested
 
