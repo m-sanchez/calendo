@@ -1,84 +1,195 @@
-# calendo
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/banner-dark.svg">
+    <img src="assets/banner-light.svg" alt="calendo: plain English in, exact dates out. When it isn't sure, it asks." width="100%">
+  </picture>
+</p>
 
-**Plain English in, exact dates out. When it isn't sure, it asks.**
+<p align="center">
+  <img src="https://img.shields.io/badge/license-MIT-0d9488" alt="MIT licence">
+  <img src="https://img.shields.io/badge/TypeScript-strict-3178c6" alt="TypeScript strict">
+  <img src="https://img.shields.io/badge/tests-7%2C200%2B-0d9488" alt="7,200+ tests">
+  <img src="https://img.shields.io/badge/guesses-never-111827" alt="never guesses">
+</p>
 
-![license: MIT](https://img.shields.io/badge/license-MIT-blue) ![language: TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6) ![status: first release in progress](https://img.shields.io/badge/status-first%20release%20in%20progress-orange)
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#see-it-read">See it read</a> ·
+  <a href="#it-asks-instead-of-guessing">Questions</a> ·
+  <a href="#every-convention-is-a-setting">Settings</a> ·
+  <a href="#how-it-compares">Benchmark</a> ·
+  <a href="#faq">FAQ</a>
+</p>
 
-calendo reads the dates people actually write, like *"last month"*, *"the 3 days before last Friday"*, *"yday noon-now"*, *"Q3'23"* or *"two weeks and a day ago"*, and gives back exactly one of three things:
+> **First release on its way.** The code, the full docs and a live demo page land here within hours.
 
-| You get | When | Example |
+---
+
+Date parsers share one habit: **they guess**. *"Last month"* turns into a single day. *"At 5"* quietly becomes five in the morning. A colleague called *May* becomes the 1st of May. Nobody notices until the numbers are wrong.
+
+**calendo doesn't guess.** Give it what a person typed and it returns exactly one of three things:
+
+| | You get | When |
 |---|---|---|
-| **a period** | there is one sensible reading | *"calls last month"* → 1 to 30 November 2026, precision month |
-| **a question** | there is more than one | *"texts at 5"* → 05:00 or 17:00? Both are ready to pick |
-| **nothing** | there is no date in the text | *"who did Lena text the most?"* → no date |
+| ✅ | **a period** | the text has one sensible reading: exact start, exact end, and how precise it is |
+| ❓ | **a question** | it has more than one: the words in doubt, the options as exact periods, often a suggestion |
+| ⬜ | **no date** | there is no date in the text, even when it is full of numbers and names |
 
-It never guesses. A wrong date that looks right is worse than a short question, so when calendo is not sure, it says what it is unsure about, offers the exact options, and often a suggestion.
+Search boxes, chatbots, report filters, log queries, spreadsheet assistants: anywhere people type when they mean, calendo turns it into a range you can trust, or a question you can show.
 
-## A quick look
+## Quick start
+
+```bash
+npm install github:m-sanchez/calendo
+```
 
 ```ts
 import { read } from "calendo";
 
 const options = { now: "2026-12-07T12:00:00+01:00", timeZone: "Europe/Paris" };
 
-read("calls last month", options);
+read("sales last month", options);
 // { kind: "period", start: "2026-10-31T23:00:00.000Z", end: "2026-11-30T23:00:00.000Z",
-//   precision: "month", text: "last month", ... }
+//   precision: "month", label: "1 Nov 2026 to 30 Nov 2026", text: "last month", ... }
 
-read("texts at 5", options);
-// { kind: "question", reason: "bare-hour", words: "at 5",
-//   text: "\"at 5\" can mean 05:00 or 17:00. Which time do you mean?", options: [ ... ] }
+read("the invoice from 03/04/2026", options);
+// { kind: "question", reason: "numeric-order", words: "from 03/04/2026",
+//   text: "\"from 03/04/2026\" can be read two ways: \"3 April 2026\" or \"4 March 2026\". Which day do you mean?",
+//   options: [ { label: "3 April 2026", ... }, { label: "4 March 2026", ... } ] }
 
-read("who did Lena text the most?", options);
+read("upgrade to version 4.2.1", options);
 // { kind: "none" }
 ```
 
-`end` is exclusive and every time comes in UTC with the local time alongside.
+Every period has an exclusive `end`, comes in UTC with the local times alongside, and carries a `rule` that says in plain words how it was read.
+
+## See it read
+
+Real results, read on Monday 7 December 2026 at 12:00 in Paris.
+
+| You write | calendo reads |
+|---|---|
+| `sales last month` | 1 Nov to 30 Nov 2026 |
+| `orders from the 3 days before last Friday` | 1 Dec to 3 Dec 2026 |
+| `expenses for the fortnight ending yesterday` | 23 Nov to 6 Dec 2026 |
+| `tickets from noon yesterday to now` | 6 Dec 12:00 to 7 Dec 12:00 |
+| `the meeting two weeks and a day ago` | 22 Nov 2026 |
+| `the 2nd Monday of last month` | 9 Nov 2026 |
+| `errors in the past 90 minutes` | 10:30 to 12:00 today |
+| `revenue in Q3'23` · `H1 2025` | Jul to Sep 2023 · Jan to Jun 2025 |
+| `the first trimester of 2025` | Jan to Mar 2025 |
+| `yesterdy` · `yday` · `lastweek` · `LAST WEEK` | typos, shorthand and caps, read as meant |
+| `payments on April ate` | 8 Apr 2026 (a dictated "eighth") |
+| `logins between 2 and 4pm UTC yesterday` | 6 Dec 14:00 to 16:00 UTC |
+| `the standup at 9:00 New York time yesterday` | 6 Dec 09:00 in New York |
+
+And just as important, what it leaves alone:
+
+| You write | calendo reads |
+|---|---|
+| `a 90-minute meeting` | no date: a duration |
+| `upgrade to version 4.2.1` | no date: a version |
+| `Is May joining us?` | no date: a name |
+| `the top 10 customers` | no date: a count |
+| `the iPhone 15 launch` | no date: a product |
+
+## It asks instead of guessing
+
+When there is more than one reading, calendo says exactly what it is unsure about. Each question carries the words in doubt, the options as exact periods where they exist, and a suggestion where one makes sense. Your app can turn that into a one-click date picker.
+
+| You write | calendo asks | and offers |
+|---|---|---|
+| `the invoice from 03/04/2026` | 3 April or 4 March? | both, as exact days |
+| `open tickets until Friday` | Friday 4 or Friday 11 December? | both, as exact days |
+| `the meeting at 5` | 05:00 or 17:00? | |
+| `orders from early March` | which days? | suggests 1 to 10 March |
+| `photos from around 5 May` | which days? | suggests 3 to 7 May |
+| `errors yesterday morning` | which hours? | suggests 06:00 to 12:00 |
+| `sales until 2019` | from when? | |
+
+The reasons are a fixed list your code can switch on: `numeric-order`, `bare-hour`, `next-weekday`, `vague-period`, `part-of-day`, `from-when`, `event-relative`, `several-dates`, `alternatives`, `exclusion`, `named-period`, `time-zone` and more.
 
 ## What it reads
 
-- **Everyday dates**: today, yesterday, last week, this quarter, H1 2025, the past 90 minutes, since March, until Friday.
-- **Composed forms**: *the 3 days before last Friday*, *a fortnight ending yesterday*, *the first 2 weeks of March*, *Monday of the week before last*, *from noon yesterday to now*.
-- **Sloppy typing**: typos (*yesterdy*, *lsat wek*), glued words (*lastweek*, *3daysago*), chat shorthand (*yday*, *tmrw*, *b4*, *thru*), ALL CAPS.
-- **Voice dictation**: spoken numbers and clock times (*half seven*, *twenty twenty four*), sound-alikes (*April ate* is 8 April), corrections said out loud (*last Tuesday, no, Wednesday*).
-- **Time zones**: *between 2 and 4pm UTC yesterday*, *9:00 New York time*.
-- **A word list of 400+ time words** with plurals, short forms and chat spellings: fortnight, trimester, semester, decade, weeknight, business day.
-- **What is not a date**: durations, versions, counts, names and labels are left alone.
-
-## It asks precise questions
-
-Not *"I could not read that"*, but the exact doubt: which hour (*at 5*), which midnight, which of two dates (*03/04*), from when (*until 2019*), which period (*recently*, *around March*), which week, which zone. Each question carries the words it is about, the options as exact periods, and a suggestion where one makes sense (*early March* suggests 1 to 10 March). That makes a date picker in your app a one-click answer.
+- **Everyday dates**: today, yesterday, this quarter, H1 2025, the week before last, since March, until Friday.
+- **Composed forms**: windows at an anchor, lengths before or after a day, the first or last N units of a period, whole units counted back, ranges between any two dates or times.
+- **Sloppy typing**: typos, glued words, chat shorthand (`yday`, `tmrw`, `thru`, `wk`, `mths`), ALL CAPS.
+- **Voice dictation**: sound-alike numbers (`April ate`, `the forth of March`).
+- **Time zones**: UTC, GMT, offsets and city names, with daylight saving handled.
+- **A vocabulary of 400+ time words** with plurals, short forms and chat spellings: fortnight, trimester, semester, decade, weeknight, business day. A unit word it does not know makes it ask; it never drops it.
+- **What is not a date**: durations, versions, counts, ids, products and names stay untouched.
 
 ## Every convention is a setting
 
+Teams disagree on what a week is. calendo lets you say so.
+
+```ts
+read("revenue in fiscal Q1", {
+  now: new Date(),
+  timeZone: "America/New_York",
+  conventions: {
+    weekStart: "sunday",
+    fiscalYear: { startMonth: 10 },
+    workingDays: ["monday", "tuesday", "wednesday", "thursday", "friday"]
+  }
+});
+```
+
 | Setting | Default |
 |---|---|
-| First day of the week | Monday |
-| "Last 7 days" includes today | yes |
-| "2 months ago" means | the whole month (or the same day) |
-| A weekday alone ("on Friday") | the most recent one (or the coming one) |
-| Hours of morning, afternoon, evening, night | configurable |
-| Working days, so "business day" reads instead of asking | not set |
-| Fiscal year start, so "fiscal Q1" reads instead of asking | not set |
-| Named days with fixed dates | a starter list, extendable |
+| `weekStart` | Monday |
+| `rollingIncludesToday` ("last 7 days" includes today) | yes |
+| `unitsAgo` ("2 months ago") | the whole calendar month, or the same day |
+| `weekdayAlone` ("on Friday") | the most recent one, or the coming one |
+| `dayPartHours` | the hours of morning, afternoon, evening and night |
+| `workingDays` | not set: "business day" is asked about |
+| `fiscalYear` | not set: "fiscal Q1" is asked about |
+| `namedDays` | a starter list of fixed-date days, extendable |
+| `suggestions` | what a date picker is pre-filled with |
 
 Asking instead of guessing is not a setting. It is the point.
 
 ## How it compares
 
-On 1,500 questions it had never seen before, written in five styles (sloppy typing, combined forms, traps, voice dictation, rare time words) and checked against an answer key:
+1,500 questions the library had never seen, written in five styles (sloppy typing, combined forms, traps, voice dictation, rare time words) and checked against a hand-written answer key:
 
 | | calendo | chrono-node 2.10.3 |
-|---|---|---|
+|---|---:|---:|
 | Right | **79%** | 24% |
 | Wrong date or a guess | **5%** | 48% |
-| Said nothing where there was a date or a question | **6%** | 27% |
+| Silent where there was a date or a question | **6%** | 27% |
 
-chrono-node is a great library built for a different job: it finds dates in many languages and returns its best guess. calendo is English only for now and is built for the cases where a wrong guess costs you.
+chrono-node is an excellent, multilingual library built for a different job: finding dates in text and returning its best guess. calendo is English only for now, and it is built for the cases where a wrong guess costs you. More libraries are joining this comparison.
 
-## Status
+## How it is tested
 
-The first release is being put together right now. The code lands here within hours, followed by the full docs and a live demo page. English only for now; more languages later.
+- Every rule is written down first, in RULES.md, then turned into generated tests: **7,200+** of them, each sentence built from parts so a form works in every position, not only in one example.
+- Progress is measured on question sets the code has never seen, with one simple principle: a wrong date weighs more than a missing answer.
+
+## FAQ
+
+**Why not just return the most likely date?**
+Because a confident wrong date is the most expensive bug a date feature can have. A question costs the user one click.
+
+**Which languages?**
+English for now. More are planned.
+
+**What does "now" mean?**
+Whatever you pass. Results are reproducible: the same text, `now` and time zone always give the same answer.
+
+**Does it need a network or a model?**
+No. It is a plain TypeScript library with one dependency (`moment-timezone`).
+
+## Roadmap
+
+- Publish to npm
+- A live demo page
+- More languages
+- Move from `moment-timezone` to the Temporal API
+
+## Contributing
+
+Issues are welcome, especially "it read this wrong" and "it does not know this word". The method that keeps it honest: the rule first, then tests in your own wording, never a fix for one sentence.
 
 ## Licence
 
