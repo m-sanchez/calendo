@@ -1,0 +1,63 @@
+{
+  "name": "calendo",
+  "version": "0.1.0",
+  "description": "Reads dates in plain English into exact periods. When it is not sure, it asks.",
+  "keywords": [
+    "date",
+    "dates",
+    "date-parser",
+    "date-range",
+    "natural-language",
+    "nlp",
+    "english",
+    "time",
+    "timezone",
+    "period",
+    "parser"
+  ],
+  "homepage": "https://m-sanchez.github.io/calendo/",
+  "bugs": {
+    "url": "https://github.com/m-sanchez/calendo/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/m-sanchez/calendo.git"
+  },
+  "license": "MIT",
+  "author": "Miguel Sanchez",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "build:docs": "node scripts/build-docs.js",
+    "typecheck": "tsc --noEmit",
+    "test": "jest",
+    "prepare": "npm run build",
+    "format": "prettier --write ."
+  },
+  "dependencies": {
+    "moment-timezone": "^0.5.46"
+  },
+  "devDependencies": {
+    "@types/jest": "30.0.0",
+    "@types/node": "22.18.8",
+    "esbuild": "0.28.0",
+    "jest": "29.7.0",
+    "prettier": "3.4.2",
+    "ts-jest": "29.4.4",
+    "typescript": "5.7.3"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

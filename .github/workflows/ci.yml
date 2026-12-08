@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [18, 20, 22]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm install
+      - run: npm run typecheck
+      - run: npm run build
+      - name: Test every suite
+        if: matrix.node == 22
+        run: npm test
+      - name: Test without the generated suites, which run on Node 22
+        if: matrix.node != 22
+        run: npm test -- --testPathIgnorePatterns "/test/(round[0-9]+|grid|words)\.spec\.ts$"
+      - name: Check that docs/ matches the library and the README chart
+        if: matrix.node == 22
+        run: node scripts/check-docs.js

@@ -1,0 +1,44 @@
+name: A word it does not know
+description: A time word or phrase with one clear meaning that calendo asks about or misses.
+title: "Unknown word: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you. calendo reads a word only when it has one meaning as a date. If a word can mean two things, calendo asks, and that is on purpose; tell us both meanings anyway.
+  - type: input
+    id: word
+    attributes:
+      label: The word or phrase
+      placeholder: sennight
+    validations:
+      required: true
+  - type: textarea
+    id: sentences
+    attributes:
+      label: Sentences that use it
+      description: Two or three, the way people type or say them.
+      placeholder: |
+        sales in the last sennight
+        a sennight ago
+    validations:
+      required: true
+  - type: textarea
+    id: meaning
+    attributes:
+      label: What it means as a date
+      description: The exact period it names, for example "the 7 days up to and including today".
+    validations:
+      required: true
+  - type: input
+    id: usage
+    attributes:
+      label: Where it is used
+      description: A region, a trade or a field, if it is not everyday English.
+  - type: textarea
+    id: returned
+    attributes:
+      label: What calendo does now
+      description: The JSON from the live demo, or kind and reason.
+      render: json

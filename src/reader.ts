@@ -1,0 +1,7296 @@
+import moment from "moment-timezone";
+import { hijriMention } from "./hijri";
+import { fixedOffsetInstant, zoneNames, zones as calendarZones } from "./zones";
+import { KNOWN_WORDS, editDistance } from "./spelling";
+import {
+  correctDateWords,
+  normaliseDateWords,
+  type Correction,
+  rewrite,
+  typedSpan,
+  unchanged,
+  type Rewritten
+} from "./normalise";
+import { compose, type ComposeHost, type Span } from "./compose";
+import { maskRoles } from "./roles";
+import {
+  strayTimeWords,
+  unaccountedSpan,
+  unreadSpan,
+  zoneRemark
+} from "./accounting";
+import {
+  AMBIGUOUS_ZONES,
+  CODE_LINK,
+  CODE_NOUN,
+  CONTACT_BOOK,
+  CONTACT_FIELD,
+  FRACTION_NOUN,
+  FUNCTION_WORD,
+  LABEL_NOUN,
+  LISTED_WORD,
+  MONTH,
+  TIME_WORDS,
+  NAME_LIKE,
+  NAMING_NOUN,
+  NAMING_VERB,
+  NUMBER_WORD,
+  ORDINAL_THING,
+  PAIR_NOUN,
+  TIME_AHEAD,
+  READ_ZONE,
+  SHOWING_VERB,
+  WD,
+  ZONE_ABBREVIATION,
+  ZONE_OFFSETS,
+  numberOf,
+  timeWordDecision
+} from "./lexicon";
+import type { Civil } from "./civil";
+import { configuredForms } from "./configured-forms";
+import { conventions, conventionsKey, weekStartIndex } from "./conventions";
+
+export type Precision = "second" | "minute" | "day" | "week" | "month" | "year";
+
+export interface CalendarRange {
+  readonly start: string;
+  readonly end: string;
+  readonly startDay: string;
+  readonly endDay: string;
+  readonly zone: string;
+  readonly span: string;
+  readonly label: string;
+  readonly basis: "relative" | "inferred" | "explicit";
+  readonly anchor?: string;
+  readonly normalisation?: string;
+  readonly clock?: true;
+  readonly precision: Precision;
+  readonly endExclusive: string;
+}
+
+export type QuestionReason =
+  | "numeric-order"
+  | "weekday-today"
+  | "weekday-mismatch"
+  | "next-weekday"
+  | "vague-period"
+  | "part-of-day"
+  | "clock-day"
+  | "bare-hour"
+  | "event-relative"
+  | "backwards"
+  | "hijri"
+  | "several-dates"
+  | "from-when"
+  | "rolling-or-calendar"
+  | "exclusion"
+  | "invalid-date"
+  | "unread"
+  | "weekend"
+  | "named-period"
+  | "month-week"
+  | "part-of-period"
+  | "alternatives"
+  | "time-zone"
+  | "name-or-day";
+
+export type Outcome =
+  | {
+      readonly status: "resolved";
+      readonly clause: string;
+      readonly range: CalendarRange;
+    }
+  | {
+      readonly status: "clarify";
+      readonly span: string;
+      readonly reason: QuestionReason;
+      readonly choices?: readonly string[];
+    };
+
+export interface ContextRange {
+  readonly start: string;
+  readonly end: string;
+}
+
+const MONTHS = [
+  "january",
+  "february",
+  "march",
+  "april",
+  "may",
+  "june",
+  "july",
+  "august",
+  "september",
+  "october",
+  "november",
+  "december"
+];
+const WEEKDAYS = [
+  "sunday",
+  "monday",
+  "tuesday",
+  "wednesday",
+  "thursday",
+  "friday",
+  "saturday"
+];
+const ORD = "\\d{1,2}(?:st|nd|rd|th)?(?!\\d)";
+const YEAR = "\\d{4}(?!\\d|:\\d)";
+const NOT_COUNTED =
+  "(?!\\s*(?:times?|calls?|sms|messages?|texts?|contacts?|people|records?|hours?|hrs?|minutes?|mins?|[ap]\\.?m\\b|h\\b|o['’]?clock|days?|weeks?|months?|years?)\\b)";
+const SHORT_YEAR = `(?!,?\\s+\\d{2}(?![\\d:.])${NOT_COUNTED})`;
+const TWO_YEAR = `,?\\s+\\d{2}(?![\\d:.])${NOT_COUNTED}`;
+const APOSTROPHE_YEAR = ",?\\s*['’]\\d{2}(?!\\d)";
+const DMY = `(?:${WD}[.,]?\\s*)?(?:the\\s+)?${ORD}(?:\\s+of)?[\\s-]+${MONTH}(?:,?[\\s-]+${YEAR}|${APOSTROPHE_YEAR}|${TWO_YEAR})?${SHORT_YEAR}`;
+const MDY = `(?:${WD}[.,]?\\s*)?${MONTH}\\s*(?:the\\s+)?(?:\\d{1,2}(?:st|nd|rd|th)(?!\\d)|\\d{1,2}(?!\\d)${NOT_COUNTED})(?:(?:,\\s*|\\s+)${YEAR}|${APOSTROPHE_YEAR})?${SHORT_YEAR}`;
+const ISO_DAY = "\\d{4}-\\d{1,2}-\\d{1,2}(?![T\\d]|\\s+\\d{2}:)";
+const NUMERIC =
+  "(?:\\d{1,2}[/.-]\\d{1,2}[/.-](?:\\d{4}|\\d{2})|\\d{4}[/.]\\d{1,2}[/.]\\d{1,2})(?![\\d/.])";
+const NUMERIC_NO_YEAR =
+  "(?<=\\b(?:on|since|from|until|till|before|by|between|to|and)\\s)\\d{1,2}/\\d{1,2}(?![/\\d])";
+const RELATIVE_DAY =
+  "(?:today|yesterday|(?:the\\s+)?day\\s+before\\s+yesterday|(?:the\\s+)?day\\s+after\\s+tomorrow|tomorrow)";
+const MONTH_END = `(?:the\\s+)?(?:first|1st|last|final)\\s+day\\s+of\\s+(?:the\\s+month\\s+of\\s+)?(?:${MONTH}(?:,?\\s+${YEAR})?|(?:this|last|next|previous|the\\s+previous|the\\s+current|the)\\s+month)`;
+/** A date word that stands alone ends at a mark or a word it cannot count. */
+const FREE_AFTER = `(?![\\w])(?=\\s*(?:$|[,;:?!()]|\\.(?:\\s|$)|(?!of\\b)${FUNCTION_WORD}\\b))`;
+const ALONE_AFTER =
+  "(?![\\w])(?=\\s*(?:$|[,;:?!()]|\\.(?:\\s|$)|(?:with|near|for|via|per|versus|vs|please|pls|thanks|which|who|whom|whose|what|where|why|how|when|while|if|but|because|also|too|again|only|just|still|yet|though|although|unless|whether|without|against|did|does|do)\\b))";
+const MONTH_DAY_ALONE = `(?:(?:the\\s+)?\\d{1,2}(?:st|nd|rd|th)(?=\\s*(?:$|[.,;:?!()]|(?:at|from|between|and|to|until|till|through|onwards?|on|give|show|list|pull|get|find|tell|which|what|who|how|did|was|were|any)\\b))|(?<=\\b(?:(?:on|since|until|till|from|by|before|after|through|between|for)\\s+|(?:\\d{1,2}(?:st|nd|rd|th)|yesterday|today|tomorrow|${WD}|${MONTH})\\s*(?:to|and|&|-|–)\\s+)(?:the\\s+)?)(?:the\\s+)?\\d{1,2}(?:st|nd|rd|th)(?![\\w])(?!\\s+${ORDINAL_THING}))`;
+const COUNT_WORD = `(?:\\d{1,4}|${NUMBER_WORD})`;
+const WD_LONG =
+  "(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|tues|thurs?|fri)";
+const NTH =
+  "(?:first|second|third|fourth|fifth|last|final|1st|2nd|3rd|4th|5th)";
+const REL_MONTH_DAY = `(?:the\\s+)?\\d{1,2}(?:st|nd|rd|th)\\s+(?:of\\s+)?(?:the\\s+)?(?:(?:last|this|next|previous|current)\\s+)?month(?![\\w])|(?:last|this|next)\\s+month,?\\s+on\\s+the\\s+\\d{1,2}(?:st|nd|rd|th)`;
+const NTH_WD = `(?:the\\s+)?${NTH}\\s+${WD}\\s+(?:of|in)\\s+(?:${MONTH}(?:,?\\s+${YEAR})?(?:\\s+(?:of\\s+)?(?:last|this|next)\\s+year|\\s+${COUNT_WORD}\\s+years?\\s+ago|\\s+the\\s+year\\s+before\\s+last)?|(?:last|this|next)\\s+month|the\\s+month\\s+before\\s+last|(?:the\\s+)?(?:last|previous|this|next)\\s+year|${YEAR})`;
+const EDGE_DAY = `(?:the\\s+)?(?:first|1st|last|final|second[\\s-]to[\\s-]last)\\s+day\\s+of\\s+(?:${YEAR}|(?:the\\s+)?(?:last|this|next|previous|current)\\s+(?:year|week|quarter)|the\\s+(?:year|week|quarter))(?:,?\\s+${WD})?`;
+const UNIT_EDGE = `(?:the\\s+)?(?:start|beginning|end)\\s+of\\s+(?:(?:the\\s+)?(?:(?:last|this|next|previous|current)\\s+)?(?:week|month|quarter|year)|(?:last|this)\\s+${WD}|${DMY}|${MDY})`;
+const WEEK_WD = `(?:the\\s+)?${WD}\\s+(?:of\\s+)?(?:the\\s+)?(?:(?:last|this|next|previous)\\s+week|week\\s+before\\s+last|${COUNT_WORD}\\s+weeks?\\s+ago)|(?:(?:last|this|next|previous)\\s+week|${COUNT_WORD}\\s+weeks?\\s+ago),?\\s+(?:on\\s+)?(?:the\\s+)?${WD}|${WD}\\s+before\\s+last`;
+const WEEKDAY_DAY = `(?:(?:last|this|next|coming|previous)\\s+${WD}|(?<=\\b(?:on|since|until|till|from|to|by|before|after|starting|through|and)\\s+)${WD}|${WD_LONG})(?![\\w]|\\.\\w)(?!\\s*,?\\s*(?:the\\s+)?\\d{1,2}(?:st|nd|rd|th)?(?:\\s+(?:of\\s+)?${MONTH}|[/.-]\\d))`;
+const YEAR_REL_DAY = `(?:${ORD}(?:\\s+of)?[\\s-]+${MONTH}|${MONTH}\\s*(?:the\\s+)?${ORD}|(?:the\\s+)?(?:first|1st|last|final)\\s+day\\s+of\\s+${MONTH})(?![\\s,]*\\d{4}),?\\s+(?:of\\s+)?(?:(?:last|this|next)\\s+year|${COUNT_WORD}\\s+years?\\s+ago|the\\s+year\\s+before\\s+last)`;
+const BASE_DAY = `(?:${YEAR_REL_DAY}|${REL_MONTH_DAY}|${NTH_WD}|${EDGE_DAY}|${UNIT_EDGE}|${WEEK_WD}|${MONTH_END}|${DMY}|${MDY}|${ISO_DAY}|${NUMERIC}|${NUMERIC_NO_YEAR}|${RELATIVE_DAY}|${MONTH_DAY_ALONE}|${WEEKDAY_DAY})`;
+const ANCHOR_DAY = `(?:${BASE_DAY}|(?:the\\s+)?date\\s+${COUNT_WORD}\\s+(?:days?|weeks?|months?|years?)\\s+ago|(?:the\\s+)?(?:start|beginning|end)\\s+of\\s+(?:the\\s+)?(?:this|last|next|previous)\\s+(?:week|month|quarter|year))`;
+const OFFSET_DAY = `(?:(?:the\\s+)?(?:(?:first|next)\\s+)?(?:day|${WD})|(?:the\\s+day\\s+)?(?:exactly\\s+)?${COUNT_WORD}\\s+(?:days?|weeks?))\\s+(?:(?:immediately|right|directly|exactly)\\s+)?(?:before|after|following|preceding|prior\\s+to)\\s+(?:the\\s+)?${ANCHOR_DAY}`;
+const EXTRA_DAY = [
+  `(?<!\\b(?:and|plus|days?|weeks?|months?|years?),?\\s+)(?:an?|${COUNT_WORD})\\s+(?:days?|weeks?|months?|years?)\\s+(?:ago\\s+(?:yesterday|tomorrow)|back\\s+from\\s+(?:yesterday|today|tomorrow))`,
+  `this\\s+(?:very\\s+)?(?:day|date)\\s+${COUNT_WORD}\\s+years?\\s+ago`,
+  `(?:the\\s+)?eve\\s+of\\s+(?:the\\s+)?${BASE_DAY}`,
+  `${COUNT_WORD}\\s+${WD}s\\s+ago`,
+  `(?:the\\s+)?${WD}\\s+${COUNT_WORD}\\s+weeks?\\s+(?:before|after)\\s+${BASE_DAY}`,
+  `(?:the\\s+)?(?:second[\\s-]to[\\s-]last|middle)\\s+day\\s+of\\s+(?:${MONTH}(?:,?\\s+${YEAR}|\\s+(?:of\\s+)?(?:last|this|next)\\s+year)?|(?:last|this|next|the\\s+previous)\\s+month)`,
+  `(?:the\\s+)?(?:first|1st|last|final)\\s+day\\s+of\\s+the\\s+week\\s+before\\s+last`,
+  `(?:the\\s+)?\\d{1,2}(?:st|nd|rd|th)\\s+(?:of\\s+)?(?:(?:${COUNT_WORD})\\s+months?\\s+(?:ago|back)|the\\s+month\\s+before\\s+last)`
+].join("|");
+const DAY = BASE_DAY;
+const RELATIVE_DAY_PHRASE = new RegExp(
+  `(?<![\\w/.:-])(?<!\\b(?:second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|\\d{1,2}(?:st|nd|rd|th))\\s+)(?:${OFFSET_DAY}|${EXTRA_DAY})(?![\\w/]|:\\S)`,
+  "i"
+);
+const COLON_CLOCK =
+  "(?:\\d{1,2}:\\d{2}(?::\\d{2})?(?:\\s*[ap]\\.?m\\.?)?|\\d{1,2}\\s*[ap]\\.?m\\.?|\\d{1,2}h\\d{2}|noon|midnight)";
+const NOT_A_TIME =
+  "(?!\\s*(?:mb|gb|kb|tb|%|percent|hours?|hrs?|mins?|minutes?|secs?|seconds?|days?|km|kg|aed|usd|eur|dollars?|euros?|dirhams?)\\b)";
+const DOT_CLOCK = `(?<![$€£\\d.])\\d{1,2}\\.\\d{2}(?![\\d.])${NOT_A_TIME}`;
+const ZONE =
+  "(?:\\s*(?:UTC|GMT)(?:\\s*[+-]\\s*\\d{1,2}(?::?\\d{2})?)?|(?<=\\d)Z|\\s*\\+\\d{2}:?\\d{2}|\\s*@[A-Za-z_]+(?:\\/[A-Za-z_+-]+)+)(?![\\w])";
+const CLOCK = `(?:(?:${COLON_CLOCK}|${DOT_CLOCK})(?:${ZONE})?)`;
+const CLOCK_START = `(?:${CLOCK}|\\d{1,2}(?=\\s*(?:-|–|to|until|and)\\s*\\d{1,2}\\s*[ap]\\.?m))`;
+const BARE_HOUR = "\\d{1,2}(?:\\s*o['’]?clock)?(?![\\d:h.]|\\s*[ap]\\.?m)";
+const INSTANT =
+  "\\d{4}-\\d{2}-\\d{2}[T\\s]\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d+)?)?(?:Z|[+-]\\d{2}:?\\d{2}|\\s?(?:UTC|GMT))?";
+const TO = "\\s*(?:to|until|till|through|up\\s+to|and|-|–|\\.\\.)\\s*";
+const COUNT = `(\\d{1,4}|${NUMBER_WORD})`;
+const B = "(?<![\\w/.:-])";
+const E = "(?![\\w/]|:\\S)";
+/** Things a number counts: a year-like number before one of them is a count. */
+const COUNTED_NOUN =
+  "(?:calls?|sms|messages?|texts?|contacts?|records?|events?|times?|minutes?|hours?|seconds?|days?|people|persons?|numbers?|targets?|locations?|devices?|sims?|handsets?|phones?|photos?|pictures?|files?|e-?mails?|pings?|logins?|sessions?|entries|results?|rows?|items?|euros?|dollars?|pounds?|dirhams?|km|miles?|met(?:er|re)s?|bytes?|mb|gb|steps?|points?|units?|percent)\\b";
+/** A unit followed by a word that shifts a date is a length, not a rate. */
+const NOT_SHIFTED = `(?!\\s+(?:ago|back|hence|(?:earlier|later)(?!\\s+(?:this|last|that|today|yesterday|than)\\b|\\s+(?:in|on)\\s+(?:the\\s+)?(?:\\d|${WD}\\b|${MONTH}(?![\\w]))))\\b)`;
+
+const NOT_DATES = [
+  new RegExp(
+    `(?<![\\w'’-])(?:${[...TIME_WORDS]
+      .filter(
+        ([word, decision]) =>
+          decision.kind === "none" &&
+          /[\s-]/.test(word) &&
+          !/^(?:once|twice)\b/.test(word)
+      )
+      .map(([word]) => word.replace(/[\s-]+/g, "[\\s-]+"))
+      .join("|")})(?![\\w'’-])`,
+    "gi"
+  ),
+  /\b(?:version|ver\.?|v|build|release|firmware|os|ios|android|update|patch)\s*\d+(?:\.\d+)+\b/gi,
+  /\b\d{1,3}(?:\.\d{1,3}){3}\b/g,
+  /\b[0-9a-f]{2}(?::[0-9a-f]{2}){5}\b/gi,
+  /(?<![\w:.'’])(?!\d{1,2}\s*-\s*\d{1,2}\s+(?:19|20)\d{2}(?!\d))\+?\d(?:[\s-]?\d){7,}/g,
+  /\b24\s*\/\s*7\b/g,
+  /\b(?:longer|shorter|more|less|greater|fewer|over|under)\s+(?:than\s+)?\d+(?:\.\d+)?\s*(?:seconds?|secs?|minutes?|mins?|hours?|hrs?)\b(?!\s*,?\s*(?:\d|and\b|ago\b|back\b|leading\b|ending\b|up\s+to\b|before\b|until\b|till\b))/gi,
+  /(?<!\b(?:and|for|hours?|hrs?|last|past|next|first|final)\s+)\b\d+(?:\.\d+)?\s*(?:seconds?|secs?|minutes?|mins?|hours?|hrs?)\s+(?:long|calls?|or\s+(?:more|longer|less))\b/gi,
+  /\b(?:lasting|lasted)\s+\d+(?:\.\d+)?\s*(?:seconds?|secs?|minutes?|mins?|hours?|hrs?)\b/gi,
+  /[^\s"']+\.(?:wav|mp3|m4a|mp4|mov|csv|pdf|xlsx?|docx?|txt|jpe?g|png|gif|apk|zip|json|log|html?)\b/gi,
+  /\b(?:named|(?<=\b(?:file|contact|someone|somebody|person|thing|group|chat|folder|document|app|account|channel|one|is|was|alarm|note|reminder|event|playlist|album|song|tag|list|ringtone|shortcut|page)\s+)called|saved\s+as|label(?:led)?|labelled|file|ref(?:erence)?|case|part|version|alias|serial(?:s+(?:no.?|number))?|model|sku|ticket(?:\s+id)?|id|account|acct|parcel|imei|imsi|msisdn|number)\s*(?:is\s+)?[#:]?\s*(?:"[^"]*"|[+\w./-]*\d[+\w./-]*|[A-Z][\w-]*(?:\s+[A-Z0-9][\w-]*)*)/g,
+  /\b(?:named|saved\s+as|alias|(?<=\b(?:file|contact|someone|somebody|person|thing|group|chat|folder|document|app|account|channel|one|is|was|alarm|note|reminder|event|playlist|album|song|tag|list|ringtone|shortcut|page)\s+)called)\s+[A-Za-z]+(?:\s+\d{2,4}\b)?/gi,
+  /\b(?:duration|length|talk\s+time|longer\s+than|shorter\s+than|more\s+than|less\s+than)\s+(?:of\s+)?\d{1,2}:\d{2}(?::\d{2})?\b/gi,
+  /\b\d{1,2}:\d{2}(?::\d{2})?\s+(?:of\s+(?:talk|call|air)|long\b|minutes?\b)/gi,
+  /\ban?\s+\d{1,2}:\d{2}\s+(?:call|conversation)/gi,
+  /\d+(?:\.\d+)?\s*°\s*(?:\d+(?:\.\d+)?\s*[′'])?\s*(?:\d+(?:\.\d+)?\s*[″"])?\s*[NSEW]?/g,
+  /\b(?:lat(?:itude)?|lon(?:gitude)?|lng)\s*[:=]?\s*-?\d+(?:\.\d+)?/gi,
+  /-?\b\d+\.\d+\s*(?:north|south|east|west|[NSEW]\b)/gi,
+  /(?:[£$€]\s*\d+(?:\.\d+)?|\b\d+\.\d{2}\s*(?:euros?|dollars?|pounds?|dirhams?|aed|usd|eur|gbp)\b|\b(?:price|priced|cost|costs|paid|pay|quoting|quoted)\s+(?:of\s+)?\d+\.\d{2}\b|\bfor\s+\d+\.\d{2}(?![.\d])(?:\s*(?:euros?|dollars?|pounds?|dirhams?|aed|usd|eur|gbp)\b)?(?!\s*(?:[ap]\.?m|on|yesterday|today|tomorrow)\b))/gi,
+  /\b\d+(?:\.\d+)?\s*(?:km\/h|kmh|kph|mph|m\/s|km|kilomet(?:er|re)s?|miles?)\b/gi,
+  /\b\d{1,3}\s*\/\s*\d{1,3}(?=\s+(?:of|split|ratio)\b)|\b(\d{1,3})\/\1\b/gi,
+  /\b(?:score|scored|rated|rating)\s+\d+\s*[-/]\s*\d+\b/gi,
+  /(?<![\d/.:-])\d{1,2}\s*-\s*\d{1,2}(?=\s+(?:sims?|phones?|devices?|people|contacts?|numbers?|calls?|messages?|times?)\b)/gi,
+  /\b(?:(?:(?:about|around)\s+)?(?:the\s+)?(?:first|second|third|fourth|final|last|opening|closing|1st|2nd|3rd|4th)\s+)?(?:quarter|half|period|innings|set|round)\s+of\s+(?:the|a|this|that|his|her|their)\s+(?:match|game|fixture|final)\b|\b(?:score|goals?|points?)\s+(?:from|in)\s+the\s+(?:first|second|third|fourth|final)\s+(?:quarter|half|period)\b/gi,
+  /\b(?:\d{1,2}(?:st|nd|rd|th)|first|sixth|tenth)\s+of\s+[a-z]+\s+City\b/gi,
+  /\b(?:label(?:led)?|labelled|file|ref(?:erence)?|case|part|version|alias|ticket(?:\s+id)?|id|account|acct|parcel)\s*(?:is\s+)?[#:]?\s*(?:"[^"]*"|[+\w./-]*\d[+\w./-]*)/gi,
+  /\bbefore\s+I\s+forget\b/gi,
+  /\b(?:before|b4)\s+i\s+(?:forget|lose\s+(?:the\s+thread|track))\b/gi,
+  /\b(?:marked|record|room|gate|locker|port|extension|ext|rating|scale|code|seat|row|platform|flat|apt|unit|box|odds\s+of)\s+[A-Za-z]*\d[\w:/.-]*/gi,
+  /\b\d+\s*\/\s*\d+\s+(?:rating|stars?|odds|score)\b/gi,
+  /\b\d{1,2}:\d{3,}\b/g,
+  /\b(?:rated|rating\s+of|scored)\b[^?.!]{0,30}?\d+\s*\/\s*\d+/gi,
+  /\b\d{1,2}:\d{2}(?::\d{2})?\s+in\s+(?:duration|length)\b/gi,
+  /\bdifference\s+between\s+\w+\s+and\s+\w+/gi,
+  /\b(?:nicknamed|contact\s+under)\s+[A-Z][\w'’]*(?:\s+[A-Z][\w'’]*)*/g,
+  /\b(?:playlist|album|sticker\s+pack)\s+(?:called\s+|named\s+)?[\w'’]+(?:\s+[\w'’]+)?(?=\s+(?:with|to|from|on|in)\b|\s*[?.!,]|\s*$)/gi,
+  /\b\d{1,2}(?:st|nd|rd|th)?\s+[A-Z][a-z]+\s+(?:Ave|Avenue|St|Street|Rd|Road|Blvd|Lane|Ln|Square|Sq)\b/g,
+  /\b[\w’']+\s+o['’]clock\s+(?:emoji|icon)\b/gi,
+  /\b(?:12|24)\s*h(?:our|r)?\s+(?:toggle|setting|format|clock|mode)\b/gi,
+  /\b(?:sticker\s+pack|pack)\s+called\s+[A-Z][\w'’]*(?:\s+[A-Z][\w'’]*)*/g,
+  /\b(?:[QH][1-4]|(?:week|wk)\s*(?:no\.?\s*|number\s+|#\s*)?\d{1,2})\s+(?:report|summary|review|file|folder|deck|plan|results|notes|presentation|budget|roster|rota|schedule|sheet|timesheet|newsletter|digest)\b/gi,
+  new RegExp(
+    `\\b(?:tagged|marked|flagged|labell?ed)\\s+(?:as\\s+)?(?:["'][^"']*["']|[a-z][\\w-]*(?:\\s+(?!(?:${FUNCTION_WORD}|plus|minus|last|next|yesterday|today|tomorrow|tonight|${WD}|${MONTH})\\b)[a-z][\\w-]*){0,2}(?=\\s*(?:$|[?.!,])))|\\b(?:tagged|marked|flagged)\\s+(?:as\\s+)?[a-z][\\w-]*`,
+    "gi"
+  ),
+  /\b(?:with\s+(?:the\s+)?title|subject(?:\s+line)?(?:\s+(?:is|reads|says))?|heading|caption)\s*:?\s*(?:(?:re|fwd?)\s*:\s*)?["']?[\w']+/gi,
+  /\b(?:reads?|literally\s+(?:says?|said)|the\s+word)\s+["']?[\w']+["']?(?=\s+(?:in\s+(?:capitals|caps|full)|with\s+the|as\s+an?\b|spelled|written))/gi,
+  /\b(?:uses?|used)\s+[\w']+(?=\s+as\s+(?:an?\s+)?(?:discount|promo|coupon|code|password|keyword|nickname|tag|hashtag))/gi,
+  /\bput\s+[A-Z][\w']*(?:\s+[A-Z][\w']*)?(?=\s+(?:under|in|into|on)\s+(?:favou?rites|starred|the\s+list|speed\s+dial))/g,
+  /\b[\w']+(?:\s+[\w']+)?(?=\s+(?:is|was)\s+the\s+(?:file|document|note|email|message)\s+(?:title|name|subject))/gi,
+  /\b(?:which|what|per|by|each\s+(?=(?:hour|day|week|month)\s+of\b))\s+(?:(?:hour|time)\s+of\s+(?:the\s+)?day|day\s+of\s+(?:the\s+)?(?:week|month)|week\s+of\s+(?:the\s+)?(?:month|year)|weekdays?|weekends?|days?|hours?|weeks?|months?|years?|quarters?|minutes?|dates?|times?)\b(?!\s+(?:ago|back|before|after|later|earlier)\b)/gi,
+  /\b(?:busiest|quietest|peak|average|typical|usual|most\s+active|least\s+active|top|worst|best)\s+(?:(?:hour|time)\s+of\s+(?:the\s+)?day|day\s+of\s+(?:the\s+)?week|weekdays?|days?|hours?|weeks?|months?|times?)\b/gi,
+  /\b(?:(?<!\b(?:first|last|final|opening|closing|initial)\s+)(?:hour|time)\s+of\s+(?:the\s+)?day(?!\s+(?:before|after)\b)|(?<!\b(?:first|1st|last|final|middle|second|third|fourth|fifth|sixth|seventh)\s+)day\s+of\s+(?:the\s+)?week(?!\s+(?:before|after|of|starting|ending)\b))\b/gi,
+  /\b(?:daily|weekly|monthly|hourly|yearly|nightly)\b/gi,
+  /\b(?:serial(?:\s+(?:no\.?|number))?|imei|imsi|model|sku)\s*[#:]?\s*[\w./-]*\d[\w./-]*/gi,
+  /\b(?:named|titled|saved\s+as)\s+[A-Za-z][\w-]*(?:\s+\d{2,4}\b)?/gi,
+  /[\w/.-]*\d[\w/.-]*(?=\s+in\s+(?:its|the|his|her|their)\s+(?:alias|name|label|title)\b)/gi,
+  ...neverPatterns()
+];
+
+/** Named never-rules: rates, lengths used as a condition or a measure, labels, names. */
+function neverPatterns(): RegExp[] {
+  const count = `(?:\\d+(?:\\.\\d+)?|${NUMBER_WORD})`;
+  const small = "(?:seconds?|secs?|minutes?|mins?|hours?|hrs?)";
+  const unit =
+    "(?:second|minute|hour|day|night|week|fortnight|month|quarter|year)";
+  const notCounted =
+    "(?!\\s*,?\\s*(?:\\d|and\\b|ago\\b|back\\b|leading\\b|ending\\b|starting\\b|beginning\\b|at\\s+\\d|from\\s+\\d|up\\s+to\\b|before\\b|after\\b|until\\b|till\\b|earlier\\b|later\\b|either\\b))";
+  const dateWord = `(?:${WD}|${MONTH}|Q[1-4]|H[12]|today|tomorrow|yesterday|tonight|${NAME_LIKE})`;
+  const person = `(?:${WD}|${MONTH}|${NAME_LIKE})`;
+  const some =
+    "(?:(?:an?|any|no|some|two|three|four|another|the|his|her|their|only|just|one|\\d+|second|third|other|new|old|work|home|saved|listed)\\s+){0,4}";
+  const lengthLike =
+    "(?:st|nd|rd|th|[ap]\\.?m?|days?|weeks?|wks?|months?|mths?|years?|yrs?|hours?|hrs?|h|minutes?|mins?|seconds?|secs?)";
+  const code = `(?:(?!\\d+\\s?${lengthLike}\\b)(?=[A-Za-z0-9_-]*[A-Za-z])(?=[A-Za-z0-9_-]*\\d)[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)*|(?:${MONTH})\\s\\d{1,4}\\b(?!\\s*(?:st|nd|rd|th)\\b)|\\d[\\d/:.-]*(?![\\w])(?!\\s*(?:${lengthLike}|${MONTH})\\b|\\s*[:/.-]\\s*\\d))`;
+  const naming = `(?:${NAMING_NOUN}|${NAMING_VERB})`;
+  const labelled =
+    "(?:bus|tram|train|flight|route|channel|camera|tower|mast|sector|building|block|terminal|pier|dock|slot|bay|lane|exit|floor|level|suite|apartment|ward|cabin|deck|berth|episode|chapter|page|slide|appendix|annex|section|article|clause|agent|invoice|receipt|booking|reservation|batch|lot|shipment|sku|exhibit|docket|warrant|badge|plate)";
+  const notDatePart = `(?!\\s*(?:st|nd|rd|th|days?|weeks?|months?|years?|hours?|hrs?|minutes?|mins?|seconds?|secs?|[ap]\\.?m|${MONTH})\\b|\\s*[:/.-]\\s*\\d)`;
+  const tokenEnd = "(?=\\s|$|[?!,;)\\]]|\\.(?:\\s|$))";
+  return [
+    new RegExp(
+      `\\b(?:once|twice|thrice|${count}\\s+times?)\\s+(?:an?|per|each|every)\\s+${unit}\\b${NOT_SHIFTED}`,
+      "gi"
+    ),
+    new RegExp(
+      `\\b(?:longer|shorter|more|less|greater|fewer|over|under|above|below|exceeding|at\\s+least|at\\s+most)\\s+(?:than\\s+)?${count}\\s*${small}\\b${notCounted}`,
+      "gi"
+    ),
+    new RegExp(
+      `(?<!\\b(?:and|for|hours?|hrs?|last|past|next|first|final)\\s+)\\b${count}\\s*${small}\\s+(?:long|calls?|or\\s+(?:more|longer|less|shorter)|each|apiece|in\\s+(?:length|duration|total))\\b`,
+      "gi"
+    ),
+    new RegExp(
+      `\\b(?:lasting|lasted|lasts|took|takes|taking|went\\s+on|ran|spoke|talked|chatted|stayed|waited|rang|on\\s+(?:the\\s+)?(?:phone|line|call|hold)|online|offline|connected|idle)\\s+(?:for\\s+)?(?:(?:about|around|roughly|nearly|almost|over|under|at\\s+least)\\s+)?${count}\\s*${small}\\b${notCounted}`,
+      "gi"
+    ),
+    new RegExp(
+      `\\bin\\s+(?:seconds|secs|minutes|mins|hours|hrs)\\b(?!\\s+(?:ago|before|after|since|of|to|from\\s+(?:now|then|today|that|the\\s+(?:start|end)))\\b)|\\b(?:total|sum|duration|length|average|avg|count|expressed|measured|converted)\\b[^.?!,]{0,30}?\\bin\\s+(?:days|weeks|months|years)\\b`,
+      "gi"
+    ),
+    new RegExp(
+      `\\b(?<!:\\d{0,2})(?:[2-9]|\\d{2,}|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|sixty|ninety)[\\s-](?:second|minute|hour|day|week|month|year)\\s+(?!(?:ago|back|before|after|from|later|earlier|prior|hence|todate|span|window|period|block|interval|stretch|slot|slice|chunk|range|gap|and|or|to|of|in|on|at|the|ending|starting|beginning|up|until|till|last|this|next|since|during|within|over|for|is|was|that|which|either|centred|centered|immediately|right|leading)\\b)[a-z]+`,
+      "gi"
+    ),
+    /\bgood\s+(?:morning|afternoon|evening|night|day)\b/gi,
+    /\b(?:night|day|dark|sleep|weekend|holiday)[\s-]mode\b/gi,
+    /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec|mon|tue|wed|thu|fri|sat|sun)[-_/](?:\d{3}|\d{5,})(?![\w/-])/gi,
+    new RegExp(
+      `\\b(?:${LABEL_NOUN}|order)\\s+(?:no\\.?\\s*|number\\s+|#\\s*)?(?=[a-z0-9-]*[a-z])(?=[a-z0-9-]*\\d)(?!\\d{1,2}(?:st|nd|rd|th|[ap]m?)\\b)(?!\\d{0,2}(?:${MONTH})(?:\\d|\\b))(?!\\d{4}-\\d{2})[a-z0-9]+(?:-[a-z0-9]+)*${tokenEnd}`,
+      "gi"
+    ),
+    new RegExp(
+      `\\b${LABEL_NOUN}\\s+(?:no\\.?\\s*|number\\s+|#\\s*)?(?:19|20)\\d{2}${tokenEnd}${notDatePart}`,
+      "gi"
+    ),
+    new RegExp(
+      `\\b${labelled}\\s+(?:no\\.?\\s*|number\\s+|#\\s*)?\\d{1,4}[a-z]?${tokenEnd}${notDatePart}`,
+      "gi"
+    ),
+    new RegExp(
+      `\\b${naming}\\s+(?:is\\s+|was\\s+|of\\s+|as\\s+|:\\s*)?${dateWord}(?![\\w])`,
+      "gi"
+    ),
+    new RegExp(
+      `\\b${SHOWING_VERB}\\s+${dateWord}(?![\\w])(?![^]*?\\b(?:(?:for|on|from|during|about)\\s+that\\b(?!\\s+(?:call|number|contact|phone|device|sim|message|text|chat|screen|screenshot|one))|that\\s+(?:day|date|week|month|time)\\b))`,
+      "gi"
+    ),
+    new RegExp(
+      `(?<=\\b(?:is|was|isn['’]?t|wasn['’]?t)\\s+)${dateWord}(?=\\s+(?:the|an?|his|her|their|its|your|my)\\s+(?:[a-z-]+\\s+){0,2}${NAMING_NOUN}\\b)`,
+      "gi"
+    ),
+    new RegExp(
+      `\\b${dateWord}(?=\\s+as\\s+(?:(?:the|an?|his|her|their|its|your|my)\\s+)?(?:[a-z-]+\\s+){0,2}${NAMING_NOUN}\\b)`,
+      "gi"
+    ),
+    new RegExp(
+      `(?<=\\b(?:saved?|stored?|listed|filed|entered|kept|renamed)\\b[^.?!,]{0,40}?\\b(?:as|under)\\s+)${dateWord}(?![\\w])`,
+      "gi"
+    ),
+    new RegExp(
+      `(?<=\\bthe\\s+(?:word|name|term|phrase)\\s+)["'“‘]?[\\p{L}\\d]+`,
+      "giu"
+    ),
+    new RegExp(
+      `\\b${person}(?=\\s+(?:(?:does\\s+not|doesn['’]?t|did\\s+not|didn['’]?t|still|also|even|ever|really|now)\\s+)*(?:has|have|had|got|with|without)\\s+${some}${CONTACT_FIELD}\\b)`,
+      "gi"
+    ),
+    new RegExp(
+      `(?<=\\b(?:is|was|isn['’]?t|wasn['’]?t)\\s+)${person}(?=\\s+(?:(?:still|also|not|even)\\s+)*(?:listed|saved|stored|registered|entered|blocked|starred|pinned)\\b)|\\b${person}(?=\\s+(?:is|was|isn['’]?t|wasn['’]?t)\\s+(?:(?:still|also|not|even)\\s+)*(?:listed|saved|stored|registered|entered|blocked|starred|pinned)\\b)`,
+      "gi"
+    ),
+    new RegExp(
+      `(?<=\\b(?:there\\s+(?:is|was)|there['’]s|is|was)\\s+(?:an?\\s+|one\\s+)?)${person}(?=\\s+(?:in|on|under|among)\\s+(?:his|her|their|the|my|our)\\s+${CONTACT_BOOK}\\b)`,
+      "gi"
+    ),
+    new RegExp(
+      `(?<=\\b${CONTACT_BOOK}\\b[^.?!]{0,30}?\\b(?:has|have|had|shows?|lists?|contains?|includes?|there\\s+(?:is|was)|there['’]s)\\s+(?:an?\\s+|one\\s+)?)${person}(?![\\w])`,
+      "gi"
+    ),
+    new RegExp(
+      `\\b${person}(?=\\s+(?:sent|texted|messaged|emailed|rang|phoned|replied|wrote|forwarded|answered|picked\\s+up|hung\\s+up)\\b)|(?<=\\b(?:did|does|has|had|will|would|could|can)\\s+)${person}(?=\\s+(?:send|text|message|email|ring|phone|reply|write|forward|answer|pick\\s+up|hang\\s+up|call\\s+(?:him|her|them|back|me|us))\\b)`,
+      "gi"
+    ),
+    new RegExp(`\\b${CODE_NOUN}\\s+${CODE_LINK}${code}`, "gi"),
+    new RegExp(
+      `\\b${PAIR_NOUN}\\s+(?:(?:${PAIR_NOUN}|is|was|of|in|with|ending|starting|reads?|shows?)\\s+){0,3}[0-9a-f]{2}(?::[0-9a-f]{2})+\\b`,
+      "gi"
+    ),
+    new RegExp(
+      `\\b${FRACTION_NOUN}\\s+(?:(?!(?:on|at|from|since|until|till|for|in|of|by|to|dated)\\b)[a-z]+\\s+)?\\d{1,3}\\s*/\\s*\\d{1,3}(?:-[A-Za-z0-9]+)?(?![/\\d])`,
+      "gi"
+    )
+  ];
+}
+const PERIOD_WORDS = `(?:(?:last|past|previous|next|first|second|third|fourth|final|whole|entire|same|current)\\s+)?(?:(?:\\d+|${NUMBER_WORD})\\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december|days?|weeks?|weekends?|months?|years?|quarters?|half|halves|fortnights?|hours?|hrs?|minutes?|mins?|seconds?|decades?|mornings?|afternoons?|evenings?|nights?|period|dates?|time|start|beginning|middle|end|case|range|window|selected)\\b`;
+const EVENT_RE = new RegExp(
+  `\\b(?:after|before|since|until|till|following|prior\\s+to|ahead\\s+of|during)\\s+(?:(?:the|his|her|their|its|this|that|our|my|a|an)\\s+(?!${PERIOD_WORDS})(?:(?:last|first|next|previous|final|same)\\s+)?(?!${FUNCTION_WORD}\\b)[a-z][a-z'’]*|(?:he|she|they|we|i|you)\\s+[a-z]+|it\\s+(?:was|is|went|got|came|had|has|did|does|lost|died|broke|fell|left|rang|[a-z]+ed)\\b)`,
+  "i"
+);
+const EVENT_WINDOW_RE = new RegExp(
+  `\\b(?:within|for)\\s+(?:the\\s+)?${COUNT}\\s+(?:days?|weeks?|months?|years?|hours?)\\s+(?:of|after|before|since|following)\\s+(?:the|his|her|their|its|this|that|our|my|a|an)\\s+[a-z]+`,
+  "i"
+);
+const VAGUE_RE = new RegExp(
+  [
+    "\\b(?:recently|lately|a\\s+while\\s+ago|some\\s+time\\s+ago|the\\s+other\\s+day|a\\s+few\\s+days\\s+ago|for\\s+(?:a\\s+while|some\\s+time|ages|a\\s+long\\s+time))\\b",
+    "\\b(?:the\\s+(?:recent|not\\s+too\\s+distant|distant)\\s+past|(?:in|over|during|for)\\s+recent\\s+(?:days|weeks|months|years|times)|(?:a|the\\s+(?:last|past))\\s+(?:little|short|long)\\s+while(?:\\s+(?:back|ago))?|not\\s+(?:so\\s+|too\\s+|that\\s+)?long\\s+ago|of\\s+late|the\\s+other\\s+(?:night|week|evening|morning|afternoon))\\b",
+    "\\b(?:last|past|next|previous|prior)\\s+\\d{1,3}\\s?m\\b(?![\\w/:.-])",
+    "\\b(?:the\\s+)?(?:last|past|previous|next)\\s+(?:few|several|couple(?:\\s+of)?)\\s+(?:days|weeks|months|years|hours)\\b",
+    "\\b(?:an?|one|two|three|few|couple(?:\\s+of)?|\\d+)\\s+(?:days?|weeks?|months?|years?|hours?)\\s+or\\s+so\\b|\\b(?:a\\s+while|some\\s+time|a\\s+bit)\\s+back\\b|\\bthe\\s+other\\s*day\\b|\\b(?:several|a\\s+few|some|many)\\s+(?:days|weeks|months|years|hours)\\s+(?:ago|back)\\b",
+    `\\b(?:around|about|roughly|approximately|circa|early|late)[\\s-]+(?:the\\s+)?(?:${DAY}|${MONTH}(?:\\s+${YEAR})?|${YEAR})`
+  ].join("|"),
+  "i"
+);
+const NAMED_RE =
+  /\b(?:(?:on|during|at|over|around|for|in|since|before|after|until|through|throughout)\s+(?:the\s+)?(?:summer|winter|spring|autumn|fall|holidays?|festive\s+season|school\s+(?:holidays?|break))|(?:christmas(?:\s+(?:day|eve))?|new\s+year['’]?s?(?:\s+(?:day|eve))?|easter(?:\s+(?:sunday|monday))?|eid(?:\s+al[-\s]?(?:fitr|adha))?|diwali|thanksgiving|halloween|valentine['’]?s\s+day|national\s+day))\b/i;
+const PART_OF_PERIOD_RE = new RegExp(
+  `\\b(?:(?:at|in|around|during)\\s+)?(?:the\\s+)?(?:middle\\s+of\\s+(?:the\\s+)?(?:${MONTH}(?:,?\\s+${YEAR})?|${YEAR}|(?:this|last|next|previous|current)\\s+(?:month|year|quarter|week)|(?:month|year|quarter|week))|(?<!\\b(?:since|from|before|after|until|till|through|thru|to|by|of|as\\s+of|up\\s+to|starting)\\s+(?:the\\s+)?)(?:start|beginning|end)\\s+of\\s+(?:the\\s+)?(?:${MONTH}(?:,?\\s+${YEAR})?|${YEAR}|(?:this|last|next|previous|current)\\s+(?:month|year|quarter|week)|(?:month|year|quarter|week))|mid[\\s-]*(?:${MONTH}|${YEAR})|(?:latter|former|earlier|later|early|late)\\s+part\\s+of\\b)`,
+  "i"
+);
+const MONTH_THEN_WORD_RE = new RegExp(
+  `\\b(?:on|since|until|till|by|from|before|after|through|thru)\\s+${MONTH}\\s+the\\s+(?!(?:${MONTH}|${WD}|${FUNCTION_WORD}|too|only|again|then|already|yet|please|pls|both|instead|itself|inclusive|onwards?|last|this|next|year|month|week|day|same|whole|entire|period|morning|afternoon|evening|night)\\b)[a-z]{2,}(?:(?=\\s*(?:$|[,;:?!]|\\.(?:\\s|$)))|(?=\\s+(?:please|pls|on|in|at|for)\\b))|\\b${MONTH}\\s+the\\s+(?!(?:${MONTH}|${WD}|${FUNCTION_WORD}|too|only|again|then|already|yet|please|pls|both|instead|itself|inclusive|onwards?|last|this|next|year|month|week|day|same|whole|entire|period|morning|afternoon|evening|night)\\b)[a-z]{2,}(?=\\s*(?:$|[,;:?!]|\\.(?:\\s|$)))`,
+  "i"
+);
+const NAMED_DAY_RE =
+  /\b(?:good|black|holy|maundy|easter|cyber|shrove|ash|palm|whit|plough|blue)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|\bmay\s+day\b/i;
+const MORE_VAGUE_RE = new RegExp(
+  `\\bsome\\s*time\\s+(?:(?:last|this|next|in|during|around)\\s+)?(?:week|month|year|quarter|${MONTH}|${WD}|(?:19|20)\\d{2})\\b|\\b(?:around|back|about|since|before|after|until|from)\\s+then\\b|(?<!\\b(?:than|as)\\s+)\\bin\\s+the\\s+past\\b(?!\\s+(?:\\d|${NUMBER_WORD}\\b|few|couple|several|week|month|year|day|hour|minute|fortnight|quarter|decade))|(?<!\\b(?:the|an?|his|her|their|its|my|our|your|any|no|much|bit|little|slightly|even|ever|twice|once|days?|weeks?|months?|years?|hours?|minutes?|seconds?|fortnights?|quarters?|decades?|day|week|month|year|\\d+|${NUMBER_WORD})\\s+)\\bearlier\\b(?!\\s+(?:today|tonight|this|that|than|on|in|last|yesterday|the|at|from|calls?|messages?|texts?|one|ones)\\b)(?!\\s*,?\\s*(?:\\d|${WD}|${MONTH}))`,
+  "i"
+);
+const MORE_EVENT_RE = new RegExp(
+  `\\bonce\\s+(?:he|she|they|we|i|you)\\s+(?:had\\s+)?[a-z]+(?:ed|got|went|left|came|arrived|landed|ran|met|saw|took|made|did)?\\b|\\b(?:as\\s+soon\\s+as|the\\s+moment|by\\s+the\\s+time|whenever|right\\s+after|soon\\s+after|shortly\\s+after)\\s+(?:he|she|they|we|i|you|it|his|her|their|the\\s+[a-z]+)\\s+[a-z]+|\\bbetween\\s+(?:the|his|her|their)\\s+(?:two|both|three)\\s+[a-z]+s\\b|\\bthe\\s+(?:night|day|morning|evening|week|weekend)\\s+of\\s+(?:the|his|her|their)\\s+(?!(?:\\d|first|last|second|third|fourth|week|month|year|${MONTH})\\b)[a-z]+|\\b(?:the|this|last|next)\\s+(?:school|academic|summer|autumn|spring|winter)\\s+(?:term|semester|holidays?|break)\\b`,
+  "i"
+);
+const EDGE_OF_PERIOD_RE = new RegExp(
+  `\\b(?:early|late|mid)[\\s-]+(?:(?:last|this|next|the|previous)\\s+)?(?:week|month|year|quarter|fortnight)\\b`,
+  "i"
+);
+const DAY_THEN_DOT_RE = new RegExp(`${DAY},?\\s+${DOT_CLOCK}`, "i");
+const CLOCKISH_RE = new RegExp(
+  `\\b(?:at|from|to|until|between|by)\\s+${DOT_CLOCK}|\\b\\d{3,4}\\s*hrs?\\b`,
+  "i"
+);
+const PART_OF_DAY_RE =
+  /\b(?:(?:in|during|at|over)\s+the\s+(?:morning|afternoon|evening|night)s?|at\s+night|tonight|overnight|night-?time|daytime|(?:yesterday|today|tomorrow)\s+(?:morning|afternoon|evening|night))\b/i;
+const EXCLUDE_RE =
+  /(?:^|\s)(?:not|except|excluding|other\s+than|apart\s+from|besides|outside(?:\s+of)?|without)(?:\s+(?:on|in|during|for|the))*\s*$/i;
+const DAY_PART_RE =
+  /\b(?:(?:this|last|yesterday|tomorrow|today)\s+(?:morning|afternoon|evening|night|eve)|(?:after|before|during)\s+work|lunch\s*time|lunch\s+break|(?:at|after|over|during|around|before)\s+(?:lunch|dinner|breakfast|supper|brunch)|tea\s*time|(?:dinner|supper|breakfast)\s*time|(?:business|office|working)\s+hours|(?:shortly|just|soon|right)\s+(?:after|before)\s+(?:midnight|noon|\d{1,2}(?::\d{2})?\s*[ap]\.?m\.?|\d{1,2}:\d{2}))\b/i;
+const SAME_HOUR_PART_RE =
+  /\b(?:morning|afternoon|evening|night)\s+(\d{1,2})\s*[-–]\s*\1(?![\d:])/i;
+const RECURRING_RE = new RegExp(
+  `\\b(?:every|each)\\s+(?:other\\s+|single\\s+)?(?:\\d{1,2}(?:st|nd|rd|th)\\s+|second\\s+|third\\s+)?(?:${WD}|day|week|weekend|month|year|morning|afternoon|evening|night|hour)\\b|\\bon\\s+weekends\\b|\\b(?:weekdays|weeknights)\\b|\\b(?:the\\s+odd|the\\s+occasional|an?\\s+occasional|most|some|certain|alternate|random)\\s+${WD}s?\\b|\\b(?:${WD}|day|night|morning|evening|weekend)s?\\b[^.?!]{0,30}?\\b(?:here\\s+and\\s+there|now\\s+and\\s+(?:then|again)|every\\s+so\\s+often|once\\s+in\\s+a\\s+while|from\\s+time\\s+to\\s+time|on\\s+and\\s+off)\\b`,
+  "i"
+);
+const EXCLUDED_TIME = `(?:(?:(?:the|any|all|on|in|for|during|this|last|next|that|those)\\s+)*(?:(?:public|bank|school|national)\\s+)?(?:holidays?|weekends?|weekdays?|nights?|mornings?|evenings?|afternoons?|today|yesterday|tomorrow|tonight|days?|weeks?|months?|quarters?|years?|\\d{1,2}(?:st|nd|rd|th)|(?:19|20)\\d{2}|${WD}s?|${MONTH})(?![\\w]))`;
+const EXCLUSION_RE = new RegExp(
+  `\\b(?:except(?:\\s+for)?|excluding|apart\\s+from|minus|not\\s+including|but\\s+not|leaving\\s+out|(?:other\\s+than|besides|without|omitting|aside\\s+from|barring|bar|save\\s+for|skipping|ignoring|not\\s+counting)(?=\\s+${EXCLUDED_TIME}))\\b`,
+  "i"
+);
+/** "Any day but today": a quantified unit with an exclusion. */
+const QUANTIFIED_EXCLUSION_RE = new RegExp(
+  `\\b(?:any|every|all|each)\\s+(?:(?:other|single|of|the|these|those|this|his|her)\\s+)*(?:(?:days?|nights?|weeks?|weekends?|months?|quarters?|years?|times?|weekdays?|mornings?|evenings?|afternoons?|${WD}s?|${MONTH})(?![\\w]))[^.?!,;]{0,30}?\\b(?:but(?:\\s+not)?|bar|save(?:\\s+for)?|besides|other\\s+than|except(?:\\s+for)?|excluding|apart\\s+from|aside\\s+from)\\s+(?:${EXCLUDED_TIME}|(?:this|that|the\\s+(?:last|first|current))\\s+one\\b)`,
+  "i"
+);
+const ALTERNATIVE_RE = new RegExp(
+  `(?:${DAY}|ago|${MONTH}|${WD})[^.?!]{0,40}?\\bor\\b(?:,?\\s*(?:maybe|perhaps|possibly|was\\s+it))?[^.?!]{0,20}?(?:${DAY}|ago|${MONTH}|${WD}|\\bone\\s+after)`,
+  "i"
+);
+const MORE_EVENTS_RE =
+  /\bthe\s+(?:day|night|morning|evening|week|time|moment)\s+(?:he|she|they|we|i|you|it|his|her|their)\b|\bbetween\s+(?:his|her|their|the)\s+[a-z]+\s+and\s+(?:his|her|their|the)\b|\b(?:before|after|at|by|around|until|till)\s+(?:sunrise|sunset|dawn|dusk|daybreak|nightfall)\b|\b(?:billing|payment|renewal|due)\s+dates?\b|\bthe\s+one\s+(?:i|we|you)\s+(?:mentioned|said|told\s+you|meant)\b|\bstarting\s+(?:with|from|at)\s+(?:his|her|their)\s+[a-z]+|^(?:(?!\b(?:after|before|from|since)\b).)*\b(?:\d+|a|an|one|two|three|four|five|six|seven|ten)\s+(?:days?|weeks?|months?|hours?)\s+later\b(?!\s+than)/i;
+const MORE_NAMED_RE =
+  /\bFY\s*['’]?\d{2,4}\b|\b(?:fiscal|financial|tax)\s+(?:(?:first|second|third|fourth|1st|2nd|3rd|4th|last|this|next|current|previous)\s+)?(?:q[1-4]|h[12]|years?|yrs?|quarters?|qtrs?|halves|half|months?|weeks?|periods?)\b|\bfiscal\s+(?:year|quarter|half)\b|\b(?:reporting|financial|fiscal|business|tax|academic|school)\s+(?:year|quarter)\b|\b(?:ramadan|eid(?:\s+al[-\s]?(?:fitr|adha))?|hajj|muharram)\b|(?<!\b(?:apart\s+from|aside\s+from|except(?:\s+for)?|excluding|besides|other\s+than|minus|not\s+including|not\s+counting|but\s+not|without|bar|barring|save\s+for|skipping|ignoring|omitting|leaving\s+out)\s+(?:(?:the|any|all)\s+)?)\b(?:(?:bank|public|national|school|half[\s-]term|easter|summer|winter|christmas|xmas|new\s+year)\s+(?:holidays?|break|vacation|recess)|long\s+weekends?|half[\s-]term|(?:summer|winter)\s+solstice|(?:spring|autumn|vernal)\s+equinox|(?:billing|pay|payroll)\s+(?:month|cycle|period|week))\b/i;
+const ALTERNATIVE_AMOUNT_RE = new RegExp(
+  `\\b${COUNT_WORD}\\s+or\\s+${COUNT_WORD}\\s+(?:minutes?|hours?|days?|weeks?|months?|years?)\\s+ago\\b|\\b(?:at|around)\\s+(?:\\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\\s+or\\s+(?:\\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\\b|\\b(?:ago|week|month|year|day)\\s*,?\\s+(?:maybe|perhaps|possibly)\\s+(?:\\d{1,2}|two|three|four|five|six)\\b`,
+  "i"
+);
+const ZONE_CHOICE_RE = new RegExp(
+  `(?<![\\w@])(?:(?:utc|gmt|zulu|local(?:\\s+time)?|${ZONE_ABBREVIATION})\\b|@[A-Za-z_/+-]+)\\s*,?\\s*or\\s+(?:maybe\\s+|perhaps\\s+)?(?:(?:utc|gmt|zulu|local|${ZONE_ABBREVIATION})\\b|@[A-Za-z_/+-]+)`,
+  "i"
+);
+const TIME_ZONE_RE =
+  /\b(?:our|my|local)\s+time\s+or\s+(?:hers|his|theirs|their(?:s|\s+time)|(?:his|her)\s+time|local)\b|\b(?:his|her|their)\s+time\s+or\s+(?:ours|mine|our\s+time|local)\b/i;
+const UNTIL_WEEKDAY_RE = new RegExp(
+  `(?<!\\b(?:from|since|between|starting)\\b[^.?!]{0,30})\\b(?:until|till|by|up\\s+to)\\s+(?:${WD})\\b(?![\\s,]*(?:the\\s+)?\\d|\\s+(?:last|next|this|week|of|at|after|before|morning|afternoon|evening|night|\\d))`,
+  "i"
+);
+const RECORDS_START_RE =
+  /\b(?:as\s+far\s+(?:back\s+)?as\s+(?:the\s+)?records?\s+go|since\s+records\s+began|all\s+the\s+way\s+back)\b/i;
+const SHARE_OF_DATA_RE = new RegExp(
+  `\\b(?:the\\s+)?(?:last|first|final)\\s+(?:quarter|half)\\s+of\\s+(?:her|his|their|its|the)\\s+(?!${PERIOD_WORDS})[a-z]+`,
+  "i"
+);
+const EDGE_WEEKS_RE = new RegExp(
+  `\\b(?:the\\s+)?(?:first|1st|last|final)\\s+(?:\\d{1,2}|${NUMBER_WORD})\\s+(?:(?:full|whole|complete|calendar)\\s+)?weeks\\s+(?:(?:of|in)\\s+)?(?:the\\s+)?(?:${MONTH}(?:,?\\s+(?:19|20)\\d{2})?|(?:19|20)\\d{2}|(?:last|this|next|previous)\\s+(?:year|month|quarter)|q[1-4](?:\\s+(?:19|20)\\d{2})?)(?![\\w-])`,
+  "i"
+);
+const LONGER_THAN_YEAR_RE =
+  /\b(?:the\s+)?(?:first|second|last|final)\s+(?:decade|century|millennium)\s+(?:(?:of|in)\s+)?(?:19|20)\d{2}\b/i;
+const CLAUSE_END_RE =
+  /(?<!\bas\s)\b(?:to|through|thru|till|until|up\s+to)\s+(?:when(?:ever)?|whatever\s+time|whichever)\b/i;
+const WORKING_DAY_RE =
+  /\b(?:business|working|work)[\s-]*days?\b|\bworkdays?\b/i;
+const NAME_OR_DAY_RE = new RegExp(
+  `\\b${WD}['’]s\\s+(?:(?:new|old|other|second|work|home|main|spare|burner)\\s+)?(?:device|devices|phone|phones|number|numbers|handset|handsets|sim|sims|mobile|address|addresses|e-?mail|account|accounts|profile|car|house|flat|wife|husband|partner|brother|sister|mother|father|son|daughter|friend|friends|boss|family|password|nickname|photo|photos|picture|pictures)\\b`,
+  "i"
+);
+const EARLY_ASKS: readonly (readonly [RegExp, QuestionReason])[] = [
+  [NAME_OR_DAY_RE, "name-or-day"],
+  [/\b(?:last|past|previous|next|first|final)\s+\d{2,3}s\b/i, "part-of-period"],
+  [/\bT\s*[+-]\s*\d+\b|\bT\s+(?:minus|plus)\s+\d+/, "event-relative"],
+  [
+    /\b(?:the\s+)?(?:prior|previous|preceding)\s+\d+[\s-](?:second|minute|hour|day|week)s?\s+(?:window|period|block|span|stretch|slot)\b/i,
+    "event-relative"
+  ],
+  [
+    /\b(?:by|at|before|until|till|after|around|from)\s+(?:the\s+)?(?:EOD|COB|COP|EOB|EOP|close\s+of\s+play)\b/i,
+    "part-of-day"
+  ],
+  [
+    /\bon\s+\d{1,2}\.\d{1,2}(?!\d|[.:]\d)(?!\s*(?:[ap]\.?m|h)\b)/i,
+    "numeric-order"
+  ],
+  [TIME_ZONE_RE, "time-zone"],
+  [QUANTIFIED_EXCLUSION_RE, "exclusion"],
+  [CLAUSE_END_RE, "event-relative"],
+  [RECORDS_START_RE, "from-when"],
+  [SHARE_OF_DATA_RE, "rolling-or-calendar"],
+  [LONGER_THAN_YEAR_RE, "vague-period"],
+  [EDGE_WEEKS_RE, "month-week"],
+  [ALTERNATIVE_AMOUNT_RE, "alternatives"],
+  [UNTIL_WEEKDAY_RE, "next-weekday"],
+  [NAMED_DAY_RE, "named-period"],
+  [MORE_EVENTS_RE, "event-relative"],
+  [MORE_EVENT_RE, "event-relative"],
+  [MORE_VAGUE_RE, "vague-period"],
+  [MORE_NAMED_RE, "named-period"],
+  [RECURRING_RE, "several-dates"],
+  [ALTERNATIVE_RE, "alternatives"],
+  [EDGE_OF_PERIOD_RE, "vague-period"],
+  [DAY_PART_RE, "part-of-day"],
+  [VAGUE_RE, "vague-period"],
+  [NAMED_RE, "named-period"],
+  [PART_OF_PERIOD_RE, "part-of-period"],
+  [MONTH_THEN_WORD_RE, "part-of-period"],
+  [PART_OF_DAY_RE, "part-of-day"],
+  [EVENT_WINDOW_RE, "event-relative"],
+  [EVENT_RE, "event-relative"]
+];
+/** The baseline of a comparison is the period before the one in view, not a date. */
+const COMPARISON_RE = new RegExp(
+  `\\b(?:(?:compared\\s+(?:with|to)|in\\s+comparison\\s+(?:with|to)|versus|vs\\.?|relative\\s+to|change[sd]?\\s+from)(?=\\s+(?:(?:the|an?|that|this|what|how|it|in|on|during|for|his|her|their|\\d{1,2}(?:st|nd|rd|th)?|to|and|-)\\s+)*(?:previous|prior|preceding|earlier|last|same|usual|normal|typical|average|before|then|now|today|yesterday|tomorrow|weeks?|months?|years?|quarters?|periods?|days?|weekends?|one\\s+before|${MONTH}(?![\\w])|${WD}(?![\\w])|(?:19|20)\\d{2}\\b|\\d{1,2}[/.-]\\d))|(?<!\\b(?:other|rather)\\s+)(?:than|against)\\s+(?:in\\s+|during\\s+|on\\s+)?(?:the\\s+)?(?:previous|prior|preceding|earlier|last|same|one\\s+before|(?:week|month|year|quarter|period|day)\\s+before|${DAY}|${MONTH}|${WD}))(?![\\w])`,
+  "i"
+);
+const BASELINE_RE = new RegExp(
+  `(?<!\\b(?:yesterday|today|tomorrow|${WD})\\s+and\\s+)\\bthe\\s+(?:week|month|day|year|fortnight|period|quarter)\\s+before(?:\\s+that|\\s+it)?\\b(?!\\s+(?:l\\w*st\\b|las\\b|y\\w*|t\\w*day|tom\\w*|tmr?w|2mor\\w*|this|next|the\\s+(?:last|\\d)|\\d|${MONTH}|${WD}))`,
+  "i"
+);
+
+const CHAINED_BEFORE_RE = new RegExp(
+  `\\b(?:today|yesterday|tomorrow|weeks?|months?|years?|quarters?|weekend|${WD}|${MONTH}|(?:19|20)\\d{2}|\\d{1,2}(?:st|nd|rd|th))\\s*(?:,|,?\\s*(?:and|or|plus|&|then|but))\\s*(?:also\\s+|then\\s+|maybe\\s+|perhaps\\s+)?$`,
+  "i"
+);
+
+const TIME_AFTER_RE = new RegExp(
+  `^\\s+(?:(?:the|an?)\\s+)?(?:(?:first|second|third|fourth|fifth|final|very|${NUMBER_WORD})\\s+)*${TIME_AHEAD}`,
+  "i"
+);
+
+/** "The week before" with no period named beside it is the comparison's baseline. */
+function comparedBaseline(typed: string): boolean {
+  const baseline = BASELINE_RE.exec(typed);
+  if (!baseline || CHAINED_BEFORE_RE.test(typed.slice(0, baseline.index)))
+    return false;
+  if (TIME_AFTER_RE.test(typed.slice(baseline.index + baseline[0].length)))
+    return false;
+  const before = baseline.index + baseline[0].search(/\bbefore\b/i);
+  return EVENT_RE.exec(typed.slice(before))?.index !== 0;
+}
+
+/** Why the module leaves time words alone, so the app does not ask about them. */
+export function leavesAlone(
+  original: string
+): "comparison" | "never" | undefined {
+  const typed = maskQuotes(original).masked;
+  if (COMPARISON_RE.test(typed) || comparedBaseline(typed)) return "comparison";
+  return maskNames(maskNonDates(maskRoles(typed))) !== typed
+    ? "never"
+    : undefined;
+}
+const NAME_AFTER_WORD_RE = new RegExp(
+  `\\b(?:called|named|saved\\s+as|contact|user|subscriber|mr\\.?|mrs\\.?|ms\\.?|dr\\.?)\\s+(?:${WD}|${MONTH})(?![\\w])`,
+  "gi"
+);
+const NAME_WORD_RE = new RegExp(
+  `(?<!\\b(?:on|in|during|around|about|throughout|early|late|mid|last|this|next|every|since|until|till|by|before|after|of)\\s+)(?<!\\b\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?)\\b(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|January|February|March|April|May|June|July|August|September|October|November|December|Jan)(?=\\s+[A-Z][A-Za-z'’]+\\b)`,
+  "gi"
+);
+const NAME_STOP = new Set([
+  ..."of the a an and or to from at on in for with by who what which when where why how did does do was were is are has have had any all calls call sms texts text messages message please pls ago onwards onward last this next week weekend month year day morning afternoon evening night two three four five first second third fourth final only too again am pm noon midnight zulu local".split(
+    " "
+  ),
+  ...Object.keys(ZONE_OFFSETS),
+  ...AMBIGUOUS_ZONES
+]);
+const BRAND_RE = new RegExp(
+  `\\b${WD}(?:day)?\\.(?:com|net|org|io|ae|fr)\\b`,
+  "gi"
+);
+const DATE_TITLE_RE = new RegExp(
+  `^(?:${MONTH}|${WD}|last|this|next|at|on|in|from|to|until|and|or|morning|afternoon|evening|night|week|weekend|the|between|before|after|since)$`,
+  "i"
+);
+
+/** A weekday or month used as a name, or as part of a brand. */
+function maskNames(text: string): string {
+  return text
+    .replace(BRAND_RE, (found) => " ".repeat(found.length))
+    .replace(NAME_AFTER_WORD_RE, (found) => " ".repeat(found.length))
+    .replace(NAME_WORD_RE, (found, offset: number) => {
+      const next = /^\s+([A-Z][A-Za-z'’]+)/.exec(
+        text.slice(offset + found.length)
+      );
+      if (!next || !/^[A-Z]/.test(found)) return found;
+      if (
+        /^\s+(?:\p{Lu}[\p{L}'’]+\s+){1,2}time\b/u.test(
+          text.slice(offset + found.length)
+        )
+      )
+        return found;
+      const word = next[1].toLowerCase().replace(/['’]s$/, "");
+      return DATE_TITLE_RE.test(word) ||
+        SHORT_FORMS.has(word) ||
+        /^[ymwq]td$/i.test(word) ||
+        NAME_STOP.has(word) ||
+        KNOWN_WORDS.has(word) ||
+        SPELLING_TARGETS.some((target) => editDistance(word, target, 1) <= 1)
+        ? found
+        : " ".repeat(found.length);
+    });
+}
+const RESIDUE_RE = new RegExp(
+  [
+    `${B}${ORD}\\s+(?:of\\s+)?${MONTH}${E}`,
+    `${B}${MONTH}\\s+${ORD}`,
+    `\\b${WD}\\b`,
+    "\\b(?:today|yesterday|tomorrow)\\b",
+    "\\b(?:last|this|next|past|previous|coming)\\s+(?:weekend|quarter|night|weeks?|months?|years?|days?)\\b",
+    "\\bweekends?\\b",
+    "\\bQ[1-4]\\b",
+    "\\b\\d{1,2}(?:st|nd|rd|th)\\b(?=\\s*$)",
+    `${B}\\d{1,2}[/-]\\d{1,2}(?:[/.-]\\d{2,4})?${E}`,
+    `${B}\\d{1,2}\\.\\d{1,2}\\.\\d{2,4}${E}`,
+    `${B}\\d{1,2}:\\d{2}`,
+    "\\b\\d{1,2}\\s*[ap]\\.?m\\b",
+    `${B}\\d{4}-\\d{2}-\\d{2}`
+  ].join("|"),
+  "i"
+);
+
+interface Period {
+  readonly clause: string;
+  readonly lower: string;
+  readonly upper: string;
+  readonly precision: Precision;
+  readonly relative: boolean;
+  readonly inferred?: boolean;
+  readonly rule?: string;
+  /** Characters at the end of the match that belong to the words after it. */
+  readonly unused?: number;
+}
+
+type Reading =
+  | { readonly kind: "range"; readonly value: Period }
+  | {
+      readonly kind: "clarify";
+      readonly reason: QuestionReason;
+      readonly choices?: readonly string[];
+    };
+
+interface Context {
+  readonly zone: string;
+  readonly clock: Date;
+  readonly today: Civil;
+  readonly inView?: ContextRange;
+  readonly question?: string;
+  /** The start of the range whose end is being read. */
+  readonly after?: Civil;
+  /** The other end of the range is on the 24-hour clock, so this one is too. */
+  readonly sureClock?: boolean;
+  /** What was typed after a position, labels and codes included. */
+  readonly typedAfter?: (end: number) => string;
+  /** How deep inside a composed form this reading is. */
+  readonly depth?: number;
+}
+
+const SURE_HOUR_RE = /(?:^|[^\d:.])(?:0\d|1[3-9]|2[0-3])[:h]\d{2}/;
+
+const BARE_WEEKDAY_RE = new RegExp(`^\\s*(?:the\\s+)?${WD}\\s*$`, "i");
+
+/** A weekday that ends a range is the first such day after the start. */
+const endAfter = (ctx: Context, startRaw: string, start: Civil): Context =>
+  BARE_WEEKDAY_RE.test(startRaw) ? ctx : { ...ctx, after: start };
+
+interface DayRead {
+  readonly civil: Civil;
+  readonly relative: boolean;
+  readonly inferred?: number;
+  readonly rule?: string;
+}
+
+const ask = (reason: QuestionReason, choices?: readonly string[]): Reading => ({
+  kind: "clarify",
+  reason,
+  ...(choices?.length ? { choices } : {})
+});
+
+const stamp = (civil: Civil): number =>
+  Date.UTC(civil.year, civil.month - 1, civil.day);
+
+function shiftDays(civil: Civil, days: number): Civil {
+  const moved = new Date(stamp(civil) + days * 86_400_000);
+  return {
+    year: moved.getUTCFullYear(),
+    month: moved.getUTCMonth() + 1,
+    day: moved.getUTCDate()
+  };
+}
+
+function shiftMonths(civil: Civil, months: number): Civil {
+  const moved = moment
+    .utc([civil.year, civil.month - 1, civil.day])
+    .add(months, "months");
+  return { year: moved.year(), month: moved.month() + 1, day: moved.date() };
+}
+
+const validDay = (civil: Civil): boolean => {
+  const date = new Date(stamp(civil));
+  return (
+    date.getUTCFullYear() === civil.year &&
+    date.getUTCMonth() === civil.month - 1 &&
+    date.getUTCDate() === civil.day
+  );
+};
+
+const weekdayOf = (civil: Civil): number => new Date(stamp(civil)).getUTCDay();
+
+const dayText = (civil: Civil): string =>
+  `${civil.day} ${MONTHS[civil.month - 1][0].toUpperCase()}${MONTHS[civil.month - 1].slice(1)} ${civil.year}`;
+
+const monthTitle = (month: number): string =>
+  `${MONTHS[month - 1][0].toUpperCase()}${MONTHS[month - 1].slice(1)}`;
+
+const weekdayText = (civil: Civil): string => {
+  const name = WEEKDAYS[weekdayOf(civil)];
+  return `${name[0].toUpperCase()}${name.slice(1)} ${dayText(civil)}`;
+};
+
+const monthIndex = (raw: string): number =>
+  MONTHS.findIndex((month) =>
+    month.startsWith(raw.replace(/\.$/, "").toLowerCase().slice(0, 3))
+  ) + 1;
+
+const weekdayIndex = (raw: string): number =>
+  WEEKDAYS.findIndex((day) => day.startsWith(raw.toLowerCase().slice(0, 3)));
+
+const notAfterToday = (today: Civil, month: number, day: number): boolean =>
+  month * 100 + day <= today.month * 100 + today.day;
+
+function wholeDays(
+  first: Civil,
+  last: Civil,
+  zone: string
+): { lower: string; upper: string } | undefined {
+  try {
+    const range = calendarZones.wholeDays(first, last, zone);
+    return range.type === "range" && range.lower && range.upper
+      ? { lower: range.lower.instant, upper: range.upper.instant }
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function unitPeriod(
+  civil: Civil,
+  unit: "week" | "month" | "year",
+  zone: string
+): { lower: string; upper: string } | undefined {
+  try {
+    const range = calendarZones.calendarPeriod(civil, unit, zone);
+    return range.type === "range" && range.lower && range.upper
+      ? { lower: range.lower.instant, upper: range.upper.instant }
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function period(
+  bounds: { lower: string; upper: string } | undefined,
+  clause: string,
+  precision: Precision,
+  relative: boolean,
+  rules: readonly (string | undefined)[] = [],
+  inferred = false
+): Reading {
+  const rule = rules.filter((entry): entry is string => Boolean(entry));
+  return bounds
+    ? {
+        kind: "range",
+        value: {
+          clause,
+          lower: bounds.lower,
+          upper: bounds.upper,
+          precision,
+          relative,
+          ...(inferred ? { inferred } : {}),
+          ...(rule.length ? { rule: rule.join("; ") } : {})
+        }
+      }
+    : ask("invalid-date");
+}
+
+const yearRule = (year: number): string =>
+  `no year was given, so ${year} is used`;
+
+const lastOfMonth = (year: number, month: number): number =>
+  new Date(Date.UTC(year, month, 0)).getUTCDate();
+
+function monthEdge(edge: RegExpExecArray, ctx: Context): DayRead {
+  const first = /^(?:first|1st)$/i.test(edge[1]);
+  const today = ctx.today;
+  if (edge[2]) {
+    const month = monthIndex(edge[2]);
+    const written = edge[3] ? Number(edge[3]) : undefined;
+    const dayIn = (year: number) => (first ? 1 : lastOfMonth(year, month));
+    let year = written ?? today.year;
+    if (
+      written === undefined &&
+      stamp({ year, month, day: dayIn(year) }) > stamp(today)
+    )
+      year -= 1;
+    return {
+      civil: { year, month, day: dayIn(year) },
+      relative: false,
+      ...(written === undefined ? { inferred: year } : {})
+    };
+  }
+  const which = edge[4].toLowerCase();
+  const offset = /next/.test(which) ? 1 : /last|previous/.test(which) ? -1 : 0;
+  const anchor = moment
+    .utc([today.year, today.month - 1, 1])
+    .add(offset, "months");
+  const year = anchor.year();
+  const month = anchor.month() + 1;
+  return {
+    civil: { year, month, day: first ? 1 : lastOfMonth(year, month) },
+    relative: true
+  };
+}
+
+/** "On the 5th": the most recent such day of a month that is not after today. */
+function monthDayAlone(day: number, ctx: Context): DayRead | Reading {
+  if (day < 1 || day > 31) return ask("invalid-date");
+  let anchor = moment.utc([ctx.today.year, ctx.today.month - 1, 1]);
+  if (day > ctx.today.day) anchor = anchor.subtract(1, "month");
+  for (let guard = 0; guard < 12; guard++) {
+    const civil = { year: anchor.year(), month: anchor.month() + 1, day };
+    if (validDay(civil))
+      return {
+        civil,
+        relative: true,
+        rule: `the most recent ${ordinalText(day)} that is not after today`
+      };
+    anchor = anchor.subtract(1, "month");
+  }
+  return ask("invalid-date");
+}
+
+const ordinalText = (day: number): string =>
+  `${day}${
+    day % 100 >= 11 && day % 100 <= 13
+      ? "th"
+      : (["th", "st", "nd", "rd"][day % 10] ?? "th")
+  }`;
+
+const WEEK_OFFSETS: Readonly<Record<string, number>> = {
+  last: -1,
+  previous: -1,
+  this: 0,
+  next: 1
+};
+
+const weekStartOf = (civil: Civil): Civil =>
+  shiftDays(civil, -((weekdayOf(civil) - weekStartIndex() + 7) % 7));
+const titled = (name: string): string =>
+  `${name[0].toUpperCase()}${name.slice(1)}`;
+const weekStartName = (): string => titled(WEEKDAYS[weekStartIndex()]);
+const weekSpanText = (): string =>
+  `${weekStartName()} to ${titled(WEEKDAYS[(weekStartIndex() + 6) % 7])}`;
+
+const NTH_INDEX: Readonly<Record<string, number>> = {
+  first: 1,
+  "1st": 1,
+  second: 2,
+  "2nd": 2,
+  third: 3,
+  "3rd": 3,
+  fourth: 4,
+  "4th": 4,
+  fifth: 5,
+  "5th": 5,
+  last: -1,
+  final: -1
+};
+
+const asDay = (reading: Reading, ctx: Context): DayRead | Reading => {
+  if (reading.kind !== "range") return reading;
+  const first = moment.tz(reading.value.lower, ctx.zone);
+  return {
+    civil: { year: first.year(), month: first.month() + 1, day: first.date() },
+    relative: true,
+    ...(reading.value.rule ? { rule: reading.value.rule } : {})
+  };
+};
+
+const dayOf = (civil: Civil, rule: string): DayRead | Reading =>
+  validDay(civil) ? { civil, relative: true, rule } : ask("invalid-date");
+
+const stepTo = (from: Civil, weekday: number, direction: 1 | -1): Civil => {
+  let civil = shiftDays(from, direction);
+  while (weekdayOf(civil) !== weekday) civil = shiftDays(civil, direction);
+  return civil;
+};
+
+/** A day reached from another day: "the day after last Friday", "a week ago yesterday". */
+function offsetDay(text: string, ctx: Context): DayRead | Reading | undefined {
+  const today = ctx.today;
+  const anchored = (raw: string): DayRead | Reading => {
+    const unit = new RegExp(
+      `^(?:the )?(start|beginning|end) of (?:the )?(this|last|next|previous) (week|month|quarter|year)$`,
+      "i"
+    ).exec(raw);
+    if (unit) {
+      const [first, last] = unitDays(
+        unit[3].toLowerCase() as "week" | "month" | "quarter" | "year",
+        undefined,
+        WEEK_OFFSETS[unit[2].toLowerCase()] ?? 0,
+        today
+      );
+      return { civil: /^end$/i.test(unit[1]) ? last : first, relative: true };
+    }
+    const dated = new RegExp(
+      `^(?:the )?date (${COUNT_WORD}) (day|week|month|year)s? ago$`,
+      "i"
+    ).exec(raw);
+    if (dated) {
+      const count = numberOf(dated[1]);
+      const unitName = dated[2].toLowerCase();
+      return {
+        civil:
+          unitName === "day"
+            ? shiftDays(today, -count)
+            : unitName === "week"
+              ? shiftDays(today, -7 * count)
+              : shiftMonths(today, -(unitName === "year" ? 12 : 1) * count),
+        relative: true
+      };
+    }
+    return readDay(raw, ctx);
+  };
+  const moved = new RegExp(
+    `^(?:(?:(first|next) )?(day|${WD})|(?:day )?(?:exactly )?(${COUNT_WORD}) (days?|weeks?)) (?:(?:immediately|right|directly|exactly) )?(before|after|following|preceding|prior to) (?:the )?(.+)$`,
+    "i"
+  ).exec(text);
+  if (moved) {
+    const base = anchored(moved[6]);
+    if (!isDay(base)) return undefined;
+    const forward = /after|following/i.test(moved[5]) ? 1 : -1;
+    if (moved[2] && !/^day$/i.test(moved[2]))
+      return {
+        civil: stepTo(base.civil, weekdayIndex(moved[2]), forward),
+        relative: base.relative
+      };
+    const days = moved[3]
+      ? numberOf(moved[3]) * (/^w/i.test(moved[4]) ? 7 : 1)
+      : 1;
+    if (!(days >= 1)) return ask("unread");
+    return { civil: shiftDays(base.civil, forward * days), relative: true };
+  }
+  const agoFrom = new RegExp(
+    `^(an?|${COUNT_WORD}) (day|week|month|year)s? (?:ago|back from) (yesterday|today|tomorrow)$`,
+    "i"
+  ).exec(text);
+  if (agoFrom) {
+    const base = readDay(agoFrom[3], ctx);
+    if (!isDay(base)) return base;
+    const count = numberOf(agoFrom[1]);
+    const unitName = agoFrom[2].toLowerCase();
+    return {
+      civil:
+        unitName === "day"
+          ? shiftDays(base.civil, -count)
+          : unitName === "week"
+            ? shiftDays(base.civil, -7 * count)
+            : shiftMonths(base.civil, -(unitName === "year" ? 12 : 1) * count),
+      relative: true
+    };
+  }
+  const yearsAgo = new RegExp(
+    `^this (?:very )?(?:day|date) (${COUNT_WORD}) years? ago$`,
+    "i"
+  ).exec(text);
+  if (yearsAgo)
+    return {
+      civil: shiftMonths(today, -12 * numberOf(yearsAgo[1])),
+      relative: true
+    };
+  const eve = /^(?:the )?eve of (?:the )?(.+)$/i.exec(text);
+  if (eve) {
+    const base = readDay(eve[1], ctx);
+    if (!isDay(base)) return base;
+    return { civil: shiftDays(base.civil, -1), relative: base.relative };
+  }
+  const weekdaysAgo = new RegExp(`^(${COUNT_WORD}) (${WD})s ago$`, "i").exec(
+    text
+  );
+  if (weekdaysAgo)
+    return {
+      civil: shiftDays(
+        stepTo(today, weekdayIndex(weekdaysAgo[2]), -1),
+        -7 * (numberOf(weekdaysAgo[1]) - 1)
+      ),
+      relative: true
+    };
+  const weeksFrom = new RegExp(
+    `^(?:the )?(${WD}) (${COUNT_WORD}) weeks? (before|after) (.+)$`,
+    "i"
+  ).exec(text);
+  if (weeksFrom) {
+    const base = readDay(weeksFrom[4], ctx);
+    if (!isDay(base)) return base;
+    const sign = /after/i.test(weeksFrom[3]) ? 1 : -1;
+    const moved7 = shiftDays(base.civil, sign * 7 * numberOf(weeksFrom[2]));
+    const wanted = weekdayIndex(weeksFrom[1]);
+    return {
+      civil: weekdayOf(moved7) === wanted ? moved7 : stepTo(moved7, wanted, -1),
+      relative: true
+    };
+  }
+  const monthDayEdge = new RegExp(
+    `^(?:the )?(second[ -]to[ -]last|middle) day of (?:(${MONTH})(?:,? (\\d{4})| (?:of )?(last|this|next) year)?|(last|this|next|the previous) month)$`,
+    "i"
+  ).exec(text);
+  if (monthDayEdge) {
+    let year = today.year;
+    let month = today.month;
+    if (monthDayEdge[2]) {
+      month = monthIndex(monthDayEdge[2]);
+      year = monthDayEdge[3]
+        ? Number(monthDayEdge[3])
+        : monthDayEdge[4]
+          ? today.year + (WEEK_OFFSETS[monthDayEdge[4].toLowerCase()] ?? 0)
+          : monthYear(month, today);
+    } else {
+      const which = monthDayEdge[5].toLowerCase().replace("the ", "");
+      ({ year, month } = shiftMonths(
+        { ...today, day: 1 },
+        which === "previous" ? -1 : (WEEK_OFFSETS[which] ?? 0)
+      ));
+    }
+    const length = lastOfMonth(year, month);
+    const day = /^middle$/i.test(monthDayEdge[1])
+      ? Math.ceil(length / 2)
+      : length - 1;
+    return dayOf(
+      { year, month, day },
+      `that day of ${monthTitle(month)} ${year}`
+    );
+  }
+  const dayMonthsAgo = new RegExp(
+    `^(?:the )?(\\d{1,2})(?:st|nd|rd|th) (?:of )?(?:(${COUNT_WORD}) months? (?:ago|back)|the month before last)$`,
+    "i"
+  ).exec(text);
+  if (dayMonthsAgo) {
+    const months = dayMonthsAgo[2] ? numberOf(dayMonthsAgo[2]) : 2;
+    const anchor = shiftMonths({ ...today, day: 1 }, -months);
+    return dayOf(
+      { ...anchor, day: Number(dayMonthsAgo[1]) },
+      `that day of ${monthTitle(anchor.month)} ${anchor.year}`
+    );
+  }
+  const weekBeforeLast =
+    /^(?:the )?(first|1st|last|final) day of the week before last$/i.exec(text);
+  if (weekBeforeLast) {
+    const monday = shiftDays(weekStartOf(today), -14);
+    return {
+      civil: /^(?:first|1st)$/i.test(weekBeforeLast[1])
+        ? monday
+        : shiftDays(monday, 6),
+      relative: true
+    };
+  }
+  return undefined;
+}
+
+let cityZones: ReadonlyMap<string, string> | undefined;
+
+/** "Singapore" names Asia/Singapore: the last part of each zone database name. */
+function zoneOfCity(city: string): string | undefined {
+  if (!cityZones) {
+    const map = new Map<string, string>();
+    const names = zoneNames;
+    for (const name of names) {
+      const last = name.split("/").pop() ?? "";
+      if (name.includes("/") && !map.has(last.replace(/_/g, " ").toLowerCase()))
+        map.set(last.replace(/_/g, " ").toLowerCase(), name);
+    }
+    cityZones = map;
+  }
+  return cityZones.get(city.toLowerCase());
+}
+
+const NOT_A_CITY_RE = /^(?:general|center|east|west|north|south|continental)$/i;
+const CLOCK_BEFORE_RE =
+  /(?:\d{1,2}:\d{2}(?::\d{2})?(?:\s*[ap]\.?m\.?)?|\d{1,2}\s*[ap]\.?m\.?|\d{1,2}h\d{2}|\bnoon|\bmidnight)\s*$/i;
+const ZONE_TOKEN =
+  "(?:\\b(?:UTC|GMT)(?:\\s*[+-]\\s*\\d{1,2}(?::?\\d{2})?)?(?![\\w])|@[A-Za-z_]+(?:\\/[A-Za-z_+-]+)+)";
+const BARE_CLOCK_RE =
+  /(?<![\w:.])(?:\d{1,2}:\d{2}(?::\d{2})?(?:\s*[ap]\.?m\.?)?|\d{1,2}\s*[ap]\.?m\.?|\d{1,2}h\d{2}|noon|midnight)(?![\w:]|\.\d)(?!\s*(?:UTC|GMT|Z\b|[+]\d{2}|@))/gi;
+
+const offsetWords = (minutes: number): string => {
+  const size = Math.abs(minutes);
+  const part = size % 60 ? `:${String(size % 60).padStart(2, "0")}` : "";
+  return minutes
+    ? `UTC${minutes < 0 ? "-" : "+"}${Math.trunc(size / 60)}${part}`
+    : "UTC";
+};
+
+/** A zone said by name is written in the form the clock reader takes. */
+function namedZones(source: Rewritten): Rewritten {
+  const cities = rewrite(
+    source,
+    /((?:\p{L}+[ _]+){0,2}\p{L}+)\s+time(?:\s*zone)?\b/u,
+    (match) => {
+      const words = match[1].split(/[ _]+/);
+      for (let take = Math.min(3, words.length); take >= 1; take--) {
+        const city = words.slice(-take).join(" ");
+        const zone = NOT_A_CITY_RE.test(city) ? undefined : zoneOfCity(city);
+        if (!zone) continue;
+        const lead = words
+          .slice(0, -take)
+          .join(" ")
+          .replace(/\b(?:in\s+the|in)$/i, "")
+          .trim();
+        return `${lead}${lead ? " " : ""}@${zone}`;
+      }
+      return undefined;
+    }
+  );
+  const abbreviated = rewrite(
+    cities,
+    new RegExp(`\\b(${READ_ZONE})\\b(?!\\s*[+-]\\s*\\d)`, "i"),
+    (match) => {
+      const word = match[1];
+      if (/^(?:utc|gmt)$/i.test(word)) return undefined;
+      return CLOCK_BEFORE_RE.test(cities.text.slice(0, match.index)) ||
+        word === word.toUpperCase()
+        ? offsetWords(ZONE_OFFSETS[word.toLowerCase()])
+        : undefined;
+    }
+  );
+  return rewrite(
+    abbreviated,
+    /(?<=\d(?:\s?[ap]\.?m\.?)?),?\s+(?:local|our|my)\s+time\b(?!\s*,?\s*or\b)/i,
+    () => ""
+  );
+}
+
+/** A zone said away from the clock is read with every clock that has none. */
+function spreadZones(source: Rewritten): {
+  readonly rewritten: Rewritten;
+  readonly moved?: { readonly from: number; readonly to: number };
+} {
+  const text = source.text;
+  const floating = [...text.matchAll(new RegExp(ZONE_TOKEN, "gi"))].filter(
+    (zone) =>
+      !CLOCK_BEFORE_RE.test(text.slice(0, zone.index)) &&
+      !zoneRemark(text, zone.index)
+  );
+  const names = new Set(
+    floating.map((zone) => zone[0].replace(/\s+/g, "").toLowerCase())
+  );
+  if (names.size !== 1 || text.search(BARE_CLOCK_RE) < 0)
+    return { rewritten: source };
+  const zone = floating[0][0].trim();
+  const from = source.starts[floating[0].index] ?? 0;
+  const last = floating[floating.length - 1];
+  const to = source.ends[last.index + last[0].length - 1] ?? from;
+  const freed = rewrite(
+    source,
+    new RegExp(
+      `(?:,?\\s*\\b(?:both|all|each|every|everything|times?|that['’]?s|it['’]?s|is|are|in|at|as)\\b)*,?\\s*(?<zone>${ZONE_TOKEN})(?:\\s+(?:both|all|each))?`,
+      "i"
+    ),
+    (match) => {
+      const at = match.index + match[0].lastIndexOf(match.groups?.zone ?? "");
+      return CLOCK_BEFORE_RE.test(text.slice(0, at)) || zoneRemark(text, at)
+        ? undefined
+        : "";
+    }
+  );
+  return {
+    rewritten: rewrite(freed, BARE_CLOCK_RE, (match) => `${match[0]} ${zone}`),
+    moved: { from, to }
+  };
+}
+
+const dayWords = (civil: Civil): string =>
+  `${civil.day} ${monthTitle(civil.month)} ${civil.year}`;
+
+/** Days reached from other days are written as dates so every rule reads them. */
+function resolveDayPhrases(source: Rewritten, ctx: Context): Rewritten {
+  let result = source;
+  for (let round = 0; round < 3; round++) {
+    const next = rewrite(result, RELATIVE_DAY_PHRASE, (match) => {
+      const before = result.text.slice(0, match.index);
+      if (
+        /\b(?:days?|weeks?|fortnights?|months?|quarters?|years?|decades?)\s*(?:,|,?\s*(?:and|plus))?\s*$/i.test(
+          before
+        )
+      )
+        return undefined;
+      if (
+        /^\s*(?:\d|[a-z]+\s+(?:days?|weeks?)\b)/i.test(match[0]) &&
+        !/^\s*(?:the\s+day|exactly|this|an?\s)/i.test(match[0]) &&
+        /\b(?:the|for|during|over|within|in)\s+(?:(?:last|first|full|whole|complete|past)\s+)?$/i.test(
+          before
+        )
+      )
+        return undefined;
+      const day = offsetDay(
+        match[0].trim().replace(/\s+/g, " ").replace(/^the /i, ""),
+        ctx
+      );
+      return day && isDay(day) ? dayWords(day.civil) : undefined;
+    });
+    if (next === result) break;
+    result = next;
+  }
+  return result;
+}
+
+/** Days named through a week, month, quarter or year. */
+function composedDay(
+  text: string,
+  ctx: Context
+): DayRead | Reading | undefined {
+  const today = ctx.today;
+  const offset = offsetDay(text, ctx);
+  if (offset) return offset;
+  const inYear = new RegExp(
+    `^(.+?),? (?:of )?(?:(last|this|next) year|(${COUNT_WORD}) years? ago|the year before last)$`,
+    "i"
+  ).exec(text);
+  if (
+    inYear &&
+    new RegExp(
+      `^(?:${DMY}|${MDY}|(?:the )?(?:first|1st|last|final) day of ${MONTH})$`,
+      "i"
+    ).test(inYear[1])
+  ) {
+    const inner = readDay(inYear[1], ctx);
+    if (!isDay(inner)) return inner;
+    const year = inYear[2]
+      ? today.year + (WEEK_OFFSETS[inYear[2].toLowerCase()] ?? 0)
+      : today.year - (inYear[3] ? numberOf(inYear[3]) : 2);
+    const civil = { ...inner.civil, year };
+    return validDay(civil)
+      ? dayOf(civil, `${dayText(civil)}`)
+      : ask("invalid-date");
+  }
+  const weekdayOnly = new RegExp(
+    `^(?:(last|this|next|coming|previous) )?(${WD})$`,
+    "i"
+  ).exec(text);
+  if (weekdayOnly && !weekdayOnly[1] && ctx.after)
+    return {
+      civil: shiftDays(
+        ctx.after,
+        (weekdayIndex(weekdayOnly[2]) - weekdayOf(ctx.after) + 7) % 7
+      ),
+      relative: true,
+      rule: "the first such day after the start"
+    };
+  if (weekdayOnly)
+    return asDay(
+      weekdayDay(
+        weekdayOnly[1]?.toLowerCase() === "previous" ? "last" : weekdayOnly[1],
+        weekdayOnly[2],
+        text,
+        ctx
+      ),
+      ctx
+    );
+  const beforeLast = new RegExp(`^(${WD}) before last$`, "i").exec(text);
+  if (beforeLast) {
+    const recent = asDay(weekdayDay("last", beforeLast[1], text, ctx), ctx);
+    return isDay(recent)
+      ? dayOf(shiftDays(recent.civil, -7), "the one before the most recent")
+      : recent;
+  }
+  const inWeek = new RegExp(
+    `^(?:(${WD}) (?:of )?(?:the )?(?:(last|this|next|previous) week|week before last|(${COUNT_WORD}) weeks? ago)|(?:(last|this|next|previous) week|(${COUNT_WORD}) weeks? ago),? (?:on )?(?:the )?(${WD}))$`,
+    "i"
+  ).exec(text);
+  if (inWeek) {
+    const wanted = weekdayIndex(inWeek[1] ?? inWeek[6]);
+    const which = (inWeek[2] ?? inWeek[4])?.toLowerCase();
+    const count = inWeek[3] ?? inWeek[5];
+    const monday =
+      which !== undefined
+        ? shiftDays(weekStartOf(today), 7 * WEEK_OFFSETS[which])
+        : count !== undefined
+          ? weekStartOf(shiftDays(today, -7 * numberOf(count)))
+          : shiftDays(weekStartOf(today), -14);
+    return dayOf(
+      shiftDays(monday, (wanted + 6) % 7),
+      `that day of the ${weekSpanText()} week named`
+    );
+  }
+  const monthDay = new RegExp(
+    `^(?:(\\d{1,2})(?:st|nd|rd|th) (?:of )?(?:the )?(?:(last|this|next|previous|current) )?month|(last|this|next) month,? on the (\\d{1,2})(?:st|nd|rd|th))$`,
+    "i"
+  ).exec(text);
+  if (monthDay) {
+    const which = (monthDay[2] ?? monthDay[3] ?? "this").toLowerCase();
+    const offset = which === "next" ? 1 : /last|previous/.test(which) ? -1 : 0;
+    const anchor = shiftMonths({ ...today, day: 1 }, offset);
+    return dayOf(
+      { ...anchor, day: Number(monthDay[1] ?? monthDay[4]) },
+      `that day of ${which === "current" ? "this" : which} month`
+    );
+  }
+  const nthYear = new RegExp(
+    `^(${NTH}) (${WD}) (?:of|in) (?:(?:the )?(last|previous|this|next) year|(\\d{4}))$`,
+    "i"
+  ).exec(text);
+  if (nthYear) {
+    const index = NTH_INDEX[nthYear[1].toLowerCase()];
+    const wanted = weekdayIndex(nthYear[2]);
+    const which = nthYear[3]?.toLowerCase();
+    const year = nthYear[4]
+      ? Number(nthYear[4])
+      : today.year +
+        (which === "previous" ? -1 : (WEEK_OFFSETS[which ?? "this"] ?? 0));
+    const days: Civil[] = [];
+    for (
+      let civil = { year, month: 1, day: 1 };
+      civil.year === year;
+      civil = shiftDays(civil, 1)
+    )
+      if (weekdayOf(civil) === wanted) days.push(civil);
+    const civil = index < 0 ? days[days.length - 1] : days[index - 1];
+    return civil
+      ? dayOf(
+          civil,
+          `the ${nthYear[1].toLowerCase()} ${WEEKDAYS[wanted]} of ${year}`
+        )
+      : ask("invalid-date");
+  }
+  const nth = new RegExp(
+    `^(${NTH}) (${WD}) (?:of|in) (?:(${MONTH})(?:,? (\\d{4}))?(?: (?:of )?(last|this|next) year| (${COUNT_WORD}) years? ago| (the year before last))?|(last|this|next) month|(the month before last))$`,
+    "i"
+  ).exec(text);
+  if (nth) {
+    const index = NTH_INDEX[nth[1].toLowerCase()];
+    const wanted = weekdayIndex(nth[2]);
+    let year: number;
+    let month: number;
+    if (nth[3]) {
+      month = monthIndex(nth[3]);
+      year = nth[4]
+        ? Number(nth[4])
+        : nth[5]
+          ? today.year + (WEEK_OFFSETS[nth[5].toLowerCase()] ?? 0)
+          : nth[6]
+            ? today.year - numberOf(nth[6])
+            : nth[7]
+              ? today.year - 2
+              : monthYear(month, today);
+    } else if (nth[9]) {
+      ({ year, month } = shiftMonths({ ...today, day: 1 }, -2));
+    } else {
+      const anchor = shiftMonths(
+        { ...today, day: 1 },
+        WEEK_OFFSETS[nth[8].toLowerCase()]
+      );
+      ({ year, month } = anchor);
+    }
+    const days = Array.from(
+      { length: lastOfMonth(year, month) },
+      (_day, at) => ({ year, month, day: at + 1 })
+    ).filter((civil) => weekdayOf(civil) === wanted);
+    const civil = index < 0 ? days[days.length - 1] : days[index - 1];
+    return civil
+      ? dayOf(
+          civil,
+          `the ${nth[1].toLowerCase()} ${WEEKDAYS[wanted]} of ${monthTitle(month)} ${year}`
+        )
+      : ask("invalid-date");
+  }
+  const yearEdge = new RegExp(
+    `^(first|1st|last|final|second[ -]to[ -]last) day of (?:(\\d{4})|(?:the )?(last|this|next|previous|current) (year|week|quarter)|the (year|week|quarter))(?:,? (${WD}))?$`,
+    "i"
+  ).exec(text);
+  if (yearEdge) {
+    const edge = yearEdge[1].toLowerCase();
+    const unit = (yearEdge[4] ?? yearEdge[5] ?? "year").toLowerCase();
+    const offset = yearEdge[3]
+      ? (WEEK_OFFSETS[yearEdge[3].toLowerCase()] ?? 0)
+      : 0;
+    const [first, last] = unitDays(
+      unit as "week" | "quarter" | "year",
+      yearEdge[2] ? Number(yearEdge[2]) : undefined,
+      offset,
+      today
+    );
+    const civil = /^(?:first|1st)$/.test(edge)
+      ? first
+      : /second/.test(edge)
+        ? shiftDays(last, -1)
+        : last;
+    if (yearEdge[6] && weekdayIndex(yearEdge[6]) !== weekdayOf(civil))
+      return ask("weekday-mismatch", [weekdayText(civil)]);
+    return dayOf(civil, `the ${edge} day of that ${unit}`);
+  }
+  const unitEdge = new RegExp(
+    `^(start|beginning|end) of (?:(?:the )?(?:(last|this|next|previous|current) )?(week|month|quarter|year)|(.+))$`,
+    "i"
+  ).exec(text);
+  if (unitEdge) {
+    const start = !/^end$/i.test(unitEdge[1]);
+    if (unitEdge[4]) return readDay(unitEdge[4], ctx);
+    const which = unitEdge[2]?.toLowerCase() ?? "this";
+    const [first, last] = unitDays(
+      unitEdge[3].toLowerCase() as "week" | "month" | "quarter" | "year",
+      undefined,
+      which === "current" ? 0 : (WEEK_OFFSETS[which] ?? 0),
+      today
+    );
+    return dayOf(
+      start ? first : last,
+      `the ${start ? "first" : "last"} day of ${which} ${unitEdge[3].toLowerCase()}`
+    );
+  }
+  return undefined;
+}
+
+function unitDays(
+  unit: "week" | "month" | "quarter" | "year",
+  year: number | undefined,
+  offset: number,
+  today: Civil
+): [Civil, Civil] {
+  if (unit === "week") {
+    const monday = shiftDays(weekStartOf(today), 7 * offset);
+    return [monday, shiftDays(monday, 6)];
+  }
+  if (unit === "month") {
+    const first = shiftMonths({ ...today, day: 1 }, offset);
+    return [first, { ...first, day: lastOfMonth(first.year, first.month) }];
+  }
+  if (unit === "quarter") {
+    const index = today.year * 4 + Math.ceil(today.month / 3) - 1 + offset;
+    const firstYear = Math.floor(index / 4);
+    const month = (index % 4) * 3 + 1;
+    return [
+      { year: firstYear, month, day: 1 },
+      {
+        year: firstYear,
+        month: month + 2,
+        day: lastOfMonth(firstYear, month + 2)
+      }
+    ];
+  }
+  const target = year ?? today.year + offset;
+  return [
+    { year: target, month: 1, day: 1 },
+    { year: target, month: 12, day: 31 }
+  ];
+}
+
+/** One day expression of the DAY pattern, read without any third-party parser. */
+function readDay(raw: string, ctx: Context): DayRead | Reading {
+  const text = raw
+    .trim()
+    .replace(/(\d)-(?=[a-z])|([a-z])-(?=\d)/gi, "$1$2 ")
+    .replace(new RegExp(`^(${WD})[.,]\\s*`, "i"), "$1 ")
+    .replace(/([a-z])\.(?=\s*\d)/gi, "$1 ")
+    .replace(/,(?=\d)/g, ", ")
+    .replace(/\s+/g, " ")
+    .replace(/^the /i, "");
+  const today = ctx.today;
+  if (/^today$/i.test(text)) return { civil: today, relative: true };
+  if (/^yesterday$/i.test(text))
+    return { civil: shiftDays(today, -1), relative: true };
+  if (/^(?:the )?day before yesterday$/i.test(text))
+    return { civil: shiftDays(today, -2), relative: true };
+  if (/^tomorrow$/i.test(text))
+    return { civil: shiftDays(today, 1), relative: true };
+  if (/^(?:the )?day after tomorrow$/i.test(text))
+    return { civil: shiftDays(today, 2), relative: true };
+  const composed = composedDay(text, ctx);
+  if (composed) return composed;
+  const edge = new RegExp(
+    `^(first|1st|last|final) day of (?:the month of )?(?:(${MONTH})(?:,? (\\d{4}))?|(this|last|next|previous|the previous|the current|the) month)$`,
+    "i"
+  ).exec(text);
+  if (edge) return monthEdge(edge, ctx);
+  const alone = /^(\d{1,2})(?:st|nd|rd|th)$/i.exec(text);
+  if (alone) return monthDayAlone(Number(alone[1]), ctx);
+  const short = /^(\d{1,2})\/(\d{1,2})$/.exec(text);
+  if (short) {
+    const [first, second] = [+short[1], +short[2]];
+    const readings = [
+      { month: second, day: first },
+      { month: first, day: second }
+    ]
+      .filter((_entry, index) => index === 0 || first !== second)
+      .map(({ month, day }) => ({
+        month,
+        day,
+        year: notAfterToday(today, month, day) ? today.year : today.year - 1
+      }))
+      .filter(validDay);
+    if (!readings.length) return ask("invalid-date");
+    return readings.length === 1
+      ? { civil: readings[0], relative: false, inferred: readings[0].year }
+      : ask("numeric-order", readings.map(dayText));
+  }
+  const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(text);
+  if (iso) {
+    const civil = { year: +iso[1], month: +iso[2], day: +iso[3] };
+    return validDay(civil) ? { civil, relative: false } : ask("invalid-date");
+  }
+  const yearFirst = /^(\d{4})[/.](\d{1,2})[/.](\d{1,2})$/.exec(text);
+  if (yearFirst) {
+    const civil = {
+      year: +yearFirst[1],
+      month: +yearFirst[2],
+      day: +yearFirst[3]
+    };
+    return validDay(civil) ? { civil, relative: false } : ask("invalid-date");
+  }
+  const numeric = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})$/.exec(text);
+  if (numeric) {
+    const [first, second] = [+numeric[1], +numeric[2]];
+    const year =
+      numeric[3].length === 2 ? 2000 + Number(numeric[3]) : +numeric[3];
+    const dayFirst = { year, month: second, day: first };
+    const monthFirst = { year, month: first, day: second };
+    const dotted = text.includes(".");
+    const readings = [dayFirst, monthFirst].filter(
+      (civil, index) =>
+        validDay(civil) && (index === 0 || (first !== second && !dotted))
+    );
+    if (!readings.length) return ask("invalid-date");
+    return readings.length === 1
+      ? { civil: readings[0], relative: false }
+      : ask("numeric-order", readings.map(dayText));
+  }
+  const words = new RegExp(
+    `^(?:(${WD}),? )?(?:the )?(?:(\\d{1,2})(?:st|nd|rd|th)?(?: of)? (${MONTH})|(${MONTH}) (?:the )?(\\d{1,2})(?:st|nd|rd|th)?)(?:,? (\\d{4})|,? ?['’](\\d{2})|,? (\\d{2}))?$`,
+    "i"
+  ).exec(text);
+  if (!words) return ask("unread");
+  const month = monthIndex(words[3] ?? words[4]);
+  const day = Number(words[2] ?? words[5]);
+  const shortYear = words[7] ?? words[8];
+  const written = words[6]
+    ? Number(words[6])
+    : shortYear
+      ? 2000 + Number(shortYear)
+      : undefined;
+  let year =
+    written ?? (notAfterToday(today, month, day) ? today.year : today.year - 1);
+  while (
+    written === undefined &&
+    month === 2 &&
+    day === 29 &&
+    !validDay({ year, month, day }) &&
+    year > today.year - 8
+  )
+    year -= 1;
+  const civil = { year, month, day };
+  if (!validDay(civil)) return ask("invalid-date");
+  if (words[1] && weekdayIndex(words[1]) !== weekdayOf(civil))
+    return ask("weekday-mismatch", [weekdayText(civil)]);
+  return {
+    civil,
+    relative: false,
+    ...(written === undefined ? { inferred: year } : {})
+  };
+}
+
+const isDay = (value: DayRead | Reading): value is DayRead => "civil" in value;
+
+interface Clock {
+  readonly hour: number;
+  readonly minute: number;
+  readonly second?: number;
+  readonly offset?: number;
+  readonly zone?: string;
+  readonly midnight?: true;
+}
+
+/** An hour of 1 to 12 with no leading zero, am or pm is open: either half of the day. */
+const OPEN_HOUR_RE = /^\s*(?:[1-9]|1[0-2])[:.]\d{2}\s*$/;
+
+function readClock(raw: string, sure = false): Clock | undefined {
+  const named = /^(.*?)\s*@([A-Za-z_]+(?:\/[A-Za-z_+-]+)+)$/.exec(raw.trim());
+  if (named) {
+    const local = readClock(named[1], true);
+    return local && calendarZones.zoneExists(named[2])
+      ? { ...local, zone: named[2] }
+      : undefined;
+  }
+  const zoned =
+    /^(.*?)\s*(?:(?:UTC|GMT)(?:\s*([+-])\s*(\d{1,2})(?::?(\d{2}))?)?|(?<=\d)Z|\+(\d{2}):?(\d{2}))$/i.exec(
+      raw.trim()
+    );
+  if (zoned && zoned[1]) {
+    const local = readClock(zoned[1], true);
+    if (!local) return undefined;
+    const offset = zoned[5]
+      ? Number(zoned[5]) * 60 + Number(zoned[6])
+      : zoned[2]
+        ? (zoned[2] === "-" ? -1 : 1) *
+          (Number(zoned[3]) * 60 + Number(zoned[4] ?? 0))
+        : 0;
+    return { ...local, offset };
+  }
+  const dotted = /^\s*([1-9]|1[0-2])\.\d{2}\s*$/.exec(raw);
+  if (dotted || (!sure && OPEN_HOUR_RE.test(raw))) return undefined;
+  const text = raw
+    .trim()
+    .toLowerCase()
+    .replace(/^(\d{1,2})\.(\d{2})$/, "$1:$2")
+    .replace(/\./g, "");
+  if (text === "noon") return { hour: 12, minute: 0 };
+  if (text === "midnight") return { hour: 0, minute: 0, midnight: true };
+  const match = /^(\d{1,2})(?::(\d{2}))?(?::(\d{2}))?\s*(am|pm)?$/.exec(text);
+  if (!match) return undefined;
+  let hour = Number(match[1]);
+  const minute = match[2] ? Number(match[2]) : 0;
+  if (match[4]) {
+    if (hour < 1 || hour > 12) return undefined;
+    hour = (hour % 12) + (match[4] === "pm" ? 12 : 0);
+  } else if (!match[2]) return undefined;
+  if (hour > 23 || minute > 59) return undefined;
+  return {
+    hour,
+    minute,
+    ...(match[3] ? { second: Number(match[3]) } : {})
+  };
+}
+
+function readInstant(
+  raw: string
+): { instant: string; seconds: boolean } | undefined {
+  const match =
+    /^(\d{4})-(\d{2})-(\d{2})[T\s](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2}|\s?(?:UTC|GMT))?$/i.exec(
+      raw.trim()
+    );
+  if (!match) return undefined;
+  const civil = {
+    year: +match[1],
+    month: +match[2],
+    day: +match[3],
+    hour: +match[4],
+    minute: +match[5],
+    second: match[6] ? +match[6] : 0,
+    millisecond: 0
+  };
+  if (!validDay(civil)) return undefined;
+  const zone = match[7];
+  const offset =
+    zone === undefined
+      ? undefined
+      : /^(?:Z|\s?(?:UTC|GMT))$/i.test(zone)
+        ? 0
+        : (zone.startsWith("-") ? -1 : 1) *
+          (Number(zone.slice(1, 3)) * 60 + Number(zone.slice(-2)));
+  return offset === undefined
+    ? { instant: "", seconds: Boolean(match[6]) }
+    : (() => {
+        const result = fixedOffsetInstant(civil, offset);
+        return result.status === "resolved"
+          ? { instant: result.instants[0], seconds: Boolean(match[6]) }
+          : undefined;
+      })();
+}
+
+function localInstant(
+  civil: Civil,
+  clock: Clock,
+  zone: string
+): string | undefined {
+  const wall = {
+    ...civil,
+    hour: clock.hour,
+    minute: clock.minute,
+    second: clock.second ?? 0,
+    millisecond: 0
+  };
+  const result =
+    clock.offset !== undefined
+      ? fixedOffsetInstant(wall, clock.offset)
+      : calendarZones.possibleInstants(wall, clock.zone ?? zone);
+  return result.status === "resolved" ? result.instants[0] : undefined;
+}
+
+const zoneRule = (...clocks: (Clock | undefined)[]): string | undefined => {
+  const named = clocks.find((clock) => clock?.zone)?.zone;
+  if (named) return `the times are read in the ${named} time zone`;
+  const offset = clocks.find((clock) => clock?.offset !== undefined)?.offset;
+  if (offset === undefined) return undefined;
+  const hours = Math.trunc(Math.abs(offset) / 60);
+  const minutes = Math.abs(offset) % 60;
+  return offset === 0
+    ? "the times are read in UTC"
+    : `the times are read at UTC${offset < 0 ? "-" : "+"}${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+};
+
+const clockSeconds = (clock: Clock): number =>
+  clock.hour * 3600 + clock.minute * 60 + (clock.second ?? 0);
+
+function clockPeriod(
+  clause: string,
+  startDay: Civil,
+  from: Clock,
+  endDay: Civil | undefined,
+  to: Clock,
+  ctx: Context,
+  relative: boolean,
+  rules: readonly (string | undefined)[]
+): Reading {
+  const crosses = !endDay && clockSeconds(to) <= clockSeconds(from);
+  const lastDay = endDay ?? (crosses ? shiftDays(startDay, 1) : startDay);
+  const lower = localInstant(startDay, from, ctx.zone);
+  const end = localInstant(lastDay, to, ctx.zone);
+  if (!lower || !end) return ask("invalid-date");
+  if (end <= lower)
+    return ask("backwards", [
+      `from ${dayText(lastDay)} to ${dayText(startDay)}`
+    ]);
+  const seconds = to.second !== undefined;
+  const upper = seconds ? new Date(Date.parse(end) + 1000).toISOString() : end;
+  return period(
+    { lower, upper },
+    clause,
+    seconds ? "second" : "minute",
+    relative,
+    [
+      ...rules,
+      seconds ? "the end second is included" : undefined,
+      crosses ? "the end time is on the next day" : undefined,
+      zoneRule(from, to)
+    ]
+  );
+}
+
+const dayRule = (day: DayRead): string | undefined =>
+  day.rule ?? (day.inferred !== undefined ? yearRule(day.inferred) : undefined);
+
+/** The range in view is a single local day, so a time without a day belongs to it. */
+function dayInView(ctx: Context): Civil | undefined {
+  if (!ctx.inView) return undefined;
+  const first = moment.tz(ctx.inView.start, ctx.zone);
+  const last = moment.tz(ctx.inView.end, ctx.zone);
+  if (!first.isValid() || !last.isValid()) return undefined;
+  return first.format("YYYY-MM-DD") === last.format("YYYY-MM-DD")
+    ? { year: first.year(), month: first.month() + 1, day: first.date() }
+    : undefined;
+}
+
+interface Rule {
+  readonly pattern: RegExp;
+  readonly read: (
+    match: RegExpExecArray,
+    clause: string,
+    ctx: Context
+  ) => Reading | undefined;
+}
+
+const LEAD = "(?:(?:on|for|in|during|over|throughout|within)\\s+)?";
+
+/** "4 and 5 May" joins two days; "4 May and 10 May" names two separate days. */
+const separateDays = (clause: string): boolean =>
+  /\band\b|[&+]/i.test(clause) && !/^between\b/i.test(clause.trim());
+
+function dayRange(
+  first: DayRead | Reading,
+  last: DayRead | Reading,
+  clause: string,
+  ctx: Context
+): Reading {
+  if (!isDay(first)) return first;
+  if (!isDay(last)) return last;
+  if (
+    separateDays(clause) &&
+    stamp(last.civil) - stamp(first.civil) !== 86_400_000
+  )
+    return ask("several-dates", [dayText(first.civil), dayText(last.civil)]);
+  if (stamp(first.civil) > stamp(last.civil))
+    return ask("backwards", [
+      `from ${dayText(last.civil)} to ${dayText(first.civil)}`
+    ]);
+  return period(
+    wholeDays(first.civil, last.civil, ctx.zone),
+    clause,
+    "day",
+    first.relative || last.relative,
+    [dayRule(last) ?? dayRule(first)],
+    first.inferred !== undefined || last.inferred !== undefined
+  );
+}
+
+function sharedMonthRange(
+  firstDay: number,
+  lastDay: number,
+  monthRaw: string,
+  yearRaw: string | undefined,
+  clause: string,
+  ctx: Context
+): Reading {
+  const month = monthIndex(monthRaw);
+  const written = yearRaw ? Number(yearRaw) : undefined;
+  const year =
+    written ??
+    (notAfterToday(ctx.today, month, lastDay)
+      ? ctx.today.year
+      : ctx.today.year - 1);
+  const first = { year, month, day: firstDay };
+  const last = { year, month, day: lastDay };
+  if (!validDay(first) || !validDay(last)) return ask("invalid-date");
+  if (separateDays(clause) && lastDay - firstDay !== 1)
+    return ask("several-dates", [dayText(first), dayText(last)]);
+  if (firstDay > lastDay)
+    return ask("backwards", [`from ${dayText(last)} to ${dayText(first)}`]);
+  return period(
+    wholeDays(first, last, ctx.zone),
+    clause,
+    "day",
+    false,
+    [written === undefined ? yearRule(year) : undefined],
+    written === undefined
+  );
+}
+
+function twoDays(
+  firstRaw: string,
+  lastRaw: string,
+  ctx: Context
+): [DayRead | Reading, DayRead | Reading] {
+  let first = readDay(firstRaw, ctx);
+  if (
+    isDay(first) &&
+    BARE_WEEKDAY_RE.test(lastRaw) &&
+    !BARE_WEEKDAY_RE.test(firstRaw)
+  )
+    return [first, readDay(lastRaw, { ...ctx, after: first.civil })];
+  const last = readDay(lastRaw, ctx);
+  if (
+    isDay(first) &&
+    isDay(last) &&
+    last.rule &&
+    !first.rule &&
+    !first.relative &&
+    /^\s*(?:the\s+)?\d{1,2}(?:st|nd|rd|th)\s*$/i.test(lastRaw)
+  ) {
+    const civil = { ...first.civil, day: last.civil.day };
+    return [
+      first,
+      validDay(civil)
+        ? {
+            civil,
+            relative: false,
+            ...(first.inferred ? { inferred: first.inferred } : {})
+          }
+        : ask("invalid-date")
+    ];
+  }
+  if (
+    isDay(first) &&
+    isDay(last) &&
+    first.inferred !== undefined &&
+    !first.rule
+  ) {
+    const own = first.civil.month * 100 + first.civil.day;
+    const end = last.civil.month * 100 + last.civil.day;
+    // Within one month an earlier end is a range written backwards, not a year.
+    const year =
+      own <= end || first.civil.month === last.civil.month
+        ? last.civil.year
+        : last.civil.year - 1;
+    const civil = { ...first.civil, year };
+    first = validDay(civil)
+      ? {
+          civil,
+          relative: false,
+          ...(last.inferred !== undefined ? { inferred: year } : {})
+        }
+      : ask("invalid-date");
+  } else if (
+    isDay(first) &&
+    isDay(last) &&
+    first.rule &&
+    /^\s*(?:the\s+)?\d{1,2}(?:st|nd|rd|th)\s*$/i.test(firstRaw)
+  )
+    first = monthDayAlone(first.civil.day, { ...ctx, today: last.civil });
+  return [first, last];
+}
+
+function weekdayDay(
+  modifier: string | undefined,
+  raw: string,
+  clause: string,
+  ctx: Context
+): Reading {
+  const wanted = weekdayIndex(raw);
+  const current = weekdayOf(ctx.today);
+  const which = modifier?.toLowerCase();
+  if (which === "next" || which === "coming") {
+    const ahead = (wanted - current + 7) % 7 || 7;
+    const first = shiftDays(ctx.today, ahead);
+    return ask("next-weekday", [
+      weekdayText(first),
+      weekdayText(shiftDays(first, 7))
+    ]);
+  }
+  if (which === "this") {
+    const monday = shiftDays(
+      ctx.today,
+      -((current - weekStartIndex() + 7) % 7)
+    );
+    const day = shiftDays(monday, (wanted - weekStartIndex() + 7) % 7);
+    return period(wholeDays(day, day, ctx.zone), clause, "day", true, [
+      `the day of the current week, weeks start on ${weekStartName()}`
+    ]);
+  }
+  const coming = !which && conventions().weekdayAlone === "coming";
+  if (!which && wanted === current)
+    return ask("weekday-today", [
+      weekdayText(ctx.today),
+      weekdayText(shiftDays(ctx.today, coming ? 7 : -7))
+    ]);
+  if (coming) {
+    const day = shiftDays(ctx.today, (wanted - current + 7) % 7);
+    return period(wholeDays(day, day, ctx.zone), clause, "day", true, [
+      `the coming ${titled(WEEKDAYS[wanted])} after today`
+    ]);
+  }
+  const back = (current - wanted + 7) % 7 || 7;
+  const day = shiftDays(ctx.today, -back);
+  return period(wholeDays(day, day, ctx.zone), clause, "day", true, [
+    `the most recent ${WEEKDAYS[wanted][0].toUpperCase()}${WEEKDAYS[wanted].slice(1)} before today`
+  ]);
+}
+
+function dayOrWeekday(raw: string, ctx: Context): DayRead | Reading {
+  const weekday = new RegExp(`^(?:(last)\\s+)?(${WD})$`, "i").exec(raw.trim());
+  if (!weekday) return readDay(raw, ctx);
+  const reading = weekdayDay(weekday[1], weekday[2], raw, ctx);
+  if (reading.kind !== "range") return reading;
+  const first = moment.tz(reading.value.lower, ctx.zone);
+  return {
+    civil: { year: first.year(), month: first.month() + 1, day: first.date() },
+    relative: true,
+    ...(reading.value.rule ? { rule: reading.value.rule } : {})
+  };
+}
+
+function rolling(
+  count: number,
+  unit: string,
+  clause: string,
+  ctx: Context,
+  lengthOnly = false
+): Reading {
+  const said = unit.toLowerCase().replace(/(?:ves|s)$/, "");
+  const perUnit = /^(?:quarter|trimester)$/.test(said)
+    ? 3
+    : /^(?:semester|hal|half[\s-]year)$/.test(said)
+      ? 6
+      : 1;
+  const base = perUnit > 1 ? "month" : said;
+  if (count < 1 || count > 3660) return ask("invalid-date");
+  const months = (base === "year" ? 12 : perUnit) * count;
+  const withToday = conventions().rollingIncludesToday;
+  const last = withToday ? ctx.today : shiftDays(ctx.today, -1);
+  const endText = withToday ? "today" : "yesterday";
+  const first =
+    base === "day"
+      ? shiftDays(last, 1 - count)
+      : base === "week"
+        ? shiftDays(last, 1 - count * 7)
+        : shiftMonths(ctx.today, -months);
+  const length = count === 1 ? said : `${count} ${unit.toLowerCase()}`;
+  return period(wholeDays(first, last, ctx.zone), clause, "day", true, [
+    lengthOnly ? `read as the last ${length} up to ${endText}` : undefined,
+    base === "day" || base === "week"
+      ? `the ${base === "day" ? count : count * 7} days ${withToday ? "up to and including today" : "before today"}`
+      : perUnit > 1
+        ? `${count} ${unit.toLowerCase()} counted as ${months} months, from the same day back to the end of ${endText}`
+        : `from the same day ${count} ${base}${count === 1 ? "" : "s"} back to the end of ${endText}`
+  ]);
+}
+
+function sinceDay(
+  day: DayRead | Reading,
+  clause: string,
+  ctx: Context
+): Reading {
+  if (!isDay(day)) return day;
+  if (stamp(day.civil) > stamp(ctx.today))
+    return ask("backwards", [`from today to ${dayText(day.civil)}`]);
+  return period(
+    wholeDays(day.civil, ctx.today, ctx.zone),
+    clause,
+    "day",
+    true,
+    [dayRule(day), "up to the end of today"],
+    day.inferred !== undefined
+  );
+}
+
+type FromRole = "records" | "ongoing" | "ask";
+
+const STATE_BEFORE_RE =
+  /\b(?:he|she|they|it|we|i|you|who|\p{Lu}\p{Ll}+)\s+(?:had|has|kept|keeps|owned|owns|carried|carries)\b|\b(?:was|were|is|are|been|be)\s+\p{Ll}+ing\b/u;
+
+/** "From" a period: the records of it, a start that goes on, or unclear. */
+function fromRole(before: string, after: string): FromRole {
+  if (/^\s*(?:onwards?|forward)\b/i.test(after)) return "ongoing";
+  const clause = before.split(/[.;?!]/).pop() ?? "";
+  if (
+    /\b(?:starting|beginning|effective|counting)\s*$/i.test(clause) ||
+    STATE_BEFORE_RE.test(clause)
+  )
+    return "ongoing";
+  return /[\p{L}\p{N}'’)]\s*$/u.test(clause) &&
+    !/\b(?:and|or|but|then|so|also)\s*$/i.test(clause)
+    ? "records"
+    : "ask";
+}
+
+/** A period that "from" stands before, read by the role "from" has there. */
+function fromPeriod(
+  reading: Reading,
+  role: FromRole,
+  clause: string,
+  ctx: Context
+): Reading {
+  if (reading.kind !== "range" || role === "records") return reading;
+  const value = reading.value;
+  const start = moment.tz(value.lower, ctx.zone);
+  const first = {
+    year: start.year(),
+    month: start.month() + 1,
+    day: start.date()
+  };
+  const clocked = value.precision === "minute" || value.precision === "second";
+  if (role === "ask")
+    return ask("rolling-or-calendar", [
+      rangeFromPeriod(value, ctx.zone, ctx.clock).label,
+      clocked
+        ? `from ${start.format("D MMM YYYY HH:mm")} until now`
+        : `from ${dayText(first)} until today`
+    ]);
+  return clocked
+    ? between(value.lower, ctx.clock.toISOString(), clause, "minute", [
+        value.rule,
+        "to when this was asked"
+      ])
+    : sinceDay(
+        {
+          civil: first,
+          relative: value.relative,
+          ...(value.rule ? { rule: value.rule } : {})
+        },
+        clause,
+        ctx
+      );
+}
+
+const roleAt = (match: RegExpExecArray, ctx: Context): FromRole => {
+  const question = ctx.question ?? "";
+  return fromRole(
+    question.slice(0, match.index),
+    question.slice(match.index + match[0].length)
+  );
+};
+
+function untilDay(
+  word: string,
+  day: DayRead | Reading,
+  clause: string,
+  ctx: Context
+): Reading {
+  if (!isDay(day)) return day;
+  const before = /^(?:before|prior\s+to)$/i.test(word);
+  const last = before ? shiftDays(day.civil, -1) : day.civil;
+  const bounds = wholeDays(last, last, ctx.zone);
+  const start = ctx.inView?.start;
+  if (!bounds || !start || !(Date.parse(start) < Date.parse(bounds.upper)))
+    return ask("from-when");
+  return period(
+    { lower: new Date(start).toISOString(), upper: bounds.upper },
+    clause,
+    "day",
+    false,
+    [dayRule(day), "from the start of the range in view"],
+    day.inferred !== undefined
+  );
+}
+
+function clockWithoutDay(
+  from: Clock | undefined,
+  to: Clock | undefined,
+  clause: string,
+  ctx: Context
+): Reading {
+  if (!from || (to === undefined && clause.includes(" to ")))
+    return ask("bare-hour");
+  const day = dayInView(ctx);
+  if (!day) return ask("clock-day");
+  const end =
+    to ??
+    (() => {
+      const next = clockSeconds(from) + (from.second !== undefined ? 1 : 60);
+      return {
+        hour: Math.floor(next / 3600) % 24,
+        minute: Math.floor((next % 3600) / 60),
+        ...(from.second !== undefined ? { second: next % 60 } : {})
+      };
+    })();
+  return clockPeriod(clause, day, from, undefined, end, ctx, false, [
+    "the day of the range in view"
+  ]);
+}
+
+function pointOnDay(
+  day: DayRead | Reading,
+  clock: Clock | undefined,
+  clause: string,
+  ctx: Context
+): Reading {
+  if (!isDay(day)) return day;
+  if (!clock) {
+    const dotted = /\b([1-9]|1[0-2])[.:](\d{2})\b/.exec(clause);
+    if (!dotted) return ask("bare-hour");
+    const [hour, minute] = [Number(dotted[1]), Number(dotted[2])];
+    return ask(
+      "bare-hour",
+      [hour % 12, (hour % 12) + 12].map(
+        (value) => `${hoursText(value, minute)} on ${dayText(day.civil)}`
+      )
+    );
+  }
+  if (clock.midnight)
+    return ask("part-of-period", [
+      `the start of ${dayText(day.civil)}`,
+      `the end of ${dayText(day.civil)}`
+    ]);
+  const lower = localInstant(day.civil, clock, ctx.zone);
+  if (!lower) return ask("invalid-date");
+  const upper = new Date(
+    Date.parse(lower) + (clock.second !== undefined ? 1000 : 60_000)
+  ).toISOString();
+  return period(
+    { lower, upper },
+    clause,
+    clock.second !== undefined ? "second" : "minute",
+    day.relative,
+    [dayRule(day), zoneRule(clock)],
+    day.inferred !== undefined
+  );
+}
+
+const g = (source: string): RegExp => new RegExp(source, "gi");
+
+/** "9-11am": a bare start hour takes the end's am or pm. */
+function clockPair(
+  fromRaw: string,
+  toRaw: string
+): [Clock | undefined, Clock | undefined] {
+  const sure = [fromRaw, toRaw].some((raw) =>
+    /^\s*(?:0\d|1[3-9]|2[0-3])[:h]\d{2}|UTC|GMT|Z\s*$|[+]\d{2}|@|noon|midnight/i.test(
+      raw
+    )
+  );
+  const to = readClock(toRaw, sure);
+  const bare = /^(\d{1,2})(?::(\d{2}))?$/.exec(fromRaw.trim());
+  const meridiem = /([ap])\.?m/i.exec(toRaw);
+  const shared = (from: Clock | undefined): Clock | undefined =>
+    from && to?.offset !== undefined && from.offset === undefined
+      ? { ...from, offset: to.offset }
+      : from && to?.zone && !from.zone && from.offset === undefined
+        ? { ...from, zone: to.zone }
+        : from;
+  if (!bare || !to || !meridiem) return [shared(readClock(fromRaw, sure)), to];
+  const hour = Number(bare[1]);
+  const minute = Number(bare[2] ?? 0);
+  if (hour < 1 || hour > 12 || minute > 59) return [undefined, to];
+  const same = (hour % 12) + (meridiem[1].toLowerCase() === "p" ? 12 : 0);
+  const from =
+    same * 60 + minute <= to.hour * 60 + to.minute ? same : hour % 12;
+  return [shared({ hour: from, minute }), to];
+}
+
+const hoursText = (hour: number, minute = 0): string =>
+  `${String(hour % 24).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+
+function bareHourChoices(hours: readonly number[], suffix = ""): string[] {
+  if (hours.some((hour) => hour < 1 || hour > 12)) return [];
+  return [
+    hours.map((hour) => hoursText(hour % 12)).join(" to ") + suffix,
+    hours.map((hour) => hoursText((hour % 12) + 12)).join(" to ") + suffix
+  ];
+}
+
+/** The most recent Saturday and Sunday that are both over. */
+function pastWeekend(today: Civil): [Civil, Civil] {
+  const weekday = weekdayOf(today);
+  const sunday = shiftDays(today, -(weekday === 0 ? 7 : weekday));
+  return [shiftDays(sunday, -1), sunday];
+}
+
+function comingWeekend(today: Civil): [Civil, Civil] {
+  const weekday = weekdayOf(today);
+  const saturday =
+    weekday === 0 ? shiftDays(today, -1) : shiftDays(today, 6 - weekday);
+  return [saturday, shiftDays(saturday, 1)];
+}
+
+const weekendText = ([saturday, sunday]: [Civil, Civil]): string =>
+  `${weekdayText(saturday)} to ${weekdayText(sunday)}`;
+
+function monthsPeriod(
+  first: { year: number; month: number },
+  last: { year: number; month: number },
+  clause: string,
+  ctx: Context,
+  precision: Precision,
+  rules: readonly (string | undefined)[] = [],
+  inferred = false
+): Reading {
+  if (first.year * 12 + first.month > last.year * 12 + last.month)
+    return ask("backwards", [
+      `from ${MONTHS[last.month - 1]} ${last.year} to ${MONTHS[first.month - 1]} ${first.year}`
+    ]);
+  return period(
+    wholeDays(
+      { year: first.year, month: first.month, day: 1 },
+      {
+        year: last.year,
+        month: last.month,
+        day: lastOfMonth(last.year, last.month)
+      },
+      ctx.zone
+    ),
+    clause,
+    precision,
+    false,
+    rules,
+    inferred
+  );
+}
+
+/** A month named without a year is the most recent one, the current month included. */
+const monthYear = (month: number, today: Civil): number =>
+  month <= today.month ? today.year : today.year - 1;
+
+function quarterReading(
+  quarter: number,
+  year: number,
+  clause: string,
+  ctx: Context,
+  relative: boolean,
+  rule?: string
+): Reading {
+  if (quarter < 1 || quarter > 4) return ask("invalid-date");
+  const first = quarter * 3 - 2;
+  const bounds = wholeDays(
+    { year, month: first, day: 1 },
+    { year, month: first + 2, day: lastOfMonth(year, first + 2) },
+    ctx.zone
+  );
+  return period(bounds, clause, "month", relative, [
+    `quarter ${quarter} of ${year}, its three calendar months`,
+    rule
+  ]);
+}
+
+const QUARTER_WORDS: Readonly<Record<string, number>> = {
+  first: 1,
+  "1st": 1,
+  second: 2,
+  "2nd": 2,
+  third: 3,
+  "3rd": 3,
+  fourth: 4,
+  "4th": 4,
+  last: 4,
+  final: 4
+};
+
+const AGO_UNIT = "(?:days?|weeks?|months?|quarters?|years?|decades?)";
+const ANY_UNIT = `(?:${AGO_UNIT}|hours?|hrs?|minutes?|mins?)`;
+const AMOUNT = `(?:\\d{1,4}|${NUMBER_WORD}|half)`;
+const DATE_WORDS = `(?:\\d{1,4}|${MONTH}|${WD}|today|yesterday|tomorrow|${ANY_UNIT})`;
+const LEFT_PART_RE = new RegExp(
+  `(?:${AMOUNT}\\s+${ANY_UNIT}(?:\\s*,?\\s*(?:and|or|plus))?|${DATE_WORDS}\\s*,?\\s*(?:and|or|plus)|\\b(?:half|first|second|third|fourth|fifth|every|each)|(?<!\\btop\\s)(?<![\\w.:,/-])\\d{1,4}|\\b${MONTH}|\\b${WD})\\s*$`,
+  "i"
+);
+const RIGHT_PART_RE = new RegExp(
+  `^\\s*(?:,?\\s*(?:and|or|plus)\\s+(?:${AMOUNT}\\s+${ANY_UNIT}|a\\s+half|\\d|${MONTH}|${WD}|today|yesterday|tomorrow)|${ANY_UNIT}\\b|(?:ago|before|after|later|earlier|hence|from\\s+now)\\b|(?:of|in)\\s+(?:${MONTH}|\\d{4})(?!\\w)|${AMOUNT}\\s+${ANY_UNIT}\\b|${MONTH}(?=\\s*(?:\\d|$|[.,?!]))|${WD}\\b|(?:at\\s+)?\\d{1,2}[:.]\\d{2}|\\d{4}(?!\\w))`,
+  "i"
+);
+
+/** The words next to a match that still look like part of its date. */
+function leftOver(
+  rest: string,
+  start: number,
+  end: number
+): { from: number; to: number } | undefined {
+  const lookBack = Math.max(0, start - 48);
+  const left = LEFT_PART_RE.exec(rest.slice(lookBack, start));
+  const right = RIGHT_PART_RE.exec(rest.slice(end, end + 48));
+  if (!left && !right) return undefined;
+  return {
+    from: left ? lookBack + left.index : start,
+    to: right ? end + right[0].length : end
+  };
+}
+const AGO_LENGTH = `(?:${COUNT.replace("(", "(?:")}|half\\s+an?)\\s+(?:${AGO_UNIT}|hours?|minutes?|seconds?)`;
+const AGO = `(${AGO_LENGTH}(?:\\s*,?\\s*(?:and\\s+)?(?:${AGO_LENGTH}|a\\s+half))*)\\s+ago\\b`;
+
+interface AgoPart {
+  readonly count: number;
+  readonly unit:
+    | "day"
+    | "week"
+    | "month"
+    | "quarter"
+    | "year"
+    | "decade"
+    | "hour"
+    | "minute"
+    | "second";
+  readonly half: boolean;
+}
+
+function agoParts(text: string): AgoPart[] | undefined {
+  const parts: AgoPart[] = [];
+  const pattern = new RegExp(
+    `(half\\s+an?|\\d{1,4}|${NUMBER_WORD})\\s+(day|week|month|quarter|year|decade|hour|minute|second)s?\\b|\\band\\s+a\\s+half\\b`,
+    "gi"
+  );
+  for (const match of text.matchAll(pattern)) {
+    if (!match[1]) {
+      const last = parts.pop();
+      if (!last) return undefined;
+      parts.push({ ...last, half: true });
+      continue;
+    }
+    const half = /^half/i.test(match[1]);
+    const count = half ? 0 : numberOf(match[1]);
+    if (!half && !(count >= 1)) return undefined;
+    parts.push({
+      count,
+      unit: match[2].toLowerCase() as AgoPart["unit"],
+      half
+    });
+  }
+  const descending = parts.every(
+    (part, index) =>
+      index === 0 ||
+      UNIT_ORDER.indexOf(part.unit) > UNIT_ORDER.indexOf(parts[index - 1].unit)
+  );
+  return parts.length && descending ? parts : undefined;
+}
+
+/** Lengths said one after another go from the larger unit to the smaller. */
+const UNIT_ORDER: readonly AgoPart["unit"][] = [
+  "decade",
+  "year",
+  "quarter",
+  "month",
+  "week",
+  "day",
+  "hour",
+  "minute",
+  "second"
+];
+
+const UNIT_MONTHS: Readonly<Record<AgoPart["unit"], number>> = {
+  day: 0,
+  week: 0,
+  month: 1,
+  quarter: 3,
+  year: 12,
+  decade: 120,
+  hour: 0,
+  minute: 0,
+  second: 0
+};
+
+const PART_MS: Readonly<Partial<Record<AgoPart["unit"], number>>> = {
+  week: 7 * 86_400_000,
+  day: 86_400_000,
+  hour: 3_600_000,
+  minute: 60_000,
+  second: 1000
+};
+
+function agoInstant(parts: readonly AgoPart[], ctx: Context): Date | undefined {
+  if (!parts.some((part) => /^(?:hour|minute|second)$/.test(part.unit)))
+    return undefined;
+  let stamp = ctx.clock.getTime();
+  for (const part of parts) {
+    const each = PART_MS[part.unit];
+    if (each === undefined)
+      stamp = moment(stamp)
+        .subtract(part.count * UNIT_MONTHS[part.unit], "months")
+        .valueOf();
+    else stamp -= part.count * each + (part.half ? each / 2 : 0);
+  }
+  return new Date(stamp);
+}
+
+const quarterOf = (civil: Civil): number => Math.ceil(civil.month / 3);
+
+/** "N units ago" and combinations such as "1 year and a week ago". */
+function agoReading(
+  raw: string,
+  clause: string,
+  ctx: Context,
+  exact = false
+): Reading {
+  const parts = agoParts(raw);
+  if (!parts) return ask("unread");
+  if (
+    parts.some(
+      (part) => part.half && part.unit !== "year" && part.unit !== "hour"
+    )
+  )
+    return ask("unread");
+  const instant = agoInstant(parts, ctx);
+  if (instant) {
+    const seconds = parts.some((part) => part.unit === "second");
+    return period(
+      {
+        lower: instant.toISOString(),
+        upper: new Date(
+          instant.getTime() + (seconds ? 1000 : 60_000)
+        ).toISOString()
+      },
+      clause,
+      seconds ? "second" : "minute",
+      true,
+      [`counted back from when this was asked: ${raw.trim().toLowerCase()}`]
+    );
+  }
+  const today = ctx.today;
+  const [only] = parts;
+  if (parts.length === 1 && !only.half && !exact) {
+    const { count, unit } = only;
+    if (unit === "day" || unit === "week") {
+      const day = shiftDays(today, -count * (unit === "week" ? 7 : 1));
+      const week = unitPeriod(day, "week", ctx.zone);
+      return period(wholeDays(day, day, ctx.zone), clause, "day", true, [
+        `counted back ${count} ${unit}${count === 1 ? "" : "s"} from today`,
+        unit === "week" && week
+          ? `the other reading is the whole week of ${dayText(day)}`
+          : undefined
+      ]);
+    }
+    if (conventions().unitsAgo === "same-day") {
+      const day = shiftMonths(today, -count * UNIT_MONTHS[unit]);
+      const whole = unit === "decade" ? "year" : unit;
+      return period(wholeDays(day, day, ctx.zone), clause, "day", true, [
+        `the same day ${count} ${unit}${count === 1 ? "" : "s"} back from today`,
+        `the other reading is the whole calendar ${whole}`
+      ]);
+    }
+    const months = count * UNIT_MONTHS[unit];
+    const exact = shiftMonths(today, -months);
+    const other = `the other reading is the single day ${dayText(exact)}`;
+    if (unit === "month") {
+      const anchor = shiftMonths({ ...today, day: 1 }, -count);
+      return period(
+        unitPeriod(anchor, "month", ctx.zone),
+        clause,
+        "month",
+        true,
+        [`the calendar month ${count} back from the current one`, other]
+      );
+    }
+    if (unit === "quarter") {
+      const index = today.year * 4 + quarterOf(today) - 1 - count;
+      return quarterReading(
+        (index % 4) + 1,
+        Math.floor(index / 4),
+        clause,
+        ctx,
+        true,
+        `the calendar quarter ${count} back from the current one; ${other}`
+      );
+    }
+    const year = today.year - count * (unit === "decade" ? 10 : 1);
+    return period(
+      unitPeriod({ year, month: 1, day: 1 }, "year", ctx.zone),
+      clause,
+      "year",
+      true,
+      [
+        `the calendar year ${today.year - year} back from the current one`,
+        other
+      ]
+    );
+  }
+  const months = parts.reduce(
+    (sum, part) =>
+      sum + part.count * UNIT_MONTHS[part.unit] + (part.half ? 6 : 0),
+    0
+  );
+  const days = parts.reduce(
+    (sum, part) =>
+      sum +
+      (part.unit === "week"
+        ? part.count * 7
+        : part.unit === "day"
+          ? part.count
+          : 0),
+    0
+  );
+  const day = shiftDays(shiftMonths(today, -months), -days);
+  return period(wholeDays(day, day, ctx.zone), clause, "day", true, [
+    `counted back from today: ${raw.trim().replace(/\s+/g, " ").toLowerCase()}, years and months first`
+  ]);
+}
+
+/** A written instant, placed in the reading's zone when it carries no offset. */
+function instantIn(
+  raw: string,
+  ctx: Context
+): { instant: string; seconds: boolean } | undefined {
+  const read = readInstant(raw);
+  if (!read || read.instant) return read;
+  const day = readDay(raw.slice(0, 10), ctx);
+  const clock = readClock(raw.slice(11, 19), true);
+  const instant =
+    isDay(day) && clock ? localInstant(day.civil, clock, ctx.zone) : undefined;
+  return instant ? { instant, seconds: read.seconds } : undefined;
+}
+
+function unitStart(
+  unit: "week" | "month" | "quarter" | "half" | "year",
+  ctx: Context
+): string | undefined {
+  if (unit === "quarter" || unit === "half") {
+    const size = unit === "half" ? 6 : 3;
+    const month = Math.floor((ctx.today.month - 1) / size) * size + 1;
+    const first = { year: ctx.today.year, month, day: 1 };
+    return wholeDays(first, first, ctx.zone)?.lower;
+  }
+  return unitPeriod(ctx.today, unit, ctx.zone)?.lower;
+}
+
+const NOW = "(?:right\\s+)?now";
+const UP_TO_NOW =
+  "(?:,?\\s+(?:up\\s+to|until|till|to)\\s+(?:right\\s+)?now(?![\\w]))?";
+const NEXT_DAY = "(?:the\\s+)?(?:next|following)\\s+day";
+const AGO_PHRASE = AGO.replace("(", "(?:");
+const SAT_SUN = "(?:,?\\s+sat(?:urday)?\\s*(?:and|&|\\+)\\s*sun(?:day)?)?";
+const CLOCK_END = `(?!\\s*(?:[-–]\\s|(?:to|until|till|through|thru|and)\\s+${TIME_AHEAD}))`;
+
+const groupsOf = (match: RegExpExecArray): Record<string, string | undefined> =>
+  match.groups ?? {};
+
+const dayStart = (civil: Civil, ctx: Context): string | undefined =>
+  wholeDays(civil, civil, ctx.zone)?.lower;
+
+const dayEnd = (civil: Civil, ctx: Context): string | undefined =>
+  wholeDays(civil, civil, ctx.zone)?.upper;
+
+function between(
+  lower: string | undefined,
+  upper: string | undefined,
+  clause: string,
+  precision: Precision,
+  rules: readonly (string | undefined)[] = []
+): Reading {
+  if (!lower || !upper) return ask("invalid-date");
+  if (Date.parse(upper) <= Date.parse(lower)) return ask("backwards", [clause]);
+  return period({ lower, upper }, clause, precision, true, rules);
+}
+
+const unitCount = (raw: string | undefined): number =>
+  !raw || /^(?:an?|the)$/i.test(raw) ? 1 : numberOf(raw);
+
+function backFrom(end: Civil, count: number, unit: string): Civil {
+  const base = unit.toLowerCase().replace(/s$/, "");
+  if (base === "day") return shiftDays(end, 1 - count);
+  if (base === "week") return shiftDays(end, 1 - 7 * count);
+  return shiftDays(shiftMonths(end, -(base === "year" ? 12 : 1) * count), 1);
+}
+
+function forwardFrom(start: Civil, count: number, unit: string): Civil {
+  const base = unit.toLowerCase().replace(/s$/, "");
+  if (base === "day") return shiftDays(start, count - 1);
+  if (base === "week") return shiftDays(start, 7 * count - 1);
+  return shiftDays(shiftMonths(start, (base === "year" ? 12 : 1) * count), -1);
+}
+
+const UNIT_MS: Readonly<Record<string, number>> = {
+  minute: 60_000,
+  hour: 3_600_000,
+  day: 86_400_000,
+  week: 7 * 86_400_000
+};
+
+function clockOn(
+  dayRaw: string | undefined,
+  clockRaw: string,
+  ctx: Context
+): { day: DayRead | Reading; instant?: string; clock?: Clock } {
+  const day: DayRead | Reading = dayRaw
+    ? readDay(dayRaw, ctx)
+    : { civil: ctx.today, relative: true };
+  const clock = readClock(clockRaw);
+  if (!isDay(day) || !clock) return { day };
+  return { day, clock, instant: localInstant(day.civil, clock, ctx.zone) };
+}
+
+function weekendOf(saturday: Civil, clause: string, ctx: Context): Reading {
+  return weekdayOf(saturday) === 6
+    ? period(
+        wholeDays(saturday, shiftDays(saturday, 1), ctx.zone),
+        clause,
+        "day",
+        true,
+        ["that Saturday and Sunday"]
+      )
+    : weekendAround(saturday);
+}
+
+function weekendAround(day: Civil): Reading {
+  const back = (weekdayOf(day) + 1) % 7;
+  const before = shiftDays(day, -back);
+  return ask("weekend", [
+    `the weekend of ${dayText(before)}`,
+    `the weekend of ${dayText(shiftDays(before, 7))}`
+  ]);
+}
+
+const yearOffset = (raw: string | undefined): number =>
+  raw ? (WEEK_OFFSETS[raw.toLowerCase()] ?? 0) : 0;
+
+const LEN_UNIT = "(?:hours?|minutes?|seconds?|days?|weeks?)";
+const LEN_PART = `(?:(?:${COUNT_WORD}|half\\s+an?|a\\s+quarter\\s+of\\s+an?)(?:\\s+|-)(?:(?:complete|full|whole|calendar|entire|straight|consecutive)\\s+){0,2})?${LEN_UNIT}`;
+const LENGTH = `(?:${COUNT_WORD}\\s+and\\s+a\\s+half\\s+${LEN_UNIT}|${LEN_PART}(?:\\s*,?\\s+and\\s+(?:${LEN_PART}|a\\s+(?:half|quarter)))*)`;
+const POINT = `(?:(?:right\\s+)?now|${AGO_PHRASE}|midnight\\s+at\\s+the\\s+(?:start|end)\\s+of\\s+(?:the\\s+)?${DAY}|${CLOCK}(?:,?\\s+(?:on\\s+)?(?:the\\s+)?${DAY})?|${DAY},?\\s+at\\s+${CLOCK}|(?:the\\s+)?${DAY})`;
+const OFFSET_POINT = `(?:${LENGTH}\\s+(?:before|after)\\s+${POINT})`;
+const CLOCKED_POINT = `(?:${CLOCK}(?:,?\\s+(?:on\\s+)?(?:the\\s+)?${DAY})?|${DAY},?\\s+(?:at\\s+)?${CLOCK})`;
+const SPECIAL_POINT = `(?:(?:right\\s+)?now(?:\\s+today)?|midnight\\s+at\\s+the\\s+(?:start|end)\\s+of\\s+(?:the\\s+)?${DAY}|(?:the\\s+)?(?:very\\s+)?(?:start|beginning|end)\\s+of\\s+(?:the\\s+)?${DAY}|(?:the\\s+)?(?:first|last)\\s+minute\\s+of\\s+(?:the\\s+)?${DAY}|${CLOCKED_POINT})`;
+const ANY_POINT = `(?:${SPECIAL_POINT}|(?:the\\s+)?${DAY})`;
+const END_REF = `(?:(?:${CLOCK}|\\d{1,2})\\s+)?(?:on\\s+)?(?:that(?:\\s+same)?|the\\s+same)\\s+(?:night|morning|afternoon|evening|day)|(?:(?:${CLOCK}|\\d{1,2})\\s+)?(?:on\\s+)?the\\s+(?:following|next)\\s+(?:day|${WD})`;
+const POINT_SEP =
+  "(?:to|until|till|through|thru|and|(?:right\\s+)?up\\s+(?:to|until|till)(?:\\s+but\\s+excluding)?)";
+const SMALL_PART = `(?:(?:${COUNT_WORD}|half\\s+an?|a\\s+quarter\\s+of\\s+an?)(?:\\s+|-))?(?:hours?|minutes?|seconds?)`;
+const ROLLING_LENGTH = `(?:${COUNT_WORD}\\s+and\\s+a\\s+half\\s+${LEN_UNIT}|${LEN_PART}(?:\\s*,?\\s+and\\s+(?:${LEN_PART}|a\\s+(?:half|quarter)))+|${SMALL_PART})`;
+const WINDOW_NOUN =
+  "(?:(?:long\\s+)?(?:period|window|span|stretch|block)\\s+)?";
+const NOT_RELATIVE_DAY =
+  "(?!(?:the\\s+)?day\\s+(?:before\\s+yesterday|after\\s+tomorrow)\\b)";
+
+const LENGTH_UNIT_MS: Readonly<Record<string, number>> = {
+  second: 1000,
+  minute: 60_000,
+  hour: 3_600_000,
+  day: 86_400_000,
+  week: 7 * 86_400_000
+};
+
+/** A spoken length such as "an hour and a half" or "2 hours and 10 minutes". */
+function lengthOf(raw: string): { ms: number; unit: string } | undefined {
+  const text = raw
+    .toLowerCase()
+    .replace(
+      new RegExp(`(${COUNT_WORD})\\s+and\\s+a\\s+half\\s+(${LEN_UNIT})`, "i"),
+      "$1 $2 and a half"
+    );
+  let ms = 0;
+  let last = "";
+  let smallest = "week";
+  const order = ["second", "minute", "hour", "day", "week"];
+  const pattern = new RegExp(
+    `(?:(half\\s+an?|a\\s+quarter\\s+of\\s+an?|${COUNT_WORD})(?:\\s+|-)(?:(?:complete|full|whole|calendar|entire|straight|consecutive)\\s+){0,2})?(hour|minute|second|day|week)s?\\b|\\band\\s+a\\s+(half|quarter)\\b`,
+    "gi"
+  );
+  for (const match of text.matchAll(pattern)) {
+    if (match[3]) {
+      if (!last) return undefined;
+      ms += LENGTH_UNIT_MS[last] * (match[3] === "half" ? 0.5 : 0.25);
+      continue;
+    }
+    if (!match[1] && /s$/.test(match[0])) return undefined;
+    const count = !match[1]
+      ? 1
+      : /^half/.test(match[1])
+        ? 0.5
+        : /^a\s+quarter/.test(match[1])
+          ? 0.25
+          : numberOf(match[1]);
+    if (!(count > 0)) return undefined;
+    last = match[2];
+    if (order.indexOf(last) < order.indexOf(smallest)) smallest = last;
+    ms += count * LENGTH_UNIT_MS[last];
+  }
+  return ms > 0 ? { ms, unit: smallest } : undefined;
+}
+
+interface Point {
+  readonly instant: string;
+  readonly precision: "second" | "minute" | "day";
+  readonly day?: Civil;
+  readonly dayEnd?: string;
+  readonly rule?: string;
+}
+
+/** One instant named by the sentence: now, an ago form, a clock time or a day. */
+function readPoint(
+  raw: string,
+  ctx: Context,
+  fallbackDay?: Civil,
+  role: "start" | "end" = "end"
+): Point | Reading {
+  const text = raw.trim();
+  if (/^(?:right\s+)?now(?:\s+today)?$/i.test(text))
+    return { instant: ctx.clock.toISOString(), precision: "minute" };
+  if (/\bago$/i.test(text)) {
+    const parts = agoParts(text);
+    if (!parts) return ask("unread");
+    const instant = agoInstant(parts, ctx);
+    if (instant)
+      return {
+        instant: instant.toISOString(),
+        precision: parts.some((part) => part.unit === "second")
+          ? "second"
+          : "minute"
+      };
+    const day = asDay(agoReading(text, text, ctx, true), ctx);
+    if (!isDay(day)) return day;
+    const start = dayStart(day.civil, ctx);
+    if (!start) return ask("invalid-date");
+    return {
+      instant: start,
+      precision: "day",
+      day: day.civil,
+      dayEnd: dayEnd(day.civil, ctx)
+    };
+  }
+  const reference =
+    /^(?:(.+?)\s+)?(?:on\s+)?(?:(?:that(?:\s+same)?|the\s+same)\s+(night|morning|afternoon|evening|day)|the\s+(?:following|next)\s+(day|[a-z]+))$/i.exec(
+      text
+    );
+  if (reference && fallbackDay) {
+    const next = reference[3]?.toLowerCase();
+    const civil =
+      next === undefined
+        ? fallbackDay
+        : next === "day"
+          ? shiftDays(fallbackDay, 1)
+          : weekdayIndex(next) >= 0
+            ? stepTo(fallbackDay, weekdayIndex(next), 1)
+            : undefined;
+    if (!civil) return ask("unread");
+    if (!reference[1])
+      return {
+        instant: dayStart(civil, ctx) ?? "",
+        precision: "day",
+        day: civil,
+        dayEnd: dayEnd(civil, ctx)
+      };
+    const part = reference[2]?.toLowerCase();
+    const bare = /^\d{1,2}$/.exec(reference[1].trim());
+    const clock = bare
+      ? {
+          hour:
+            (Number(bare[0]) % 12) +
+            (part === "night" || part === "evening" || part === "afternoon"
+              ? 12
+              : 0),
+          minute: 0
+        }
+      : readClock(reference[1]);
+    if (!clock) return ask("bare-hour");
+    const instant = localInstant(civil, clock, ctx.zone);
+    if (!instant) return ask("invalid-date");
+    return { instant, precision: "minute", day: civil };
+  }
+  const bound =
+    /^(?:the\s+)?(?:very\s+)?(?:(start|beginning|end)\s+of|(first|last)\s+minute\s+of)\s+(?:the\s+)?(.+)$/i.exec(
+      text
+    );
+  if (bound) {
+    const day = readDay(bound[3], ctx);
+    const unitBound = isDay(day)
+      ? day
+      : readDay(`${bound[1] ?? "start"} of ${bound[3]}`, ctx);
+    if (!isDay(unitBound)) return unitBound;
+    const end = /^(?:end|last)$/i.test(bound[1] ?? bound[2] ?? "");
+    const start = dayStart(unitBound.civil, ctx);
+    const finish = dayEnd(unitBound.civil, ctx);
+    if (!start || !finish) return ask("invalid-date");
+    if (bound[2])
+      return {
+        instant: end ? shifted(finish, -60_000) : start,
+        precision: "minute",
+        day: unitBound.civil
+      };
+    return {
+      instant: end ? finish : start,
+      precision: "day",
+      day: unitBound.civil,
+      dayEnd: end ? finish : start
+    };
+  }
+  const edge =
+    /^midnight\s+at\s+the\s+(start|end)\s+of\s+(?:the\s+)?(.+)$/i.exec(text);
+  if (edge) {
+    const day = readDay(edge[2], ctx);
+    if (!isDay(day)) return day;
+    const instant =
+      edge[1].toLowerCase() === "start"
+        ? dayStart(day.civil, ctx)
+        : dayEnd(day.civil, ctx);
+    if (!instant) return ask("invalid-date");
+    return { instant, precision: "minute", day: day.civil };
+  }
+  const clocked =
+    new RegExp(
+      `^(${CLOCK})(?:,?\\s+(?:on\\s+)?(?:the\\s+)?(${DAY}))?$`,
+      "i"
+    ).exec(text) ??
+    new RegExp(`^(?:the\\s+)?(${DAY}),?\\s+(?:at\\s+)?(${CLOCK})$`, "i").exec(
+      text
+    );
+  if (clocked) {
+    const clockFirst = new RegExp(`^${CLOCK}`, "i").test(text);
+    const clockRaw = clockFirst ? clocked[1] : clocked[2];
+    const dayRaw = clockFirst ? clocked[2] : clocked[1];
+    const clock = readClock(clockRaw, ctx.sureClock);
+    if (!clock) return ask("bare-hour");
+    const day: DayRead | Reading = dayRaw
+      ? readDay(dayRaw, ctx)
+      : fallbackDay
+        ? { civil: fallbackDay, relative: true }
+        : ask("clock-day");
+    if (!isDay(day)) return day;
+    const instant = localInstant(day.civil, clock, ctx.zone);
+    const shifted =
+      instant && clock.midnight && role === "end"
+        ? localInstant(shiftDays(day.civil, 1), clock, ctx.zone)
+        : instant;
+    if (!shifted) return ask("invalid-date");
+    return {
+      instant: shifted,
+      precision: clock.second !== undefined ? "second" : "minute",
+      day: day.civil,
+      ...(zoneRule(clock) ? { rule: zoneRule(clock) } : {})
+    };
+  }
+  const day = readDay(text.replace(/^the\s+/i, ""), ctx);
+  if (!isDay(day)) return day;
+  const start = dayStart(day.civil, ctx);
+  if (!start) return ask("invalid-date");
+  return {
+    instant: start,
+    precision: "day",
+    day: day.civil,
+    dayEnd: dayEnd(day.civil, ctx),
+    ...(dayRule(day) ? { rule: dayRule(day) } : {})
+  };
+}
+
+const isPoint = (value: Point | Reading): value is Point => "instant" in value;
+
+const shifted = (instant: string, ms: number): string =>
+  new Date(Date.parse(instant) + ms).toISOString();
+
+/** "half an hour before noon": a point moved by a length. */
+function readOffsetPoint(
+  raw: string,
+  ctx: Context,
+  fallbackDay?: Civil
+): Point | Reading {
+  const match = new RegExp(
+    `^(${LENGTH})\\s+(before|after)\\s+(${POINT})$`,
+    "i"
+  ).exec(raw.trim());
+  if (!match) return readPoint(raw, ctx, fallbackDay);
+  const length = lengthOf(match[1]);
+  if (!length) return ask("unread");
+  const base = readPoint(match[3], ctx, fallbackDay);
+  if (!isPoint(base)) return base;
+  const before = match[2].toLowerCase() === "before";
+  const anchor =
+    base.precision === "day" && !before
+      ? (base.dayEnd ?? base.instant)
+      : base.instant;
+  return {
+    instant: shifted(anchor, before ? -length.ms : length.ms),
+    precision:
+      base.precision === "day" && length.ms % 86_400_000 === 0
+        ? "day"
+        : length.ms % 60_000 !== 0 || base.precision === "second"
+          ? "second"
+          : "minute",
+    ...(base.day ? { day: base.day } : {})
+  };
+}
+
+function pointPeriod(point: Point, clause: string, ctx: Context): Reading {
+  if (point.precision === "day") {
+    const day = calendarZones.civilAt(point.instant, ctx.zone);
+    const civil = { year: day.year, month: day.month, day: day.day };
+    return period(wholeDays(civil, civil, ctx.zone), clause, "day", true, [
+      point.rule
+    ]);
+  }
+  return between(
+    point.instant,
+    shifted(point.instant, point.precision === "second" ? 1000 : 60_000),
+    clause,
+    point.precision,
+    [point.rule]
+  );
+}
+
+function windowPeriod(
+  lower: string,
+  upper: string,
+  precision: "second" | "minute" | "day",
+  clause: string,
+  ctx: Context,
+  rules: readonly (string | undefined)[]
+): Reading {
+  if (precision === "day") {
+    const first = calendarZones.civilAt(lower, ctx.zone);
+    const last = calendarZones.civilAt(shifted(upper, -1), ctx.zone);
+    return period(
+      wholeDays(
+        { year: first.year, month: first.month, day: first.day },
+        { year: last.year, month: last.month, day: last.day },
+        ctx.zone
+      ),
+      clause,
+      "day",
+      true,
+      rules
+    );
+  }
+  return between(lower, upper, clause, precision, rules);
+}
+
+/** A window of a stated length is exactly that long, also when counted in seconds. */
+const lengthWindow = windowPeriod;
+
+const windowPrecision = (
+  point: Point,
+  length: { ms: number; unit: string }
+): "second" | "minute" | "day" =>
+  point.precision === "day" && length.ms % 86_400_000 === 0
+    ? "day"
+    : length.ms % 60_000 !== 0 || point.precision === "second"
+      ? "second"
+      : "minute";
+
+const UNIT_LENGTH: Readonly<Record<string, number>> = {
+  week: 0,
+  fortnight: 0,
+  month: 1,
+  quarter: 3,
+  year: 12
+};
+
+/** "the week starting Monday 17 March", "the year ending on 31 December". */
+function unitFromDay(
+  unitRaw: string,
+  direction: "start" | "end",
+  day: DayRead,
+  explicit: boolean,
+  clause: string,
+  ctx: Context
+): Reading {
+  const unit = unitRaw.toLowerCase();
+  const months = UNIT_LENGTH[unit];
+  const first =
+    direction === "start"
+      ? day.civil
+      : months
+        ? shiftDays(shiftMonths(day.civil, -months), 1)
+        : shiftDays(day.civil, unit === "week" ? -6 : -13);
+  const last =
+    direction === "end"
+      ? day.civil
+      : months
+        ? shiftDays(shiftMonths(day.civil, months), -1)
+        : shiftDays(day.civil, unit === "week" ? 6 : 13);
+  const aligned =
+    explicit &&
+    (unit === "week"
+      ? weekdayOf(first) === weekStartIndex()
+      : first.day === 1 &&
+        (unit === "month" ||
+          (unit === "quarter" && first.month % 3 === 1) ||
+          (unit === "year" && first.month === 1)));
+  const precision: Precision = !aligned
+    ? "day"
+    : unit === "week"
+      ? "week"
+      : unit === "year"
+        ? "year"
+        : unit === "fortnight"
+          ? "day"
+          : "month";
+  return period(
+    wholeDays(first, last, ctx.zone),
+    clause,
+    precision,
+    day.relative,
+    [dayRule(day)]
+  );
+}
+
+const windowLead = (lead: string | undefined): boolean =>
+  /^(?:for|during|over|within)$/i.test(lead ?? "");
+
+const UNIT_END: Readonly<Record<string, (day: Civil) => Civil>> = {
+  day: (day) => day,
+  week: (day) => shiftDays(weekStartOf(day), 6),
+  month: (day) => ({ ...day, day: lastOfMonth(day.year, day.month) }),
+  quarter: (day) => {
+    const month = Math.ceil(day.month / 3) * 3;
+    return { year: day.year, month, day: lastOfMonth(day.year, month) };
+  },
+  year: (day) => ({ year: day.year, month: 12, day: 31 })
+};
+const TIME_WORD_BETWEEN_RE = new RegExp(
+  `\\d|\\b(?:${MONTH}|${WD}|today|yesterday|tomorrow|days?|weeks?|months?|years?|hours?|minutes?|except|excluding|but|not|or|until|till|through|since|before|after)\\b`,
+  "i"
+);
+
+function composedRules(): Rule[] {
+  return [
+    {
+      pattern: g(
+        `${B}as\\s+of\\s+(?:(?:exactly|precisely)\\s+)?(?<p>${AGO_PHRASE}|${CLOCKED_POINT})(?![\\w/]|:\\d)`
+      ),
+      read: (match, clause, ctx) => {
+        const point = readPoint(groupsOf(match).p ?? "", ctx, ctx.today);
+        if (!isPoint(point)) return point;
+        const start = ctx.inView?.start;
+        const end =
+          point.precision === "day"
+            ? (point.dayEnd ?? point.instant)
+            : point.instant;
+        if (!start || Date.parse(start) >= Date.parse(end))
+          return ask("from-when");
+        return between(
+          new Date(start).toISOString(),
+          end,
+          clause,
+          point.precision === "day" ? "day" : "minute",
+          ["from the start of the range in view", point.rule]
+        );
+      }
+    },
+    {
+      pattern: g(
+        `${B}(?:up\\s+to|until|till)\\s+${NOW},?\\s+(?:from|since|starting(?:\\s+(?:at|from))?)\\s+(?<p>${ANY_POINT})(?![\\w/]|:\\d)`
+      ),
+      read: (match, clause, ctx) => {
+        const point = readPoint(
+          groupsOf(match).p ?? "",
+          ctx,
+          ctx.today,
+          "start"
+        );
+        if (!isPoint(point)) return point;
+        return between(
+          point.instant,
+          ctx.clock.toISOString(),
+          clause,
+          "minute",
+          [point.rule, "to when this was asked"]
+        );
+      }
+    },
+    {
+      pattern: g(
+        `${B}(?:(?:only|just)\\s+)?(?:on\\s+)?days?\\s+(?<a>\\d{1,2})(?:st|nd|rd|th)?\\s*(?:to|through|until|till|-|–)\\s*(?<b>\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+inclusive)?,?\\s+(?:of|in)\\s+(?:(?<m>${MONTH})(?:,?\\s+(?<y>${YEAR}))?|(?<rel>this|last|next)\\s+month)${E}`
+      ),
+      read: (match, clause, ctx) => {
+        const groups = groupsOf(match);
+        if (groups.m)
+          return sharedMonthRange(
+            Number(groups.a),
+            Number(groups.b),
+            groups.m,
+            groups.y,
+            clause,
+            ctx
+          );
+        const [anchor] = unitDays(
+          "month",
+          undefined,
+          yearOffset(groups.rel),
+          ctx.today
+        );
+        return dayRange(
+          { civil: { ...anchor, day: Number(groups.a) }, relative: true },
+          { civil: { ...anchor, day: Number(groups.b) }, relative: true },
+          clause,
+          ctx
+        );
+      }
+    },
+    {
+      pattern: g(
+        `${B}(?:(?:begin(?:ning)?|start(?:ing)?)\\s+(?:with|from|on|at)\\s+|from\\s+|since\\s+)(?:the\\s+)?(?<a>${DAY})(?<gap>[^.?!;]{0,60}?)\\b(?:through|until|till|to|up\\s+to)\\s+(?:the\\s+)?end\\s+of\\s+(?:that|the)\\s+(?:same\\s+)?(?<u>day|week|month|quarter|year)${E}`
+      ),
+      read: (match, clause, ctx) => {
+        const groups = groupsOf(match);
+        if (TIME_WORD_BETWEEN_RE.test(groups.gap ?? "")) return undefined;
+        const first = readDay(groups.a ?? "", ctx);
+        if (!isDay(first)) return first;
+        const unit = (groups.u ?? "day").toLowerCase();
+        return dayRange(
+          first,
+          { civil: UNIT_END[unit](first.civil), relative: first.relative },
+          clause.replace(/\band\b/gi, " "),
+          ctx
+        );
+      }
+    },
+    {
+      pattern: g(
+        `${B}(?<point>${POINT})\\s+(?<sign>minus|plus)\\s+(?:exactly\\s+)?(?<len>${LENGTH})${E}`
+      ),
+      read: (match, clause, ctx) => {
+        const groups = groupsOf(match);
+        const length = lengthOf(groups.len ?? "");
+        if (!length) return ask("unread");
+        const point = readPoint(groups.point ?? "", ctx);
+        if (!isPoint(point)) return point;
+        const sign = /minus/i.test(groups.sign ?? "") ? -1 : 1;
+        return pointPeriod(
+          {
+            instant: shifted(point.instant, sign * length.ms),
+            precision: windowPrecision(point, length)
+          },
+          clause,
+          ctx
+        );
+      }
+    },
+    {
+      pattern: g(
+        `${B}(?:for\\s+)?(?:the\\s+whole\\s+of\\s+)?(?<d>${DAY})\\s+and\\s+the\\s+(?:(?<n>${COUNT_WORD})\\s+)?(?:(?:calendar|full|whole)\\s+)?days?\\s+(?:immediately\\s+|right\\s+)?before(?:\\s+(?:it|that))?${E}`
+      ),
+      read: (match, clause, ctx) => {
+        const groups = groupsOf(match);
+        const day = readDay(groups.d ?? "", ctx);
+        if (!isDay(day)) return day;
+        const count = groups.n ? numberOf(groups.n) : 1;
+        if (!(count >= 1)) return ask("unread");
+        return period(
+          wholeDays(shiftDays(day.civil, -count), day.civil, ctx.zone),
+          clause,
+          "day",
+          day.relative,
+          [dayRule(day)]
+        );
+      }
+    },
+    {
+      pattern: g(
+        `${B}count(?:ing)?\\s+back\\s+(?<n>${COUNT_WORD})\\s+(?:calendar\\s+)?days\\s+(?:with|from)\\s+(?<d>${DAY})\\s+as\\s+(?:day\\s+[a-z0-9]+|the\\s+last(?:\\s+day)?)${E}`
+      ),
+      read: (match, clause, ctx) => {
+        const groups = groupsOf(match);
+        const day = readDay(groups.d ?? "", ctx);
+        if (!isDay(day)) return day;
+        const count = numberOf(groups.n ?? "");
+        if (!(count >= 1)) return ask("unread");
+        return dayRange(
+          { civil: shiftDays(day.civil, 1 - count), relative: day.relative },
+          day,
+          clause,
+          ctx
+        );
+      }
+    },
+    {
+      pattern: g(
+        `${B}(?:starting|beginning|from)\\s+(?:on\\s+)?(?:the\\s+)?(?<d>${DAY}),?\\s+for\\s+(?:the\\s+next\\s+)?(?<n>${COUNT_WORD})\\s+(?<u>days|weeks)${E}`
+      ),
+      read: (match, clause, ctx) => {
+        const groups = groupsOf(match);
+        const day = readDay(groups.d ?? "", ctx);
+        if (!isDay(day)) return day;
+        const count =
+          numberOf(groups.n ?? "") * (/^w/i.test(groups.u ?? "") ? 7 : 1);
+        if (!(count >= 1)) return ask("unread");
+        return dayRange(
+          day,
+          { civil: shiftDays(day.civil, count - 1), relative: day.relative },
+          clause,
+          ctx
+        );
+      }
+    },
+    {
+      pattern: g(
+        `${B}(?:(?:from|between)\\s+)?(?:the\\s+)?(?<a>${DAY})${TO}the\\s+(?:following|next)\\s+(?<wd>${WD})${E}`
+      ),
+      read: (match, clause, ctx) => {
+        const groups = groupsOf(match);
+        const first = readDay(groups.a ?? "", ctx);
+        if (!isDay(first)) return first;
+        return dayRange(
+          first,
+          {
+            civil: stepTo(first.civil, weekdayIndex(groups.wd ?? ""), 1),
+            relative: true
+          },
+          clause,
+          ctx
+        );
+      }
+    },
+    {
+      pattern: g(
+        `${B}(?:(?:for|in|during|over|within)\\s+)?(?:the\\s+)?(?<edge>first|last|final)\\s+(?<n>${COUNT_WORD})\\s+(?<u>days?)\\s+(?:of|in)\\s+(?:the\\s+)?(?<rel>last|this|next|previous|current)\\s+month${E}`
+      ),
+      read: (match, clause, ctx) => {
+        const groups = groupsOf(match);
+        const which = (groups.rel ?? "this").toLowerCase();
+        const first = shiftMonths(
+          { ...ctx.today, day: 1 },
+          which === "previous"
+            ? -1
+            : which === "current"
+              ? 0
+              : (WEEK_OFFSETS[which] ?? 0)
+        );
+        const end = { ...first, day: lastOfMonth(first.year, first.month) };
+        const days =
+          numberOf(groups.n ?? "") * (/^w/i.test(groups.u ?? "") ? 7 : 1);
+        if (!(days >= 1) || days > end.day) return ask("invalid-date");
+        return /^first$/i.test(groups.edge ?? "")
+          ? dayRange(
+              { civil: first, relative: true },
+              { civil: shiftDays(first, days - 1), relative: true },
+              clause,
+              ctx
+            )
+          : dayRange(
+              { civil: shiftDays(end, 1 - days), relative: true },
+              { civil: end, relative: true },
+              clause,
+              ctx
+            );
+      }
+    },
+    {
+      pattern: g(
+        `${B}(?:the\\s+)?(?<nth>first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th)\\s+(?:full|complete|whole)\\s+(?:monday\\s+to\\s+sunday\\s+)?week\\s+(?:of|in)\\s+(?<m>${MONTH})(?:,?\\s+(?<y>${YEAR}))?${E}`
+      ),
+      read: (match, clause, ctx) => {
+        const groups = groupsOf(match);
+        const month = monthIndex(groups.m ?? "");
+        const year = groups.y ? Number(groups.y) : monthYear(month, ctx.today);
+        const firstDay = { year, month, day: 1 };
+        const monday =
+          weekdayOf(firstDay) === weekStartIndex()
+            ? firstDay
+            : stepTo(firstDay, weekStartIndex(), 1);
+        const start = shiftDays(
+          monday,
+          7 * ((NTH_INDEX[(groups.nth ?? "").toLowerCase()] ?? 1) - 1)
+        );
+        const end = shiftDays(start, 6);
+        if (end.month !== month) return ask("invalid-date");
+        return period(wholeDays(start, end, ctx.zone), clause, "week", false);
+      }
+    },
+    {
+      pattern: g(
+        `(?<!\\b(?:days?|weeks?|months?|years?|nights?|mornings?|evenings?|hours?|minutes?|one|shortly|soon|right|just|immediately|straight|directly|that|the|and|or|before|little|bit|while|well|long|way|sometime|time|ages|not|even|only|also|still|way)\\s+)${B}after\\s+(?<d>${DAY})${E}(?!['’]s)`
+      ),
+      read: (match, clause, ctx) => {
+        const day = readDay(groupsOf(match).d ?? "", ctx);
+        if (!isDay(day)) return day;
+        if (stamp(day.civil) >= stamp(ctx.today)) return ask("from-when");
+        return sinceDay(
+          { civil: shiftDays(day.civil, 1), relative: day.relative },
+          clause,
+          ctx
+        );
+      }
+    },
+    {
+      pattern: g(
+        `${B}since\\s+(?:the\\s+)?(?<edge>start|beginning|end)\\s+of\\s+(?:(?<y>${YEAR})|(?<u>(?:the\\s+)?(?:(?:last|this|next|previous|current)\\s+)?(?:week|month|quarter|year))|(?:the\\s+)?(?<d>${RELATIVE_DAY}|${DAY}))${E}`
+      ),
+      read: (match, clause, ctx) => {
+        const groups = groupsOf(match);
+        const end = /^end$/i.test(groups.edge ?? "");
+        if (groups.u) {
+          const unit = groups.u.replace(/^the\s+/i, "");
+          const edge = readDay(
+            `the ${end ? "last" : "first"} day of ${/^(?:week|month|quarter|year)$/i.test(unit) ? "the " : ""}${unit}`,
+            ctx
+          );
+          if (!isDay(edge)) return edge;
+          return sinceDay(
+            end
+              ? { civil: shiftDays(edge.civil, 1), relative: edge.relative }
+              : edge,
+            clause,
+            ctx
+          );
+        }
+        if (groups.y) {
+          const year = Number(groups.y) + (end ? 1 : 0);
+          return sinceDay(
+            { civil: { year, month: 1, day: 1 }, relative: false },
+            clause,
+            ctx
+          );
+        }
+        const raw = (groups.d ?? "").replace(/^the\s+/i, "");
+        const day = readDay(raw, ctx);
+        if (!isDay(day)) return day;
+        if (end)
+          return sinceDay(
+            { civil: shiftDays(day.civil, 1), relative: day.relative },
+            clause,
+            ctx
+          );
+        if (/^today$/i.test(raw))
+          return between(
+            dayStart(ctx.today, ctx),
+            ctx.clock.toISOString(),
+            clause,
+            "minute",
+            ["from the start of today to when this was asked"]
+          );
+        return sinceDay(day, clause, ctx);
+      }
+    },
+    {
+      pattern: g(
+        `${B}(?:(?:for|in|during|over|take)\\s+)?(?:the\\s+|an?\\s+)?(?:(?:full|whole|complete|calendar|entire)\\s+)?(?<u>week|fortnight|month|quarter|year)\\s+(?<rel>starting|beginning|commencing|ending)(?:\\s+(?:on|from|with))?\\s+(?:the\\s+)?(?<d>${DAY})${E}`
+      ),
+      read: (match, clause, ctx) => {
+        const groups = groupsOf(match);
+        const day = readDay(groups.d ?? "", ctx);
+        if (!isDay(day)) return day;
+        return unitFromDay(
+          groups.u ?? "",
+          /ending/i.test(groups.rel ?? "") ? "end" : "start",
+          day,
+          !/^(?:today|yesterday|tomorrow)$/i.test((groups.d ?? "").trim()),
+          clause,
+          ctx
+        );
+      }
+    },
+    {
+      pattern: g(
+        `${B}(?:(?:in|during|for|over)\\s+)?the\\s+(?:(?:entire|whole|full|complete)\\s+)?(?<u>month)\\s+(?:immediately\\s+|right\\s+|directly\\s+)?(?<rel>after|before|following|preceding)\\s+(?<m>${MONTH})(?:,?\\s+(?<y>${YEAR})|\\s+(?:of\\s+)?(?<ry>last|this|next)\\s+year)?${E}`
+      ),
+      read: (match, clause, ctx) => {
+        const groups = groupsOf(match);
+        const shift = /after|following/i.test(groups.rel ?? "") ? 1 : -1;
+        const month = monthIndex(groups.m ?? "");
+        const year = groups.y
+          ? Number(groups.y)
+          : groups.ry
+            ? ctx.today.year + yearOffset(groups.ry)
+            : monthYear(month, ctx.today);
+        const civil = shiftMonths({ year, month, day: 1 }, shift);
+        return monthsPeriod(civil, civil, clause, ctx, "month");
+      }
+    },
+    {
+      pattern: g(
+        `${B}(?:(?:over|for|in)\\s+)?(?<n>${COUNT_WORD})\\s+days?,?\\s+counting\\s+(?:the\\s+)?(?<d>${DAY})\\s+as\\s+(?:day\\s+one|the\\s+first(?:\\s+day)?)${E}`
+      ),
+      read: (match, clause, ctx) => {
+        const groups = groupsOf(match);
+        const day = readDay(groups.d ?? "", ctx);
+        if (!isDay(day)) return day;
+        const count = numberOf(groups.n ?? "");
+        if (!(count >= 1)) return ask("unread");
+        return dayRange(
+          day,
+          { civil: shiftDays(day.civil, count - 1), relative: day.relative },
+          clause,
+          ctx
+        );
+      }
+    },
+    {
+      pattern: g(
+        `${B}(?:(?:for|in|during|over)\\s+)?(?:the\\s+)?(?<edge>first|last|final)\\s+(?<n>${COUNT_WORD})\\s+(?<u>days?)\\s+(?:of|in)\\s+(?:the\\s+month\\s+of\\s+)?(?<m>${MONTH})(?:,?\\s+(?<y>${YEAR})|\\s+(?<rel>last|this|next)\\s+year)?${E}`
+      ),
+      read: (match, clause, ctx) => {
+        const groups = groupsOf(match);
+        const month = monthIndex(groups.m ?? "");
+        const year = groups.y
+          ? Number(groups.y)
+          : groups.rel
+            ? ctx.today.year + yearOffset(groups.rel)
+            : monthYear(month, ctx.today);
+        const days =
+          numberOf(groups.n ?? "") * (/^w/i.test(groups.u ?? "") ? 7 : 1);
+        const first = { year, month, day: 1 };
+        const end = shiftDays(shiftMonths(first, 1), -1);
+        if (!(days >= 1) || days > end.day) return ask("invalid-date");
+        return /^first$/i.test(groups.edge ?? "")
+          ? dayRange(
+              { civil: first, relative: false },
+              { civil: shiftDays(first, days - 1), relative: false },
+              clause,
+              ctx
+            )
+          : dayRange(
+              { civil: shiftDays(end, 1 - days), relative: false },
+              { civil: end, relative: false },
+              clause,
+              ctx
+            );
+      }
+    },
+    {
+      pattern: g(
+        `${B}(?:between|from)\\s+(?:(?<a>${OFFSET_POINT}|${AGO_PHRASE})\\s+(?:and|to|until|till|through)\\s+(?<b>${OFFSET_POINT}|${POINT})|(?<a2>${POINT})\\s+(?:and|to|until|till|through)\\s+(?<b2>${OFFSET_POINT}|${AGO_PHRASE}))(?![\\w/]|:\\d)`
+      ),
+      read: (match, clause, ctx) => {
+        const groups = groupsOf(match);
+        const second = readOffsetPoint(groups.b ?? groups.b2 ?? "", ctx);
+        if (!isPoint(second)) return second;
+        const first = readOffsetPoint(
+          groups.a ?? groups.a2 ?? "",
+          ctx,
+          second.day
+        );
+        if (!isPoint(first)) return first;
+        const precision =
+          first.precision === "second" || second.precision === "second"
+            ? "second"
+            : first.precision === "day" && second.precision === "day"
+              ? "day"
+              : "minute";
+        const upper =
+          second.precision === "day"
+            ? (second.dayEnd ?? second.instant)
+            : second.precision === "second"
+              ? shifted(second.instant, 1000)
+              : second.instant;
+        return windowPeriod(first.instant, upper, precision, clause, ctx, [
+          first.rule,
+          second.rule
+        ]);
+      }
+    },
+    {
+      pattern: g(
+        `${B}(?:from|between)\\s+(?:(?<a>${SPECIAL_POINT})\\s*,?\\s*${POINT_SEP}\\s+(?<b>${END_REF}|${ANY_POINT})|(?<a2>${ANY_POINT})\\s*,?\\s*${POINT_SEP}\\s+(?<b2>${END_REF}|${SPECIAL_POINT}))(?![\\w/]|:\\d)`
+      ),
+      read: (match, clause, ctx) => {
+        const groups = groupsOf(match);
+        const endRaw = groups.b ?? groups.b2 ?? "";
+        const zoneTail =
+          /(\s*(?:UTC|GMT)(?:\s*[+-]\s*\d{1,2}(?::?\d{2})?)?|(?<=\d)Z|\s*\+\d{2}:?\d{2}|\s*@[A-Za-z_]+(?:\/[A-Za-z_+-]+)+)(?=\s|,|$)/i.exec(
+            endRaw
+          );
+        const bareStart = groups.a ?? groups.a2 ?? "";
+        const startRaw =
+          zoneTail &&
+          new RegExp(`^\\s*${COLON_CLOCK}\\s*$`, "i").test(bareStart)
+            ? `${bareStart.trim()}${zoneTail[1]}`
+            : bareStart;
+        const nowEnd = /^(?:right\s+)?now(?:\s+today)?$/i.test(endRaw);
+        const timed = SURE_HOUR_RE.test(`${startRaw} ${endRaw}`)
+          ? { ...ctx, sureClock: true }
+          : ctx;
+        let first = readPoint(
+          startRaw,
+          timed,
+          nowEnd ? ctx.today : undefined,
+          "start"
+        );
+        let second: Point | Reading;
+        let shared = false;
+        if (isPoint(first))
+          second = readPoint(
+            endRaw,
+            first.day ? endAfter(timed, startRaw, first.day) : timed,
+            first.day
+          );
+        else {
+          second = readPoint(endRaw, timed);
+          if (!isPoint(second)) return undefined;
+          first = readPoint(startRaw, timed, second.day, "start");
+          shared = true;
+        }
+        if (!isPoint(first)) return first;
+        if (!isPoint(second)) return second;
+        const firstLower = first.instant;
+        const upper =
+          second.precision === "day"
+            ? (second.dayEnd ?? second.instant)
+            : second.precision === "second"
+              ? shifted(second.instant, 1000)
+              : second.instant;
+        const precision =
+          first.precision === "second" || second.precision === "second"
+            ? "second"
+            : first.precision === "day" && second.precision === "day"
+              ? "day"
+              : "minute";
+        if (
+          Date.parse(upper) <= Date.parse(firstLower) &&
+          second.precision !== "day" &&
+          (shared ||
+            !/\b(?:on|day|\d{4}|yesterday|today|tomorrow|night|morning|afternoon|evening)\b/i.test(
+              groups.b ?? groups.b2 ?? ""
+            ))
+        )
+          return windowPeriod(
+            firstLower,
+            shifted(upper, 86_400_000),
+            precision,
+            clause,
+            ctx,
+            [first.rule, second.rule, "the end time is on the next day"]
+          );
+        return windowPeriod(firstLower, upper, precision, clause, ctx, [
+          first.rule,
+          second.rule
+        ]);
+      }
+    },
+    {
+      pattern: g(
+        `${B}since\\s+(?<p>(?:the\\s+)?(?:very\\s+)?(?:start|beginning)\\s+of\\s+(?:the\\s+)?${DAY}|(?:the\\s+)?(?:first|last)\\s+minute\\s+of\\s+(?:the\\s+)?${DAY}|midnight\\s+at\\s+the\\s+start\\s+of\\s+(?:the\\s+)?${DAY}|${CLOCKED_POINT})(?![\\w/]|:\\d)`
+      ),
+      read: (match, clause, ctx) => {
+        const raw = groupsOf(match).p ?? "";
+        if (/^(?:the\s+)?(?:very\s+)?(?:start|beginning)\s+of/i.test(raw)) {
+          const point = readPoint(raw, ctx);
+          if (!isPoint(point)) return point;
+          if (!point.day || stamp(point.day) !== stamp(ctx.today))
+            return point.day
+              ? sinceDay({ civil: point.day, relative: true }, clause, ctx)
+              : ask("unread");
+        }
+        const point = readPoint(raw, ctx, ctx.today, "start");
+        if (!isPoint(point)) return point;
+        return between(
+          point.instant,
+          ctx.clock.toISOString(),
+          clause,
+          "minute",
+          [point.rule, "to when this was asked"]
+        );
+      }
+    },
+    {
+      pattern: g(
+        `${B}(?:(?:search|look|looking|go|going)\\s+)?back\\s+(?:over\\s+)?(?:the\\s+)?(?:(?:exactly|precisely)\\s+)?(?<len>${LENGTH})\\s+from\\s+(?<point>${POINT})${E}`
+      ),
+      read: (match, clause, ctx) => {
+        const groups = groupsOf(match);
+        const length = lengthOf(groups.len ?? "");
+        const point = readPoint(groups.point ?? "", ctx);
+        if (!length) return ask("unread");
+        if (!isPoint(point)) return point;
+        return lengthWindow(
+          shifted(point.instant, -length.ms),
+          point.instant,
+          windowPrecision(point, length),
+          clause,
+          ctx,
+          [point.rule]
+        );
+      }
+    },
+    {
+      pattern: g(
+        `${B}(?:(?<lead>for|in|during|over|within|from|take|of)\\s+)?(?<art>(?:the|this|that)\\s+)?(?:(?<roll>last|past|previous|preceding|full|whole|complete|final)\\s+)?(?:(?:exactly|precisely)\\s+)?${NOT_RELATIVE_DAY}(?<len>${LENGTH})\\s+${WINDOW_NOUN}(?<rel>ending(?:\\s+(?:at|on|with))?|leading\\s+up\\s+to|up\\s+to|until|till|(?:immediately\\s+|right\\s+|just\\s+|directly\\s+)?(?:before|prior\\s+to))\\s+(?<point>${POINT})(?![\\w/]|:\\d)`
+      ),
+      read: (match, clause, ctx) => {
+        const groups = groupsOf(match);
+        const length = lengthOf(groups.len ?? "");
+        if (!length) return ask("unread");
+        if (
+          /^(?:right\s+)?now$/i.test(groups.point ?? "") &&
+          (length.unit === "day" || length.unit === "week")
+        )
+          return undefined;
+        const point = readPoint(groups.point ?? "", ctx);
+        if (!isPoint(point)) return point;
+        const before = /before|prior/i.test(groups.rel ?? "");
+        const end =
+          point.precision === "day" && !before
+            ? (point.dayEnd ?? point.instant)
+            : point.instant;
+        if (before && !windowLead(groups.lead) && !groups.art && !groups.roll)
+          return pointPeriod(
+            {
+              instant: shifted(end, -length.ms),
+              precision: windowPrecision(point, length)
+            },
+            clause,
+            ctx
+          );
+        return lengthWindow(
+          shifted(end, -length.ms),
+          end,
+          windowPrecision(point, length),
+          clause,
+          ctx,
+          [`the ${groups.len} up to that time`, point.rule]
+        );
+      }
+    },
+    {
+      pattern: g(
+        `${B}(?:(?<lead>for|in|during|over|within|take)\\s+)?(?<art>(?:the|this|that)\\s+)?(?:(?<first>first|next|following|full|whole|complete)\\s+)?(?:(?:exactly|precisely)\\s+)?${NOT_RELATIVE_DAY}(?<len>${LENGTH})\\s+${WINDOW_NOUN}(?<rel>starting(?:\\s+(?:at|on|from|with))?|beginning(?:\\s+(?:at|on|with))?|commencing|(?:immediately\\s+|right\\s+|just\\s+|directly\\s+)?(?:after|following))\\s+(?<point>${POINT})(?![\\w/]|:\\d)`
+      ),
+      read: (match, clause, ctx) => {
+        const groups = groupsOf(match);
+        const length = lengthOf(groups.len ?? "");
+        if (!length) return ask("unread");
+        const point = readPoint(groups.point ?? "", ctx);
+        if (!isPoint(point)) return point;
+        const after = /after|following/i.test(groups.rel ?? "");
+        const start =
+          point.precision === "day" && after
+            ? (point.dayEnd ?? point.instant)
+            : point.instant;
+        if (after && !windowLead(groups.lead) && !groups.art && !groups.first)
+          return pointPeriod(
+            {
+              instant: shifted(start, length.ms),
+              precision: windowPrecision(point, length)
+            },
+            clause,
+            ctx
+          );
+        const reading = lengthWindow(
+          start,
+          shifted(start, length.ms),
+          windowPrecision(point, length),
+          clause,
+          ctx,
+          [`the ${groups.len} from that time`, point.rule]
+        );
+        return reading.kind === "range" &&
+          reading.value.precision === "day" &&
+          length.ms % LENGTH_UNIT_MS.week === 0 &&
+          /\b(?:complete|full|whole)\b/i.test(groups.len ?? "") &&
+          point.day &&
+          weekdayOf(point.day) === weekStartIndex()
+          ? { kind: "range", value: { ...reading.value, precision: "week" } }
+          : reading;
+      }
+    },
+    {
+      pattern: g(
+        `${B}(?:(?:in|during|over|for|within)\\s+)?(?:the\\s+)?(?:last|past|previous|preceding)\\s+(?<len>${ROLLING_LENGTH})(?:,?\\s+(?:ending|up\\s+to|until)\\s+(?:right\\s+)?now)?${E}(?!\\s+of\\b)`
+      ),
+      read: (match, clause, ctx) => {
+        const length = lengthOf(groupsOf(match).len ?? "");
+        if (!length) return ask("unread");
+        const now = ctx.clock.toISOString();
+        return between(
+          shifted(now, -length.ms),
+          now,
+          clause,
+          length.ms % 60_000 !== 0 ? "second" : "minute",
+          ["counted back from when this was asked"]
+        );
+      }
+    }
+  ];
+}
+
+const COVERAGE_RULES: readonly Rule[] = [
+  ...composedRules(),
+  {
+    pattern: g(
+      `${B}between\\s+${NOW}\\s+and\\s+(?:(?<clock>${CLOCK})\\s+(?:on\\s+)?(?:the\\s+)?(?<day>${DAY})|(?<day2>${DAY})(?:,?\\s+at\\s+(?<clock2>${CLOCK}))?)${E}`
+    ),
+    read: (match, clause, ctx) => {
+      const groups = groupsOf(match);
+      const clockRaw = groups.clock ?? groups.clock2;
+      const dayRaw = groups.day ?? groups.day2;
+      const upper = clockRaw
+        ? clockOn(dayRaw, clockRaw, ctx)
+        : { day: readDay(dayRaw ?? "today", ctx) };
+      if (!isDay(upper.day)) return upper.day;
+      return between(
+        ctx.clock.toISOString(),
+        "instant" in upper ? upper.instant : dayEnd(upper.day.civil, ctx),
+        clause,
+        "minute",
+        ["from when this was asked"]
+      );
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?:(?:from|since|starting|between)\\s+)?(?:this\\s+time\\s+(?<same>${DAY})|(?<clock>${CLOCK})(?:\\s+(?:on\\s+)?(?:the\\s+)?(?<cday>${DAY}))?|(?<day>${DAY})(?:,?\\s+(?:at\\s+)?(?<dclock>${CLOCK}))?|(?<ago>${AGO_PHRASE}))\\s*,?\\s*(?:until|till|to|up\\s+to|through|and)\\s+${NOW}(?:\\s+today)?${E}`
+    ),
+    read: (match, clause, ctx) => {
+      const groups = groupsOf(match);
+      const now = ctx.clock.toISOString();
+      if (groups.same) {
+        const day = readDay(groups.same, ctx);
+        if (!isDay(day)) return day;
+        const local = moment.tz(ctx.clock, ctx.zone);
+        const at = localInstant(
+          day.civil,
+          { hour: local.hour(), minute: local.minute() },
+          ctx.zone
+        );
+        return between(at, now, clause, "minute", [
+          "from the same time of day, to when this was asked"
+        ]);
+      }
+      const clockRaw = groups.clock ?? groups.dclock;
+      if (clockRaw) {
+        const start = clockOn(groups.cday ?? groups.day, clockRaw, ctx);
+        if (!isDay(start.day)) return start.day;
+        if (!start.clock) return ask("bare-hour");
+        return between(start.instant, now, clause, "minute", [
+          "to when this was asked",
+          zoneRule(start.clock)
+        ]);
+      }
+      if (groups.ago) {
+        const parts = agoParts(groups.ago);
+        const instant = parts && agoInstant(parts, ctx);
+        if (instant)
+          return between(instant.toISOString(), now, clause, "minute", [
+            "to when this was asked"
+          ]);
+        const day = asDay(agoReading(groups.ago, clause, ctx, true), ctx);
+        return sinceDay(day, clause, ctx);
+      }
+      const day = readDay(groups.day ?? "today", ctx);
+      if (!isDay(day)) return day;
+      const start = /^(?:the\s+)?end\s+of\b/i.test(groups.day ?? "")
+        ? dayEnd(day.civil, ctx)
+        : dayStart(day.civil, ctx);
+      return between(start, now, clause, "minute", [
+        dayRule(day),
+        "to when this was asked"
+      ]);
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?:(?<since>since|from)\\s+)?(?:at\\s+)?(?:this|the\\s+same)\\s+(?:same\\s+)?(?:time|minute|hour\\s+and\\s+minute)(?:\\s+as\\s+now)?,?\\s+(?:(?<same>${DAY})|(?<ago>${AGO_PHRASE})|(?:last|previous)\\s+(?<unit>week|month|year))(?![\\w/]|:\\d)|${B}(?<ago2>${AGO_PHRASE}),?\\s+at\\s+(?:this|the\\s+same)\\s+(?:time|minute)(?:\\s+of\\s+day)?(?![\\w/]|:\\d)`
+    ),
+    read: (match, clause, ctx) => {
+      const raw = groupsOf(match);
+      const groups: Record<string, string | undefined> = {
+        ...raw,
+        ago: raw.ago ?? raw.ago2
+      };
+      const unit = groups.unit?.toLowerCase();
+      const day = unit
+        ? {
+            civil:
+              unit === "week"
+                ? shiftDays(ctx.today, -7)
+                : shiftMonths(ctx.today, unit === "month" ? -1 : -12),
+            relative: true
+          }
+        : groups.ago
+          ? asDay(agoReading(groups.ago, clause, ctx, true), ctx)
+          : readDay(groups.same ?? "", ctx);
+      if (!isDay(day)) return day;
+      const local = moment.tz(ctx.clock, ctx.zone);
+      const at = localInstant(
+        day.civil,
+        { hour: local.hour(), minute: local.minute() },
+        ctx.zone
+      );
+      if (!at) return ask("invalid-date");
+      const rule = "at the time of day this was asked";
+      return groups.since
+        ? between(at, ctx.clock.toISOString(), clause, "minute", [
+            rule,
+            "to when this was asked"
+          ])
+        : between(
+            at,
+            new Date(Date.parse(at) + 60_000).toISOString(),
+            clause,
+            "minute",
+            [rule]
+          );
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?:(?:from|between)\\s+)?(?<m>${MONTH})\\s*(?<a>\\d{1,2})(?:st|nd|rd|th)?\\s*(?:-|–|to|through|until|till|and)\\s*(?<b>\\d{1,2})(?:st|nd|rd|th)?,?\\s+(?<y>${YEAR})${E}`
+    ),
+    read: (match, clause, ctx) => {
+      const groups = groupsOf(match);
+      const base = {
+        year: Number(groups.y),
+        month: monthIndex(groups.m ?? "")
+      };
+      const first = { ...base, day: Number(groups.a) };
+      const last = { ...base, day: Number(groups.b) };
+      if (!validDay(first) || !validDay(last)) return ask("invalid-date");
+      return dayRange(
+        { civil: first, relative: false },
+        { civil: last, relative: false },
+        clause,
+        ctx
+      );
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?:from\\s+)?now\\s+back\\s+to\\s+(?:(?<clock>${CLOCK})(?:\\s+(?:on\\s+)?(?:the\\s+)?(?<cday>${DAY}))?|(?<day>${DAY})(?:,?\\s+at\\s+(?<dclock>${CLOCK}))?)${E}`
+    ),
+    read: (match, clause, ctx) => {
+      const groups = groupsOf(match);
+      const now = ctx.clock.toISOString();
+      const clockRaw = groups.clock ?? groups.dclock;
+      if (clockRaw) {
+        const start = clockOn(groups.cday ?? groups.day, clockRaw, ctx);
+        if (!isDay(start.day)) return start.day;
+        if (!start.clock) return ask("bare-hour");
+        return between(start.instant, now, clause, "minute", [
+          "to when this was asked",
+          zoneRule(start.clock)
+        ]);
+      }
+      const day = readDay(groups.day ?? "", ctx);
+      if (!isDay(day)) return day;
+      return between(dayStart(day.civil, ctx), now, clause, "minute", [
+        dayRule(day),
+        "to when this was asked"
+      ]);
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?<ago>${AGO_PHRASE}),?\\s+(?:on\\s+)?(?:this|that|the)\\s+(?:very\\s+|same\\s+|exact\\s+)?(?:date|day)${E}`
+    ),
+    read: (match, clause, ctx) => {
+      const day = asDay(
+        agoReading(groupsOf(match).ago ?? "", clause, ctx, true),
+        ctx
+      );
+      if (!isDay(day)) return day;
+      return period(
+        wholeDays(day.civil, day.civil, ctx.zone),
+        clause,
+        "day",
+        true,
+        ["the same date"]
+      );
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?:(?:from|between)\\s+)?(?:the\\s+)?(?<a>${DAY})${TO}(?:the\\s+)?(?<wd>${WD})\\s+(?:(?:immediately|right|directly)\\s+)?(?:following(?:\\s+(?:it|that))?|after(?:\\s+(?:it|that))?|that\\s+follows)${E}`
+    ),
+    read: (match, clause, ctx) => {
+      const groups = groupsOf(match);
+      const first = readDay(groups.a ?? "", ctx);
+      if (!isDay(first)) return first;
+      const gap =
+        (weekdayIndex(groups.wd ?? "") - weekdayOf(first.civil) + 7) % 7;
+      return dayRange(
+        first,
+        { civil: shiftDays(first.civil, gap || 7), relative: true },
+        clause,
+        ctx
+      );
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?:the\\s+)?(?<edge>first|last|final)\\s+(?:(?<n>${COUNT_WORD})\\s+)?(?<unit>hours?|minutes?)\\s+of\\s+(?<day>${DAY})${E}`
+    ),
+    read: (match, clause, ctx) => {
+      const groups = groupsOf(match);
+      const day = readDay(groups.day ?? "", ctx);
+      if (!isDay(day)) return day;
+      const start = dayStart(day.civil, ctx);
+      const end = dayEnd(day.civil, ctx);
+      if (!start || !end) return ask("invalid-date");
+      const count = groups.n ? numberOf(groups.n) : 1;
+      const length =
+        count * UNIT_MS[/^h/i.test(groups.unit ?? "") ? "hour" : "minute"];
+      return /^first$/i.test(groups.edge ?? "")
+        ? between(
+            start,
+            new Date(Date.parse(start) + length).toISOString(),
+            clause,
+            "minute"
+          )
+        : between(
+            new Date(Date.parse(end) - length).toISOString(),
+            end,
+            clause,
+            "minute"
+          );
+    }
+  },
+  {
+    pattern: g(
+      `(?<!\\b(?:days?|weeks?|fortnights?|months?|quarters?|years?|hours?|minutes?|ago|today|yesterday|\\d)\\s*,?\\s*)${B}(?:up\\s+to|until|till)\\s+${NOW}${E}`
+    ),
+    read: (_match, clause, ctx) => {
+      const start = ctx.inView?.start;
+      if (!start || Date.parse(start) >= ctx.clock.getTime())
+        return ask("from-when");
+      return between(
+        new Date(start).toISOString(),
+        ctx.clock.toISOString(),
+        clause,
+        "minute",
+        ["from the start of the range in view to when this was asked"]
+      );
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?:(?:for|over|in|during|within)\\s+)?(?:the\\s+)?(?:(?:last|past|preceding|previous)\\s+)?(?<n>${COUNT_WORD}|an?)\\s*(?<unit>hours?|minutes?)\\s+(?:ending(?:\\s+at)?|leading\\s+up\\s+to|up\\s+to|until|till)\\s+(?:(?<now>${NOW})|(?:at\\s+)?(?<clock>${CLOCK})\\s+(?:on\\s+)?(?:the\\s+)?(?<day>${DAY})|(?<day2>${DAY})\\s+at\\s+(?<clock2>${CLOCK}))${E}`
+    ),
+    read: (match, clause, ctx) => {
+      const groups = groupsOf(match);
+      let end = ctx.clock.toISOString();
+      if (!groups.now) {
+        const at = clockOn(
+          groups.day ?? groups.day2,
+          groups.clock ?? groups.clock2 ?? "",
+          ctx
+        );
+        if (!isDay(at.day)) return at.day;
+        if (!at.instant) return ask("bare-hour");
+        end = at.instant;
+      }
+      const count = unitCount(groups.n);
+      const unit = /^h/i.test(groups.unit ?? "") ? "hour" : "minute";
+      return between(
+        new Date(Date.parse(end) - count * UNIT_MS[unit]).toISOString(),
+        end,
+        clause,
+        "minute",
+        [`the ${count} ${unit}${count === 1 ? "" : "s"} up to that time`]
+      );
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?:(?:for|over|in|during|within)\\s+)?(?:the\\s+)?(?:(?:last|past)\\s+)?(?<n>${COUNT_WORD}|an?|the)\\s+(?<unit>days?|weeks?|months?|years?)\\s+(?:ending(?:\\s+on)?|up\\s+to(?:\\s+and\\s+including)?)\\s+(?:the\\s+end\\s+of\\s+)?(?:the\\s+)?(?<day>${DAY})${E}`
+    ),
+    read: (match, clause, ctx) => {
+      const groups = groupsOf(match);
+      const day = readDay(groups.day ?? "", ctx);
+      if (!isDay(day)) return day;
+      const count = unitCount(groups.n);
+      const first = backFrom(day.civil, count, groups.unit ?? "day");
+      return period(
+        wholeDays(first, day.civil, ctx.zone),
+        clause,
+        "day",
+        true,
+        [
+          `${count} ${(groups.unit ?? "").toLowerCase().replace(/s$/, "")}${count === 1 ? "" : "s"} ending ${dayText(day.civil)}`
+        ]
+      );
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?:(?:for|over|during)\\s+)?(?:the\\s+)?(?<n>${COUNT_WORD}|an?)\\s+(?<unit>days?|weeks?|months?|years?)\\s+(?:starting|beginning|commencing)\\s+(?:on\\s+|from\\s+)?(?:the\\s+)?(?<day>${DAY})${E}`
+    ),
+    read: (match, clause, ctx) => {
+      const groups = groupsOf(match);
+      const day = readDay(groups.day ?? "", ctx);
+      if (!isDay(day)) return day;
+      const count = unitCount(groups.n);
+      const last = forwardFrom(day.civil, count, groups.unit ?? "day");
+      return period(wholeDays(day.civil, last, ctx.zone), clause, "day", true, [
+        `${count} ${(groups.unit ?? "").toLowerCase().replace(/s$/, "")}${count === 1 ? "" : "s"} starting ${dayText(day.civil)}`
+      ]);
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?:in\\s+(?<n1>${COUNT_WORD}|an?)\\s+(?<u1>days?|weeks?|months?|years?)(?!\\s+(?:ago|time|of|before|after|back)|\\s+from\\s+${TIME_AHEAD})|(?<!\\bwithin\\s+(?:the\\s+next\\s+)?)(?<n2>${COUNT_WORD}|an?)\\s+(?<u2>days?|weeks?|months?|years?)\\s+(?:from\\s+(?:now|today)|hence))${E}`
+    ),
+    read: (match, clause, ctx) => {
+      const groups = groupsOf(match);
+      const count = unitCount(groups.n1 ?? groups.n2);
+      const unit = (groups.u1 ?? groups.u2 ?? "day").toLowerCase();
+      const base = unit.replace(/s$/, "");
+      const day =
+        base === "day" || base === "week"
+          ? shiftDays(ctx.today, count * (base === "week" ? 7 : 1))
+          : shiftMonths(ctx.today, count * (base === "year" ? 12 : 1));
+      return period(wholeDays(day, day, ctx.zone), clause, "day", true, [
+        `the day ${count} ${base}${count === 1 ? "" : "s"} after today`
+      ]);
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?:(?:over|in|during|within|for)\\s+the\\s+next\\s+(?<n>${COUNT_WORD}|an?)\\s+(?<unit>days?|weeks?|months?|years?|hours?)|within\\s+(?:the\\s+next\\s+)?(?<n2>${COUNT_WORD}|an?)\\s+(?<unit2>days?|weeks?|months?|years?|hours?)\\s+(?:from|of)\\s+(?:today|now))${E}`
+    ),
+    read: (match, clause, ctx) => {
+      const groups = groupsOf(match);
+      const count = unitCount(groups.n ?? groups.n2);
+      const base = (groups.unit ?? groups.unit2 ?? "day")
+        .toLowerCase()
+        .replace(/s$/, "");
+      const upper =
+        base === "month" || base === "year"
+          ? moment(ctx.clock)
+              .add(count * (base === "year" ? 12 : 1), "months")
+              .toISOString()
+          : new Date(ctx.clock.getTime() + count * UNIT_MS[base]).toISOString();
+      return between(ctx.clock.toISOString(), upper, clause, "minute", [
+        `from when this was asked, ${count} ${base}${count === 1 ? "" : "s"} forward`
+      ]);
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?:(?:over|during|on|for|in)\\s+)?(?:the\\s+)?weekend\\s+of\\s+(?<a>\\d{1,2})\\s*(?:-|–|and|&)\\s*(?<b>\\d{1,2})\\s+(?<m>${MONTH})(?:,?\\s+(?<y>${YEAR}))?${E}`
+    ),
+    read: (match, clause, ctx) => {
+      const groups = groupsOf(match);
+      const month = monthIndex(groups.m ?? "");
+      const year = groups.y ? Number(groups.y) : monthYear(month, ctx.today);
+      const saturday = { year, month, day: Number(groups.a) };
+      if (Number(groups.b) !== saturday.day + 1) return ask("unread");
+      return weekendOf(saturday, clause, ctx);
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?:(?:over|during|on|for|in)\\s+)?(?:the\\s+)?(?:weekend\\s+ending\\s+(?:on\\s+)?(?<end>${DAY})|weekend\\s+of\\s+(?:(?:sat(?:urday)?|sun(?:day)?)\\s+)?(?<day>${DAY})${SAT_SUN})${E}`
+    ),
+    read: (match, clause, ctx) => {
+      const groups = groupsOf(match);
+      const day = readDay(groups.end ?? groups.day ?? "", ctx);
+      if (!isDay(day)) return day;
+      const weekday = weekdayOf(day.civil);
+      if (groups.end && weekday !== 0) return ask("weekend");
+      if (weekday !== 0 && weekday !== 6) return weekendAround(day.civil);
+      return weekendOf(
+        weekday === 6 ? day.civil : shiftDays(day.civil, -1),
+        clause,
+        ctx
+      );
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?:(?:on|over|during)\\s+)?(?:the\\s+)?(?<nth>first|second|third|fourth|last)\\s+(?:full\\s+)?weekend\\s+(?:of|in)\\s+(?<m>${MONTH})(?:,?\\s+(?<y>${YEAR}))?${E}`
+    ),
+    read: (match, clause, ctx) => {
+      const groups = groupsOf(match);
+      const month = monthIndex(groups.m ?? "");
+      const year = groups.y ? Number(groups.y) : monthYear(month, ctx.today);
+      const saturdays = Array.from(
+        { length: lastOfMonth(year, month) },
+        (_day, at) => ({ year, month, day: at + 1 })
+      ).filter(
+        (civil) =>
+          weekdayOf(civil) === 6 && civil.day < lastOfMonth(year, month)
+      );
+      const index = NTH_INDEX[(groups.nth ?? "").toLowerCase()];
+      const saturday =
+        index < 0 ? saturdays[saturdays.length - 1] : saturdays[index - 1];
+      return saturday ? weekendOf(saturday, clause, ctx) : ask("invalid-date");
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?:(?:on|over|during|in)\\s+)?(?:the\\s+)?(?:last|past|previous|prior|preceding)\\s+(?:\\d{1,3}|${NUMBER_WORD})\\s+(?:full\\s+)?weekends${E}`
+    ),
+    read: () => ask("several-dates")
+  },
+  {
+    pattern: g(
+      `${B}(?:(?:on|over|during|in)\\s+)?(?:the\\s+)?(?<nth>first|last|final)\\s+(?:(?:full|whole|complete|calendar)\\s+)?(?<u>weekend|week)\\s+(?:of|in)\\s+(?:(?<y>${YEAR})|(?<rel>last|this|next)\\s+year)${E}`
+    ),
+    read: (match, clause, ctx) => {
+      const groups = groupsOf(match);
+      const year = groups.y
+        ? Number(groups.y)
+        : ctx.today.year +
+          ({ last: -1, this: 0, next: 1 }[
+            (groups.rel ?? "this").toLowerCase() as "last" | "this" | "next"
+          ] ?? 0);
+      const opening = /^first$/i.test(groups.nth ?? "");
+      if (/^weekend$/i.test(groups.u ?? "")) {
+        const jan1 = weekdayOf({ year, month: 1, day: 1 });
+        const dec31 = weekdayOf({ year, month: 12, day: 31 });
+        return weekendOf(
+          opening
+            ? { year, month: 1, day: 1 + ((6 - jan1 + 7) % 7) }
+            : { year, month: 12, day: 31 - ((dec31 - 6 + 7) % 7 || 7) },
+          clause,
+          ctx
+        );
+      }
+      const firstMonday =
+        ((7 + weekStartIndex() - weekdayOf({ year, month: 1, day: 1 })) % 7) +
+        1;
+      const lastSunday =
+        31 -
+        ((weekdayOf({ year, month: 12, day: 31 }) - weekStartIndex() + 8) % 7);
+      return ask(
+        "month-week",
+        opening
+          ? [
+              `${dayText({ year, month: 1, day: 1 })} to ${dayText({ year, month: 1, day: 7 })}`,
+              `${weekdayText({ year, month: 1, day: firstMonday })} to ${weekdayText({ year, month: 1, day: firstMonday + 6 })}`
+            ]
+          : [
+              `${dayText({ year, month: 12, day: 25 })} to ${dayText({ year, month: 12, day: 31 })}`,
+              `${weekdayText({ year, month: 12, day: lastSunday - 6 })} to ${weekdayText({ year, month: 12, day: lastSunday })}`
+            ]
+      );
+    }
+  },
+  {
+    pattern: g(
+      `${B}${LEAD}(?:the\\s+)?(?:(?<before>weekend\\s+before\\s+last)|(?:last|past|previous)\\s+weekend)${SAT_SUN}${E}`
+    ),
+    read: (match, clause, ctx) => {
+      const [saturday] = pastWeekend(ctx.today);
+      return weekendOf(
+        groupsOf(match).before ? shiftDays(saturday, -7) : saturday,
+        clause,
+        ctx
+      );
+    }
+  },
+  {
+    pattern: g(
+      `(?<!${MONTH}\\s+(?:of\\s+)?(?:the\\s+)?)(?<!\\b${WD}\\s+(?:of\\s+)?(?:the\\s+)?)${B}${LEAD}(?:the\\s+)?(?<unit>week|month|year|quarter)\\s+before\\s+(?:the\\s+)?last(?:\\s+(?:week|month|year|quarter))?${E}`
+    ),
+    read: (match, clause, ctx) => {
+      const unit = (groupsOf(match).unit ?? "week").toLowerCase() as
+        | "week"
+        | "month"
+        | "quarter"
+        | "year";
+      const [first, last] = unitDays(unit, undefined, -2, ctx.today);
+      return period(
+        wholeDays(first, last, ctx.zone),
+        clause,
+        unit === "quarter" ? "month" : unit,
+        true,
+        [`the ${unit} two back from the current one`]
+      );
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?:from\\s+)?(?<a>${WD})\\s*(?:to|until|till|through|and|-|–|&|\\+)\\s*(?<b>${WD}),?\\s+(?:of\\s+)?(?:the\\s+)?(?<rel>last|this|next|previous)\\s+week${E}|${B}(?<rel2>last|this|next|previous)\\s+week,?\\s+(?:on\\s+)?(?:from\\s+)?(?<c>${WD})\\s*(?:to|until|till|through|and|-|–|&|\\+)\\s*(?<d>${WD})${E}`
+    ),
+    read: (match, clause, ctx) => {
+      const groups = groupsOf(match);
+      const which = (groups.rel ?? groups.rel2 ?? "this").toLowerCase();
+      const monday = shiftDays(weekStartOf(ctx.today), 7 * WEEK_OFFSETS[which]);
+      const first = shiftDays(
+        monday,
+        (weekdayIndex(groups.a ?? groups.c ?? "") + 6) % 7
+      );
+      const last = shiftDays(
+        monday,
+        (weekdayIndex(groups.b ?? groups.d ?? "") + 6) % 7
+      );
+      return dayRange(
+        { civil: first, relative: true },
+        { civil: last, relative: true },
+        clause,
+        ctx
+      );
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?:from\\s+)?(?<a>last|this|next)\\s+month\\s*(?:to|until|till|through|-|–)\\s*(?<b>last|this|next)\\s+month(?:\\s+inclusive)?${E}`
+    ),
+    read: (match, clause, ctx) => {
+      const groups = groupsOf(match);
+      const [first] = unitDays(
+        "month",
+        undefined,
+        yearOffset(groups.a),
+        ctx.today
+      );
+      const [, last] = unitDays(
+        "month",
+        undefined,
+        yearOffset(groups.b),
+        ctx.today
+      );
+      return monthsPeriod(first, last, clause, ctx, "month");
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?:(?:from|between|in|during)\\s+)?(?<m1>${MONTH})\\s*(?:to|until|till|through|and|-|–)\\s*(?<m2>${MONTH})(?:,?\\s+(?:of\\s+)?(?<rel>last|this|next)\\s+year|\\s+(?<n>${COUNT_WORD})\\s+years?\\s+ago)${E}`
+    ),
+    read: (match, clause, ctx) => {
+      const groups = groupsOf(match);
+      const year = groups.n
+        ? ctx.today.year - numberOf(groups.n)
+        : ctx.today.year + yearOffset(groups.rel);
+      return monthsPeriod(
+        { year, month: monthIndex(groups.m1 ?? "") },
+        { year, month: monthIndex(groups.m2 ?? "") },
+        clause,
+        ctx,
+        "month",
+        [`the months of ${year}`]
+      );
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?:(?:from|in|during)\\s+)?(?<m1>${MONTH})\\s*(?:to|until|till|through|-|–)\\s*(?<m2>${MONTH})(?![\\w.])(?!,?\\s*\\d)`
+    ),
+    read: (match, clause, ctx) => {
+      const groups = groupsOf(match);
+      const firstMonth = monthIndex(groups.m1 ?? "");
+      const lastMonth = monthIndex(groups.m2 ?? "");
+      const lastYear = monthYear(lastMonth, ctx.today);
+      const firstYear = firstMonth <= lastMonth ? lastYear : lastYear - 1;
+      return monthsPeriod(
+        { year: firstYear, month: firstMonth },
+        { year: lastYear, month: lastMonth },
+        clause,
+        ctx,
+        "month",
+        [yearRule(lastYear)],
+        true
+      );
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?:(?:from|between)\\s+)?(?:the\\s+)?(?<a>\\d{1,2})(?:st|nd|rd|th)?\\s*(?:to|until|till|through|and|-|–)\\s*(?:the\\s+)?(?<b>\\d{1,2})(?:st|nd|rd|th)?(?:\\s+inclusive)?,?\\s+(?:of\\s+)?(?<rel>this|last|next)\\s+month${E}`
+    ),
+    read: (match, clause, ctx) => {
+      const groups = groupsOf(match);
+      const [anchor] = unitDays(
+        "month",
+        undefined,
+        yearOffset(groups.rel),
+        ctx.today
+      );
+      return dayRange(
+        { civil: { ...anchor, day: Number(groups.a) }, relative: true },
+        { civil: { ...anchor, day: Number(groups.b) }, relative: true },
+        clause,
+        ctx
+      );
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?:(?:from|between)\\s+)?(?:the\\s+)?(?<a>${DMY}|${MDY})\\s*(?:to|until|till|through|-|–)\\s*(?:the\\s+)?(?<b>${DMY}|${MDY})(?:\\s+inclusive)?,?\\s+(?:of\\s+)?(?<rel>last|this|next)\\s+year${E}`
+    ),
+    read: (match, clause, ctx) => {
+      const groups = groupsOf(match);
+      const year = ctx.today.year + yearOffset(groups.rel);
+      const inYear = { ...ctx, today: { year, month: 12, day: 31 } };
+      return dayRange(
+        readDay(groups.a ?? "", inYear),
+        readDay(groups.b ?? "", inYear),
+        clause,
+        ctx
+      );
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?:(?:from|between)\\s+)?(?!\\d{1,2}\\.\\d{2}\\s*(?:-|–|to|until|till|through)\\s*\\d{1,2}\\.\\d{2}(?![./\\d]))(?<a1>\\d{1,2})(?<sep>[/.])(?<a2>\\d{1,2})(?:[/.](?<ay>\\d{4}|\\d{2}))?\\.?\\s*(?:-|–|to|until|till|through)\\s*(?<b1>\\d{1,2})[/.](?<b2>\\d{1,2})(?:[/.](?<by>\\d{4}|\\d{2}))?\\.?(?![\\w/])`
+    ),
+    read: (match, clause, ctx) => {
+      const groups = groupsOf(match);
+      const [a1, a2, b1, b2] = [groups.a1, groups.a2, groups.b1, groups.b2].map(
+        Number
+      );
+      const dayFirst =
+        groups.sep === "." ||
+        a1 > 12 ||
+        b1 > 12 ||
+        /\bday[\s.-]*first\b/i.test(ctx.question ?? "")
+          ? true
+          : a2 > 12 || b2 > 12
+            ? false
+            : undefined;
+      const years = (raw: string | undefined) =>
+        raw ? (raw.length === 2 ? 2000 + Number(raw) : Number(raw)) : undefined;
+      const read = (first: boolean): [Civil, Civil] => {
+        const [startDay, startMonth, endDay, endMonth] = first
+          ? [a1, a2, b1, b2]
+          : [a2, a1, b2, b1];
+        const endYear =
+          years(groups.by) ??
+          years(groups.ay) ??
+          (notAfterToday(ctx.today, endMonth, endDay)
+            ? ctx.today.year
+            : ctx.today.year - 1);
+        const startYear =
+          years(groups.ay) ??
+          (startMonth * 100 + startDay <= endMonth * 100 + endDay
+            ? endYear
+            : endYear - 1);
+        return [
+          { year: startYear, month: startMonth, day: startDay },
+          { year: endYear, month: endMonth, day: endDay }
+        ];
+      };
+      const options = (dayFirst === undefined ? [true, false] : [dayFirst])
+        .map(read)
+        .filter(([first, last]) => validDay(first) && validDay(last));
+      if (!options.length) return ask("invalid-date");
+      if (options.length > 1)
+        return ask(
+          "numeric-order",
+          options.map(
+            ([first, last]) => `${dayText(first)} to ${dayText(last)}`
+          )
+        );
+      const [[first, last]] = options;
+      return dayRange(
+        { civil: first, relative: false },
+        { civil: last, relative: false },
+        clause,
+        ctx
+      );
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?:(?:from|between)\\s+)?(?<c1>${CLOCK})\\s+(?:on\\s+)?(?:the\\s+)?(?<d1>${DAY})${TO}(?<c2>${CLOCK})(?:\\s+(?:on\\s+)?(?:the\\s+)?(?:(?<next>${NEXT_DAY})|(?<d2>${DAY})))?${E}`
+    ),
+    read: (match, clause, ctx) => clockSpan(groupsOf(match), clause, ctx)
+  },
+  {
+    pattern: g(
+      `${B}${LEAD}(?:the\\s+)?(?<d1>${DAY}),?\\s+(?:at\\s+)?(?<c1>${CLOCK})${TO}(?:the\\s+)?(?<d2>${DAY}),?\\s+(?:at\\s+)?(?<c2>${CLOCK})${E}`
+    ),
+    read: (match, clause, ctx) => clockSpan(groupsOf(match), clause, ctx)
+  },
+  {
+    pattern: g(
+      `${B}${LEAD}(?:the\\s+)?(?<d1>${DAY}),?\\s+(?:(?:from|between|at)\\s+)?(?<c1>${CLOCK_START})${TO}(?<c2>${CLOCK})(?:\\s+(?:on\\s+)?(?:the\\s+)?(?:(?<next>${NEXT_DAY})|(?<d2>${DAY})))?${E}`
+    ),
+    read: (match, clause, ctx) => clockSpan(groupsOf(match), clause, ctx, true)
+  },
+  {
+    pattern: g(
+      `${B}(?:(?:from|between)\\s+)?(?<c1>${CLOCK_START})${TO}(?<c2>${CLOCK})(?:\\s+(?<next>${NEXT_DAY}))?,?\\s+(?:on\\s+)?(?:the\\s+)?(?<d1>${DAY})${E}`
+    ),
+    read: (match, clause, ctx) => clockSpan(groupsOf(match), clause, ctx)
+  },
+  {
+    pattern: g(
+      `${B}(?<w>after|since|from|starting(?:\\s+(?:at|from))?|before|until|till|by|up\\s+to)\\s+(?<c>${CLOCK})(?:\\s+(?:sharp|exactly))?(?:\\s+(?:on\\s+)?(?:the\\s+)?(?<d>${DAY}))?${CLOCK_END}${E}|${B}${LEAD}(?:the\\s+)?(?<d2>${DAY}),?\\s+(?<w2>after|since|from|before|until|till|by)\\s+(?<c2>${CLOCK})${CLOCK_END}${E}|${B}(?<w3>after|since|from|before|until|till|by)\\s+(?:the\\s+)?(?<d3>${DAY}),?\\s+at\\s+(?<c3>${CLOCK})${CLOCK_END}${E}`
+    ),
+    read: (match, clause, ctx) => {
+      const groups = groupsOf(match);
+      const word = (groups.w ?? groups.w2 ?? groups.w3 ?? "").toLowerCase();
+      const dayRaw = groups.d ?? groups.d2 ?? groups.d3;
+      const since = /^since/.test(word);
+      if (!dayRaw && !since) return ask("clock-day");
+      const at = clockOn(dayRaw, groups.c ?? groups.c2 ?? groups.c3 ?? "", ctx);
+      if (!isDay(at.day)) return at.day;
+      if (!at.clock) return ask("bare-hour");
+      const rule = zoneRule(at.clock);
+      if (since)
+        return between(at.instant, ctx.clock.toISOString(), clause, "minute", [
+          "to when this was asked",
+          rule
+        ]);
+      if (/^(?:after|from|starting)/.test(word))
+        return between(
+          at.instant,
+          dayEnd(at.day.civil, ctx),
+          clause,
+          "minute",
+          ["to the end of that day", rule]
+        );
+      const end = at.clock.midnight
+        ? dayEnd(at.day.civil, ctx)
+        : word === "before" || at.clock.second === undefined
+          ? at.instant
+          : at.instant && new Date(Date.parse(at.instant) + 1000).toISOString();
+      return between(dayStart(at.day.civil, ctx), end, clause, "minute", [
+        "from the start of that day",
+        rule
+      ]);
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?:at\\s+)?(?<c>${CLOCK})(?:\\s+(?:sharp|exactly))?\\s+(?:(?:on|at)\\s+)?(?:the\\s+)?(?<d>${DAY})${E}|${B}${LEAD}(?:the\\s+)?(?<d2>${DAY}),?\\s+at\\s+(?<c2>${CLOCK})\\s+(?:sharp|exactly)${E}`
+    ),
+    read: (match, clause, ctx) => {
+      const groups = groupsOf(match);
+      const dayRaw = groups.d ?? groups.d2 ?? "";
+      const clock = readClock(groups.c ?? groups.c2 ?? "");
+      const opening =
+        clock?.midnight &&
+        /^(?:the\s+)?(?:start|beginning)\s+of\b/i.test(dayRaw);
+      return pointOnDay(
+        readDay(dayRaw, ctx),
+        opening
+          ? {
+              hour: 0,
+              minute: 0,
+              ...(clock.offset !== undefined ? { offset: clock.offset } : {})
+            }
+          : clock,
+        clause,
+        ctx
+      );
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?:since|from)\\s+(?<y>${YEAR})(?:\\s+onwards?)?(?!\\s*(?:to|until|till|through|thru|-|–|and)\\s*\\d)${E}`
+    ),
+    read: (match, clause, ctx) => {
+      const year = Number(groupsOf(match).y);
+      const first = { year, month: 1, day: 1 };
+      return /^from\b/i.test(clause) && !/\bonwards?$/i.test(clause)
+        ? fromPeriod(
+            period(unitPeriod(first, "year", ctx.zone), clause, "year", false),
+            roleAt(match, ctx),
+            clause,
+            ctx
+          )
+        : sinceDay({ civil: first, relative: false }, clause, ctx);
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?<w>in|during|since|for|from)\\s+['’](?<y>\\d{2})(?![\\w'’])`
+    ),
+    read: (match, clause, ctx) => {
+      const groups = groupsOf(match);
+      const year = 2000 + Number(groups.y);
+      if (/^(?:since|from)$/i.test(groups.w ?? ""))
+        return sinceDay(
+          { civil: { year, month: 1, day: 1 }, relative: false },
+          clause,
+          ctx
+        );
+      return period(
+        unitPeriod({ year, month: 1, day: 1 }, "year", ctx.zone),
+        clause,
+        "year",
+        false,
+        [`'${groups.y} read as ${year}`]
+      );
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?:(?:in|during|throughout)\\s+)?the\\s+(?<c>19|20)?(?<d>\\d)0['’]?s\\b`
+    ),
+    read: (match, clause, ctx) => {
+      const groups = groupsOf(match);
+      const digit = Number(groups.d);
+      const century = groups.c
+        ? Number(groups.c) * 100
+        : digit >= 3
+          ? 1900
+          : digit <= 1
+            ? 2000
+            : undefined;
+      if (century === undefined) return ask("unread");
+      const first = century + digit * 10;
+      return monthsPeriod(
+        { year: first, month: 1 },
+        { year: first + 9, month: 12 },
+        clause,
+        ctx,
+        "year",
+        [`the ten years ${first} to ${first + 9}`]
+      );
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?:(?:in|during)\\s+)?(?<y>(?:19|20)\\d{2})-(?<m>0[1-9]|1[0-2])(?![-\\d\\w])`
+    ),
+    read: (match, clause, ctx) => {
+      const groups = groupsOf(match);
+      const year = Number(groups.y);
+      const month = Number(groups.m);
+      return monthsPeriod(
+        { year, month },
+        { year, month },
+        clause,
+        ctx,
+        "month"
+      );
+    }
+  },
+  {
+    pattern: g(
+      `${B}${LEAD}(?:the\\s+)?(?:H(?<h>[12])|(?<h2>[12])H|(?<w>first|second|1st|2nd)\\s+half(?:\\s+of)?)\\s*(?:(?<y>${YEAR})|(?:of\\s+)?(?<rel>last|this|next)\\s+year)?${E}`
+    ),
+    read: (match, clause, ctx) => {
+      const groups = groupsOf(match);
+      const half = Number(
+        groups.h ??
+          groups.h2 ??
+          (/^(?:first|1st)$/i.test(groups.w ?? "") ? 1 : 2)
+      );
+      if (!groups.y && !groups.rel && groups.w) return ask("part-of-period");
+      const year = groups.y
+        ? Number(groups.y)
+        : groups.rel
+          ? ctx.today.year + yearOffset(groups.rel)
+          : half === 1 || ctx.today.month >= 7
+            ? ctx.today.year
+            : ctx.today.year - 1;
+      return monthsPeriod(
+        { year, month: half === 1 ? 1 : 7 },
+        { year, month: half === 1 ? 6 : 12 },
+        clause,
+        ctx,
+        "month",
+        [`${half === 1 ? "January to June" : "July to December"} ${year}`]
+      );
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?:(?:in|during)\\s+)?(?<y>${YEAR})\\s*[-\\s]?\\s*Q(?<q>[1-4])${E}|${B}${LEAD}(?:the\\s+)?(?:Q(?<q2>[1-4])|(?<w>first|second|third|fourth|1st|2nd|3rd|4th|final|last)\\s+quarter)\\s+(?:of\\s+)?(?<rel>last|this|next)\\s+year${E}`
+    ),
+    read: (match, clause, ctx) => {
+      const groups = groupsOf(match);
+      const quarter = groups.q
+        ? Number(groups.q)
+        : groups.q2
+          ? Number(groups.q2)
+          : QUARTER_WORDS[(groups.w ?? "").toLowerCase()];
+      const year = groups.y
+        ? Number(groups.y)
+        : ctx.today.year + yearOffset(groups.rel);
+      return quarterReading(quarter, year, clause, ctx, !groups.y);
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?:(?:in|during)\\s+)?(?:the\\s+)?(?<!\\b(?:last|this|next|previous|past|a|one|per|each|every|that|first|second|third|fourth|same)\\s+)(?:iso\\s+)?week\\s*(?:no\\.?|number|#)?\\s*(?<n>\\d{1,2})(?:\\s+(?:of|in)\\s+(?<y>${YEAR})|,?\\s+(?<y2>${YEAR})|(?!\\s*(?:days?|weeks?|hours?)\\b))${E}|${B}(?<y3>${YEAR})-?W(?<n2>\\d{2})${E}`
+    ),
+    read: (match, clause, ctx) => {
+      const groups = groupsOf(match);
+      const week = Number(groups.n ?? groups.n2);
+      const written = groups.y ?? groups.y2 ?? groups.y3;
+      const mondayIn = (year: number) =>
+        moment.utc().isoWeekYear(year).isoWeek(week).isoWeekday(1);
+      let monday = mondayIn(written ? Number(written) : ctx.today.year);
+      if (
+        !written &&
+        monday.isAfter(
+          moment.utc([ctx.today.year, ctx.today.month - 1, ctx.today.day])
+        )
+      )
+        monday = mondayIn(ctx.today.year - 1);
+      if (week < 1 || week > 53 || monday.isoWeek() !== week)
+        return ask("invalid-date");
+      const first = {
+        year: monday.year(),
+        month: monday.month() + 1,
+        day: monday.date()
+      };
+      return period(
+        wholeDays(first, shiftDays(first, 6), ctx.zone),
+        clause,
+        "week",
+        false,
+        [`ISO week ${week}, Monday to Sunday`]
+      );
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?:(?:in|during)\\s+)?(?<rel>last|this|next)\\s+year,?\\s+(?:on|in)\\s+(?:the\\s+)?(?<d>${DMY}|${MDY})${E}`
+    ),
+    read: (match, clause, ctx) => {
+      const groups = groupsOf(match);
+      const year = ctx.today.year + yearOffset(groups.rel);
+      const day = readDay(groups.d ?? "", {
+        ...ctx,
+        today: { year, month: 12, day: 31 }
+      });
+      if (!isDay(day)) return day;
+      return period(
+        wholeDays(day.civil, day.civil, ctx.zone),
+        clause,
+        "day",
+        true,
+        [dayText(day.civil)]
+      );
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?<n>${COUNT_WORD})\\s+years?\\s+ago,?\\s+(?:in|during)\\s+(?<m>${MONTH})${E}|${B}(?:(?:in|during|on)\\s+)?(?:the\\s+month\\s+of\\s+)?(?<m2>${MONTH})\\s+(?:of\\s+)?(?:the\\s+)?year\\s+before\\s+last${E}`
+    ),
+    read: (match, clause, ctx) => {
+      const groups = groupsOf(match);
+      const year = groups.n
+        ? ctx.today.year - numberOf(groups.n)
+        : ctx.today.year - 2;
+      const month = monthIndex(groups.m ?? groups.m2 ?? "");
+      return monthsPeriod(
+        { year, month },
+        { year, month },
+        clause,
+        ctx,
+        "month",
+        [`${monthTitle(month)} of ${year}`]
+      );
+    }
+  },
+  ...lateCoverageRules()
+];
+
+function instantToClockRules(): Rule[] {
+  return [
+    {
+      pattern: g(
+        `${B}(?<i>${INSTANT})\\s*(?:to|until|till|through|-|–)\\s*(?<c>\\d{2}:\\d{2}(?::\\d{2})?(?:${ZONE})?)(?:\\s+(?:on\\s+)?(?:the\\s+)?same\\s+day)?${E}`
+      ),
+      read: (match, clause, ctx) => {
+        const groups = groupsOf(match);
+        const from = instantIn(groups.i ?? "", ctx);
+        const clock = readClock(groups.c ?? "");
+        const day = readDay((groups.i ?? "").slice(0, 10), ctx);
+        if (!from || !clock || !isDay(day)) return ask("invalid-date");
+        const to = localInstant(day.civil, clock, ctx.zone);
+        const seconds = clock.second !== undefined;
+        return between(
+          from.instant,
+          to &&
+            new Date(Date.parse(to) + (seconds ? 1000 : 60_000)).toISOString(),
+          clause,
+          "second",
+          [
+            `the end instant is included, through the end of its ${seconds ? "second" : "minute"}`
+          ]
+        );
+      }
+    }
+  ];
+}
+
+function lateCoverageRules(): Rule[] {
+  return [
+    {
+      pattern: g(`${B}since\\s+(?<ago>${AGO_PHRASE})${E}`),
+      read: (match, clause, ctx) => {
+        const raw = groupsOf(match).ago ?? "";
+        const parts = agoParts(raw);
+        const instant = parts && agoInstant(parts, ctx);
+        if (instant)
+          return between(
+            instant.toISOString(),
+            ctx.clock.toISOString(),
+            clause,
+            "minute",
+            ["to when this was asked"]
+          );
+        return sinceDay(
+          asDay(agoReading(raw, clause, ctx, true), ctx),
+          clause,
+          ctx
+        );
+      }
+    },
+    {
+      pattern: g(
+        `(?<!\\d(?:st|nd|rd|th)?\\s+(?:of\\s+)?)${B}(?:(?:in|during|for)\\s+)?(?<m>${MONTH})\\s*['’](?<y>\\d{2})(?![\\w'’])`
+      ),
+      read: (match, clause, ctx) => {
+        const groups = groupsOf(match);
+        const year = 2000 + Number(groups.y);
+        const month = monthIndex(groups.m ?? "");
+        return monthsPeriod(
+          { year, month },
+          { year, month },
+          clause,
+          ctx,
+          "month",
+          [`'${groups.y} read as ${year}`]
+        );
+      }
+    },
+    {
+      pattern: g(
+        `${B}(?:(?:from|between)\\s+)?(?:the\\s+)?(?<a>${DAY})${TO}(?:the\\s+)?(?<b>${DAY})(?:\\s+inclusive)?${E}`
+      ),
+      read: (match, clause, ctx) => {
+        const groups = groupsOf(match);
+        const [first, last] = twoDays(groups.a ?? "", groups.b ?? "", ctx);
+        return dayRange(first, last, clause, ctx);
+      }
+    },
+    {
+      pattern: g(
+        `${B}(?<w>since|starting(?:\\s+(?:on|from))?|from)\\s+(?:the\\s+)?(?<d>${DAY})(?<on>\\s+onwards?|\\s+on(?=\\s*(?:$|[,;?!(]|\\.(?:\\s|$))))?${E}`
+      ),
+      read: (match, clause, ctx) => {
+        const groups = groupsOf(match);
+        const day = readDay(groups.d ?? "", ctx);
+        const onward =
+          groups.on !== undefined &&
+          (/onward/i.test(groups.on) ||
+            !ctx.typedAfter ||
+            /^\s*(?:$|[,;?!(]|\.(?:\s|$))/.test(
+              ctx.typedAfter(match.index + match[0].length)
+            ));
+        const reading =
+          !isDay(day) || !/^from$/i.test(groups.w ?? "") || onward
+            ? sinceDay(day, clause, ctx)
+            : fromPeriod(
+                period(
+                  wholeDays(day.civil, day.civil, ctx.zone),
+                  clause,
+                  "day",
+                  day.relative,
+                  [dayRule(day)],
+                  day.inferred !== undefined
+                ),
+                roleAt(match, ctx),
+                clause,
+                ctx
+              );
+        return groups.on && !onward && reading.kind === "range"
+          ? {
+              kind: "range",
+              value: { ...reading.value, unused: groups.on.length }
+            }
+          : reading;
+      }
+    },
+    {
+      pattern: g(
+        `${B}(?<!\\bday\\s)(?<!\\b(?:came|come|comes|went|go|goes|got|get|gets|put|been|going|coming|gone|went)\\s+)(?<w>until|till|up\\s+(?:to|until|till)(?:\\s+and\\s+including)?|through|before|prior\\s+to|by|no\\s+later\\s+than|as\\s+of)\\s+(?:the\\s+)?(?<d>${DAY})(?:\\s+inclusive)?${E}`
+      ),
+      read: (match, clause, ctx) => {
+        const groups = groupsOf(match);
+        return untilDay(
+          groups.w ?? "",
+          readDay(groups.d ?? "", ctx),
+          clause,
+          ctx
+        );
+      }
+    },
+    {
+      pattern: g(
+        `${B}${LEAD}(?:the\\s+)?(?<d>${YEAR_REL_DAY}|${REL_MONTH_DAY}|${NTH_WD}|${EDGE_DAY}|${WEEK_WD})${E}`
+      ),
+      read: (match, clause, ctx) => {
+        const day = readDay(groupsOf(match).d ?? "", ctx);
+        if (!isDay(day)) return day;
+        return period(
+          wholeDays(day.civil, day.civil, ctx.zone),
+          clause,
+          "day",
+          true,
+          [dayRule(day)]
+        );
+      }
+    },
+    {
+      pattern: g(
+        `(?<!\\b(?:of|to|from|with|for|by|named|called|and|or|last|this|next|since|until|till|in|during|before|after|through|thru|on)\\s+)(?<!\\d(?:st|nd|rd|th)?\\s*)${B}(?:(?<m>jan|mar|apr|january|march|april|june|august)\\.?${ALONE_AFTER}|(?<m2>feb|jun|jul|aug|sept?|oct|nov|dec|february|july|september|october|november|december)(?![\\w'’])(?!\\.?,?\\s*(?:\\d|[-–/&+]|(?:last|this|next|of|ago|back|before|after)\\b|(?:to|thru|through|until|till|and|or|plus)\\s+${TIME_AHEAD}|${COUNT_WORD}\\s+years?\\b)))`
+      ),
+      read: (match, clause, ctx) => {
+        const raw = groupsOf(match).m ?? groupsOf(match).m2 ?? "";
+        if (/^(?:April|June|August)$/.test(raw)) return ask("unread");
+        const month = monthIndex(raw);
+        const year = monthYear(month, ctx.today);
+        return monthsPeriod(
+          { year, month },
+          { year, month },
+          clause,
+          ctx,
+          "month",
+          [yearRule(year)],
+          true
+        );
+      }
+    }
+  ];
+}
+
+function clockSpan(
+  groups: Record<string, string | undefined>,
+  clause: string,
+  ctx: Context,
+  dayFirst = false
+): Reading {
+  const first = readDay(groups.d1 ?? "", ctx);
+  if (!isDay(first)) return first;
+  let lastDay: Civil | undefined;
+  if (groups.next) lastDay = shiftDays(first.civil, 1);
+  else if (groups.d2) {
+    const second = readDay(
+      groups.d2,
+      endAfter(ctx, groups.d1 ?? "", first.civil)
+    );
+    if (!isDay(second)) return second;
+    lastDay = second.civil;
+    if (dayFirst && stamp(lastDay) - stamp(first.civil) > 86_400_000)
+      return ask("several-dates", [dayText(first.civil), dayText(lastDay)]);
+  }
+  const before = (ctx.question ?? "").slice(
+    0,
+    Math.max(
+      0,
+      (ctx.question ?? "").toLowerCase().indexOf(clause.toLowerCase())
+    )
+  );
+  if (
+    /\s(?:and|&)\s/i.test(clause) &&
+    !/\bbetween\b/i.test(clause) &&
+    !/\bbetween\s+(?:the\s+)?$/i.test(before)
+  )
+    return ask("several-dates", [
+      `${(groups.c1 ?? "").trim()} on ${dayText(first.civil)}`,
+      `${(groups.c2 ?? "").trim()} on ${dayText(lastDay ?? first.civil)}`
+    ]);
+  const [from, to] = clockPair(groups.c1 ?? "", groups.c2 ?? "");
+  if (!from || !to) return ask("bare-hour");
+  return clockPeriod(
+    clause,
+    first.civil,
+    from,
+    lastDay,
+    to.midnight && !lastDay ? { ...to, hour: 0, minute: 0 } : to,
+    ctx,
+    first.relative,
+    [dayRule(first)]
+  );
+}
+
+const RULES: readonly Rule[] = [
+  {
+    pattern: g(
+      `${B}(?:on\\s+)?(?:the\\s+)?(?<wd>${WD})\\s+of\\s+the\\s+week\\s+(?:that\\s+is\\s+)?(?<n>${COUNT_WORD})\\s+weeks?\\s+(?<dir>from\\s+(?:now|today)|ahead|hence|later|ago|back|earlier)${E}`
+    ),
+    read: (match, clause, ctx) => {
+      const groups = groupsOf(match);
+      const count = unitCount(groups.n);
+      if (!(count >= 1)) return ask("unread");
+      const sign = /^(?:ago|back|earlier)$/i.test(groups.dir ?? "") ? -1 : 1;
+      const week = weekStartOf(shiftDays(ctx.today, sign * 7 * count));
+      const day = shiftDays(
+        week,
+        (weekdayIndex(groups.wd ?? "") - weekStartIndex() + 7) % 7
+      );
+      return period(wholeDays(day, day, ctx.zone), clause, "day", true, [
+        `that day of the week ${count} week${count === 1 ? "" : "s"} ${sign > 0 ? "ahead" : "back"}`
+      ]);
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?:the\\s+)?(?<nth>first|second|third|last|final|1st|2nd|3rd)\\s+ten[\\s-]day\\s+(?:period|block|stretch|part)\\s+(?:of|in)\\s+(?<m>${MONTH})(?:,?\\s+(?<y>${YEAR}))?${E}`
+    ),
+    read: (match, clause, ctx) => {
+      const groups = groupsOf(match);
+      const month = monthIndex(groups.m ?? "");
+      const year = groups.y ? Number(groups.y) : monthYear(month, ctx.today);
+      const third = /^(?:first|1st)$/i.test(groups.nth ?? "")
+        ? 0
+        : /^(?:second|2nd)$/i.test(groups.nth ?? "")
+          ? 1
+          : 2;
+      const first = { year, month, day: third * 10 + 1 };
+      const last = {
+        year,
+        month,
+        day: third === 2 ? lastOfMonth(year, month) : third * 10 + 10
+      };
+      return period(wholeDays(first, last, ctx.zone), clause, "day", false, [
+        "that ten-day period of the month"
+      ]);
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?:the\\s+)?(?:day\\s+(?<n>\\d{1,3})|(?<o>\\d{1,3})(?:st|nd|rd|th)\\s+day)\\s+(?:of|in)\\s+(?:the\\s+year\\s+)?(?<y>${YEAR})${E}`
+    ),
+    read: (match, clause, ctx) => {
+      const groups = groupsOf(match);
+      const year = Number(groups.y);
+      const index = Number(groups.n ?? groups.o);
+      const day = shiftDays({ year, month: 1, day: 1 }, index - 1);
+      if (index < 1 || day.year !== year) return ask("invalid-date");
+      return period(wholeDays(day, day, ctx.zone), clause, "day", false, [
+        "that day counted from the start of the year"
+      ]);
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?:(?:in|during|for|over)\\s+)?(?:(?:(?:the|this)\\s+)?(year|month|week|quarter|half)\\s+to\\s+date|so\\s+far\\s+(?:this|the)\\s+(year|month|week|quarter|half)|(?:this|the\\s+current)\\s+(year|month|week|quarter|half)\\s+so\\s+far|earlier\\s+this\\s+(year|month|week|quarter|half)|so\\s+far\\s+(today)|(today)\\s+so\\s+far)\\b(?:,?\\s+from\\s+(?:the\\s+)?(?:${WD}|(?:start|beginning)\\s+of\\s+(?:the|this)\\s+(?:week|month|year|quarter))\\s+(?:up\\s+to|until|till|to)\\s+(?:right\\s+)?now\\b)?(?:,?\\s+(?:through|thru|up\\s+to(?:\\s+and\\s+including)?|until|till|to)\\s+(?<end>yesterday|today))?`
+    ),
+    read: (match, clause, ctx) => {
+      const end = match.groups?.end;
+      if (end && match[1] && !(match[5] ?? match[6])) {
+        const lower = unitStart(
+          match[1].toLowerCase() as
+            | "week"
+            | "month"
+            | "quarter"
+            | "half"
+            | "year",
+          ctx
+        );
+        const last = /^today$/i.test(end)
+          ? ctx.today
+          : shiftDays(ctx.today, -1);
+        const upper = wholeDays(last, last, ctx.zone)?.upper;
+        return lower && upper && lower < upper
+          ? period({ lower, upper }, clause, "day", true, [
+              `from the start of this ${match[1].toLowerCase()} to the end of ${end.toLowerCase()}`
+            ])
+          : ask("from-when");
+      }
+      if (match[5] ?? match[6])
+        return between(
+          dayStart(ctx.today, ctx),
+          ctx.clock.toISOString(),
+          clause,
+          "minute",
+          ["from the start of today to when this was asked"]
+        );
+      const unit = (
+        match[1] ??
+        match[2] ??
+        match[3] ??
+        match[4]
+      ).toLowerCase() as "week" | "month" | "quarter" | "half" | "year";
+      const lower = unitStart(unit, ctx);
+      return period(
+        lower ? { lower, upper: ctx.clock.toISOString() } : undefined,
+        clause,
+        "minute",
+        true,
+        [`from the start of this ${unit} to when this was asked`]
+      );
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?:(?:from|between)\\s+)?(${INSTANT})${TO}(${INSTANT})${E}`
+    ),
+    read: (match, clause, ctx) => {
+      const from = instantIn(match[1], ctx);
+      const to = instantIn(match[2], ctx);
+      if (!from || !to) return ask("invalid-date");
+      if (to.instant < from.instant)
+        return ask("backwards", [`from ${match[2]} to ${match[1]}`]);
+      const unit = to.seconds ? "second" : "minute";
+      return period(
+        {
+          lower: from.instant,
+          upper: new Date(
+            Date.parse(to.instant) + (to.seconds ? 1000 : 60_000)
+          ).toISOString()
+        },
+        clause,
+        from.seconds || to.seconds ? "second" : "minute",
+        false,
+        [`the end instant is included, through the end of its ${unit}`]
+      );
+    }
+  },
+  ...instantToClockRules(),
+  ...COVERAGE_RULES,
+  {
+    pattern: g(`${B}(?:(?:at|on)\\s+)?(${INSTANT})${E}`),
+    read: (match, clause, ctx) => {
+      const at = readInstant(match[1]);
+      if (!at) return ask("invalid-date");
+      if (!at.instant) {
+        const day = readDay(match[1].slice(0, 10), ctx);
+        return pointOnDay(
+          day,
+          readClock(match[1].slice(11, 19), true),
+          clause,
+          ctx
+        );
+      }
+      return period(
+        {
+          lower: at.instant,
+          upper: new Date(
+            Date.parse(at.instant) + (at.seconds ? 1000 : 60_000)
+          ).toISOString()
+        },
+        clause,
+        at.seconds ? "second" : "minute",
+        false
+      );
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?:from|between)\\s+(${CLOCK})\\s+(?:on\\s+)?(?:the\\s+)?(${DAY})${TO}(${CLOCK})\\s+(?:on\\s+)?(?:the\\s+)?(${DAY})${E}`
+    ),
+    read: (match, clause, ctx) => {
+      const [first, last] = twoDays(match[2], match[4], ctx);
+      const from = readClock(match[1]);
+      const to = readClock(match[3]);
+      if (!isDay(first)) return first;
+      if (!isDay(last)) return last;
+      if (!from || !to) return ask("bare-hour");
+      return clockPeriod(
+        clause,
+        first.civil,
+        from,
+        last.civil,
+        to,
+        ctx,
+        first.relative,
+        [dayRule(first)]
+      );
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?:from|between)\\s+(?:the\\s+)?(${DAY}),?\\s+(?:at\\s+)?(${CLOCK})${TO}(?:the\\s+)?(${DAY}),?\\s+(?:at\\s+)?(${CLOCK})${E}`
+    ),
+    read: (match, clause, ctx) => {
+      const [first, last] = twoDays(match[1], match[3], ctx);
+      const from = readClock(match[2]);
+      const to = readClock(match[4]);
+      if (!isDay(first)) return first;
+      if (!isDay(last)) return last;
+      if (!from || !to) return ask("bare-hour");
+      return clockPeriod(
+        clause,
+        first.civil,
+        from,
+        last.civil,
+        to,
+        ctx,
+        first.relative,
+        [dayRule(first)]
+      );
+    }
+  },
+  {
+    pattern: g(
+      `${B}${LEAD}(?:the\\s+)?(${DAY}),?\\s+(?:(?:from|between)\\s+)?(${CLOCK_START})${TO}(${CLOCK})${E}`
+    ),
+    read: (match, clause, ctx) => {
+      const day = readDay(match[1], ctx);
+      const [from, to] = clockPair(match[2], match[3]);
+      if (!isDay(day)) return day;
+      if (!from || !to) return ask("bare-hour");
+      return clockPeriod(
+        clause,
+        day.civil,
+        from,
+        undefined,
+        to,
+        ctx,
+        day.relative,
+        [dayRule(day)]
+      );
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?:from|between)\\s+(${CLOCK_START})${TO}(${CLOCK}),?\\s+(?:on\\s+)?(?:the\\s+)?(${DAY})${E}`
+    ),
+    read: (match, clause, ctx) => {
+      const day = readDay(match[3], ctx);
+      const [from, to] = clockPair(match[1], match[2]);
+      if (!isDay(day)) return day;
+      if (!from || !to) return ask("bare-hour");
+      return clockPeriod(
+        clause,
+        day.civil,
+        from,
+        undefined,
+        to,
+        ctx,
+        day.relative,
+        [dayRule(day)]
+      );
+    }
+  },
+  {
+    pattern: g(
+      `${B}at\\s+(${CLOCK})\\s+(?:on\\s+)?(?:the\\s+)?(${DAY})${E}|${B}${LEAD}(?:the\\s+)?(${DAY}),?\\s+(?:at\\s+(${CLOCK})|(${COLON_CLOCK}(?:${ZONE})?))${E}`
+    ),
+    read: (match, clause, ctx) =>
+      pointOnDay(
+        readDay(match[2] ?? match[3], ctx),
+        readClock(match[1] ?? match[4] ?? match[5]),
+        clause,
+        ctx
+      )
+  },
+  {
+    pattern: g(`${B}(?:from|between)\\s+(${CLOCK_START})${TO}(${CLOCK})${E}`),
+    read: (match, clause, ctx) => {
+      const [from, to] = clockPair(match[1], match[2]);
+      return from && to
+        ? clockWithoutDay(from, to, clause, ctx)
+        : ask("bare-hour");
+    }
+  },
+  {
+    pattern: g(`${B}at\\s+(${CLOCK})${E}`),
+    read: (match, clause, ctx) =>
+      clockWithoutDay(readClock(match[1]), undefined, clause, ctx)
+  },
+  {
+    pattern: g(
+      `${B}at\\s+(${BARE_HOUR})\\s+(?:on\\s+)?(?:the\\s+)?(${DAY})${E}|${B}${LEAD}(?:the\\s+)?(${DAY}),?\\s+at\\s+(${BARE_HOUR})\\b`
+    ),
+    read: (match, _clause, ctx) => {
+      const day = readDay(match[2] ?? match[3], ctx);
+      if (!isDay(day)) return day;
+      const hour = Number(/\d+/.exec(match[1] ?? match[4])![0]);
+      return ask(
+        "bare-hour",
+        bareHourChoices([hour], ` on ${dayText(day.civil)}`)
+      );
+    }
+  },
+  {
+    pattern: g(
+      `${B}${LEAD}(?:the\\s+)?(${DAY}),?\\s+(?:from|between)\\s+(\\d{1,2})${TO}(\\d{1,2})(?:\\s*o['’]?clock)?${FREE_AFTER}|${B}(?:from|between)\\s+(\\d{1,2})${TO}(\\d{1,2})(?:\\s*o['’]?clock)?\\s+(?:on\\s+)?(?:the\\s+)?(${DAY})${E}`
+    ),
+    read: (match, _clause, ctx) => {
+      const day = readDay(match[1] ?? match[6], ctx);
+      if (!isDay(day)) return day;
+      return ask(
+        "bare-hour",
+        bareHourChoices(
+          [Number(match[2] ?? match[4]), Number(match[3] ?? match[5])],
+          ` on ${dayText(day.civil)}`
+        )
+      );
+    }
+  },
+  {
+    pattern: g(
+      `\\bat\\s+(\\d{1,2})(?:\\s*o['’]?clock)?(?![\\d:h.]|\\s*[ap]\\.?m)\\b|${B}(?:from|between)\\s+(\\d{1,2})${TO}(\\d{1,2})\\s*o['’]?clock\\b`
+    ),
+    read: (match) =>
+      ask(
+        "bare-hour",
+        bareHourChoices(
+          match[1] ? [Number(match[1])] : [Number(match[2]), Number(match[3])]
+        )
+      )
+  },
+  {
+    pattern: g(
+      `${B}(?:the\\s+)?(?:last|past|previous)\\s+${COUNT}\\s+(hours?|hrs?|minutes?|mins?)\\b|${B}(?:the\\s+)?(?:last|past|previous)\\s+(hour|minute)\\b`
+    ),
+    read: (match, clause, ctx) => {
+      const count = match[1] ? numberOf(match[1]) : 1;
+      const unit = (match[2] ?? match[3]).toLowerCase().startsWith("h")
+        ? "hour"
+        : "minute";
+      if (count < 1 || count > 24 * 366) return ask("invalid-date");
+      const upper = ctx.clock.toISOString();
+      const lower = new Date(
+        ctx.clock.getTime() - count * (unit === "hour" ? 3_600_000 : 60_000)
+      ).toISOString();
+      return period({ lower, upper }, clause, "minute", true, [
+        `the ${count} ${unit}${count === 1 ? "" : "s"} up to when this was asked`
+      ]);
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?:between\\s+(${MONTH})(?:,?\\s+(${YEAR}))?\\s+and\\s+|(?:from|in|during)\\s+(${MONTH})(?:,?\\s+(${YEAR}))?\\s*(?:to|until|till|through|-|–)\\s*)(${MONTH})(?:,?\\s+(${YEAR}))?${E}|${B}(${MONTH})(?:,?\\s+(${YEAR}))?\\s*(?:to|until|till|through|-|–)\\s*(${MONTH}),?\\s+(${YEAR})${E}`
+    ),
+    read: (match, clause, ctx) => {
+      const firstMonth = monthIndex(match[1] ?? match[3] ?? match[7]);
+      const lastMonth = monthIndex(match[5] ?? match[9]);
+      const firstWritten = match[2] ?? match[4] ?? match[8];
+      const lastWritten = match[6] ?? match[10];
+      const lastYear = lastWritten
+        ? Number(lastWritten)
+        : firstWritten
+          ? Number(firstWritten)
+          : monthYear(lastMonth, ctx.today);
+      const firstYear = firstWritten
+        ? Number(firstWritten)
+        : firstMonth <= lastMonth
+          ? lastYear
+          : lastYear - 1;
+      const inferred = !firstWritten && !lastWritten;
+      return monthsPeriod(
+        { year: firstYear, month: firstMonth },
+        { year: lastYear, month: lastMonth },
+        clause,
+        ctx,
+        "month",
+        [inferred ? yearRule(lastYear) : undefined],
+        inferred
+      );
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?:(?:from|between|in|during)\\s+)?(${YEAR})\\s*(?:to|until|till|through|and|-|–)\\s*(${YEAR})${E}`
+    ),
+    read: (match, clause, ctx) =>
+      monthsPeriod(
+        { year: Number(match[1]), month: 1 },
+        { year: Number(match[2]), month: 12 },
+        clause,
+        ctx,
+        "year"
+      )
+  },
+  {
+    pattern: g(
+      `${B}(?:(?:in|during|for)\\s+)?(\\d{1,2})[/.-](\\d{4})(?![\\d/.-])`
+    ),
+    read: (match, clause, ctx) => {
+      const month = Number(match[1]);
+      const year = Number(match[2]);
+      return month >= 1 && month <= 12
+        ? monthsPeriod({ year, month }, { year, month }, clause, ctx, "month")
+        : ask("invalid-date");
+    }
+  },
+  {
+    pattern: g(
+      `${B}${LEAD}(?:the\\s+)?(?:Q([1-4])|(first|1st|second|2nd|third|3rd|fourth|4th|final)\\s+quarter)(?:\\s+of)?(?:,?\\s+(${YEAR}))?${E}`
+    ),
+    read: (match, clause, ctx) => {
+      const quarter = match[1]
+        ? Number(match[1])
+        : QUARTER_WORDS[match[2].toLowerCase()];
+      const current = Math.ceil(ctx.today.month / 3);
+      const written = match[3] ? Number(match[3]) : undefined;
+      const year =
+        written ?? (quarter <= current ? ctx.today.year : ctx.today.year - 1);
+      return quarterReading(
+        quarter,
+        year,
+        clause,
+        ctx,
+        false,
+        written === undefined ? yearRule(year) : undefined
+      );
+    }
+  },
+  {
+    pattern: g(
+      `${B}${LEAD}(?:the\\s+)?(this|current|last|previous|past|next|coming)\\s+quarter\\b`
+    ),
+    read: (match, clause, ctx) => {
+      const which = match[1].toLowerCase();
+      const offset =
+        which === "next" || which === "coming"
+          ? 1
+          : which === "this" || which === "current"
+            ? 0
+            : -1;
+      const index =
+        ctx.today.year * 4 + Math.ceil(ctx.today.month / 3) - 1 + offset;
+      return quarterReading(
+        (index % 4) + 1,
+        Math.floor(index / 4),
+        clause,
+        ctx,
+        true
+      );
+    }
+  },
+  {
+    pattern: g(
+      `${B}${LEAD}(?:the\\s+)?(?:(?<which>this|current|last|previous|past|next|coming)\\s+half(?:[\\s-]year)?|(?<n>${COUNT_WORD})\\s+half[\\s-]years?\\s+ago|(?<m>${COUNT_WORD})\\s+halves\\s+ago)(?![\\w-])(?!\\s+(?:of|an?|hour|day|dozen|the|past|to)\\b)`
+    ),
+    read: (match, clause, ctx) => {
+      const groups = groupsOf(match);
+      const which = groups.which?.toLowerCase();
+      const back = groups.n ?? groups.m;
+      const offset = which
+        ? which === "next" || which === "coming"
+          ? 1
+          : which === "this" || which === "current"
+            ? 0
+            : -1
+        : -numberOf(back ?? "");
+      if (!Number.isInteger(offset)) return ask("unread");
+      const index = ctx.today.year * 2 + (ctx.today.month > 6 ? 1 : 0) + offset;
+      const year = Math.floor(index / 2);
+      const first = (index % 2) * 6 + 1;
+      return period(
+        wholeDays(
+          { year, month: first, day: 1 },
+          { year, month: first + 5, day: lastOfMonth(year, first + 5) },
+          ctx.zone
+        ),
+        clause,
+        "month",
+        true,
+        [
+          `the ${first === 1 ? "first" : "second"} half of ${year}, a calendar half-year`
+        ]
+      );
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?:(?:in|during|over)\\s+)?(?:the\\s+)?(first|second|third|fourth|last|final)\\s+week\\s+of\\s+(?:the\\s+month\\s+of\\s+)?(${MONTH})(?:,?\\s+(${YEAR}))?${E}`
+    ),
+    read: (match, _clause, ctx) => {
+      const month = monthIndex(match[2]);
+      const year = match[3] ? Number(match[3]) : monthYear(month, ctx.today);
+      const which = match[1].toLowerCase();
+      const end = lastOfMonth(year, month);
+      const index = ["first", "second", "third", "fourth"].indexOf(which);
+      const firstSeven: [Civil, Civil] =
+        index >= 0
+          ? [
+              { year, month, day: index * 7 + 1 },
+              { year, month, day: index * 7 + 7 }
+            ]
+          : [
+              { year, month, day: end - 6 },
+              { year, month, day: end }
+            ];
+      const firstMonday =
+        ((7 + weekStartIndex() - weekdayOf({ year, month, day: 1 })) % 7) + 1;
+      const lastSunday =
+        end -
+        ((weekdayOf({ year, month, day: end }) - weekStartIndex() + 8) % 7);
+      const monday = index >= 0 ? firstMonday + index * 7 : lastSunday - 6;
+      const week: [Civil, Civil] = [
+        { year, month, day: monday },
+        { year, month, day: monday + 6 }
+      ];
+      return ask("month-week", [
+        `${dayText(firstSeven[0])} to ${dayText(firstSeven[1])}`,
+        `${weekdayText(week[0])} to ${weekdayText(week[1])}`
+      ]);
+    }
+  },
+  {
+    pattern: g(`${B}${LEAD}(?:the\\s+)?(?:last|past|previous)\\s+weekend\\b`),
+    read: (_match, clause, ctx) => {
+      const [saturday, sunday] = pastWeekend(ctx.today);
+      return period(
+        wholeDays(saturday, sunday, ctx.zone),
+        clause,
+        "day",
+        true,
+        ["the most recent Saturday and Sunday that are both over"]
+      );
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?:(?:on|at|over|during|for|in)\\s+)?(?:the\\s+)?(?:this|next|coming)?\\s*weekends?\\b`
+    ),
+    read: (_match, _clause, ctx) =>
+      ask("weekend", [
+        weekendText(pastWeekend(ctx.today)),
+        weekendText(comingWeekend(ctx.today))
+      ])
+  },
+  {
+    pattern: g(
+      `${B}(?:on\\s+)?(?:the\\s+)?(${WD})\\s+(?:of\\s+)?(last|this|next|previous)\\s+week\\b|${B}(last|this|next|previous)\\s+week(?:'s)?\\s+(${WD})\\b`
+    ),
+    read: (match, clause, ctx) => {
+      const wanted = weekdayIndex(match[1] ?? match[4]);
+      const which = (match[2] ?? match[3]).toLowerCase();
+      const offset = which === "next" ? 7 : which === "this" ? 0 : -7;
+      const monday = shiftDays(
+        ctx.today,
+        offset - ((weekdayOf(ctx.today) - weekStartIndex() + 7) % 7)
+      );
+      const day = shiftDays(monday, (wanted - weekStartIndex() + 7) % 7);
+      return period(wholeDays(day, day, ctx.zone), clause, "day", true, [
+        `that day of ${which === "previous" ? "last" : which} week, weeks start on ${weekStartName()}`
+      ]);
+    }
+  },
+  {
+    pattern: g(`${B}(?:on\\s+)?(?!tues\\b|thurs\\b)(${WD})s\\b`),
+    read: (match) => ask("several-dates", [`every ${match[1]}`])
+  },
+  {
+    pattern: g(`${B}${LEAD}(?:the\\s+)?this\\s+past\\s+(week|month|year)\\b`),
+    read: (match) =>
+      ask("rolling-or-calendar", [`last ${match[1]}`, `the past ${match[1]}`])
+  },
+  {
+    pattern: g(
+      `${B}(?:since\\s+(${MONTH})(?:,?\\s+(${YEAR}))?(?!\\s+\\d{1,2}(?!\\d))(?:\\s+onwards?)?|from\\s+(${MONTH})(?:,?\\s+(${YEAR}))?\\s+onwards?)${E}`
+    ),
+    read: (match, clause, ctx) => {
+      const month = monthIndex(match[1] ?? match[3]);
+      const written = match[2] ?? match[4];
+      const year = written ? Number(written) : monthYear(month, ctx.today);
+      return sinceDay(
+        {
+          civil: { year, month, day: 1 },
+          relative: false,
+          ...(written ? {} : { inferred: year })
+        },
+        clause,
+        ctx
+      );
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?:since|from)\\s+(?:the\\s+(?:start|beginning)\\s+of\\s+)?(last|this|previous)\\s+(week|month|year)(?:\\s+onwards?)?\\b`
+    ),
+    read: (match, clause, ctx) => {
+      if (
+        /^from\s+(?:last|this|previous)\b/i.test(clause) &&
+        !/\bonwards?$/i.test(clause)
+      )
+        return undefined;
+      const unit = match[2].toLowerCase() as "week" | "month" | "year";
+      const anchor = moment
+        .utc([ctx.today.year, ctx.today.month - 1, ctx.today.day])
+        .add(/this/i.test(match[1]) ? 0 : -1, unit)
+        .startOf("day");
+      if (unit === "week")
+        anchor.subtract((anchor.day() - weekStartIndex() + 7) % 7, "days");
+      else anchor.startOf(unit);
+      return sinceDay(
+        {
+          civil: {
+            year: anchor.year(),
+            month: anchor.month() + 1,
+            day: anchor.date()
+          },
+          relative: true,
+          rule: `from the start of ${match[1].toLowerCase()} ${unit}`
+        },
+        clause,
+        ctx
+      );
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?<!\\d(?:st|nd|rd|th)?\\s+(?:of\\s+)?)(?:(?:in|during|on)\\s+)?(?:the\\s+month\\s+of\\s+)?(${MONTH})\\s+(?:of\\s+)?(?:${COUNT}\\s+years?\\s+ago|(last|this|the\\s+previous|previous)\\s+year)\\b`
+    ),
+    read: (match, clause, ctx) => {
+      const month = monthIndex(match[1]);
+      const back = match[2]
+        ? numberOf(match[2])
+        : /this/i.test(match[3])
+          ? 0
+          : 1;
+      const year = ctx.today.year - back;
+      return monthsPeriod(
+        { year, month },
+        { year, month },
+        clause,
+        ctx,
+        "month",
+        [`${monthTitle(month)} of ${year}`]
+      );
+    }
+  },
+  {
+    pattern: g(
+      `${B}${LEAD}(?:the\\s+)?(${DMY}|${MDY}),?\\s+(?:of\\s+)?(?:${COUNT}\\s+years?\\s+ago|(last|this|the\\s+previous|previous)\\s+year)\\b`
+    ),
+    read: (match, clause, ctx) => {
+      const back = match[2]
+        ? numberOf(match[2])
+        : /this/i.test(match[3])
+          ? 0
+          : 1;
+      if (/\d{4}|['’]\d{2}/.test(match[1])) return ask("unread");
+      const day = readDay(match[1], {
+        ...ctx,
+        today: { year: ctx.today.year - back, month: 12, day: 31 }
+      });
+      if (!isDay(day)) return day;
+      return period(
+        wholeDays(day.civil, day.civil, ctx.zone),
+        clause,
+        "day",
+        true,
+        [`${dayText(day.civil)}, ${back} year${back === 1 ? "" : "s"} back`]
+      );
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?:(?:in|during)\\s+)?(last|this)\\s+(${MONTH})(?!\\s*\\d)\\b`
+    ),
+    read: (match, clause, ctx) => {
+      const month = monthIndex(match[2]);
+      const last = /last/i.test(match[1]);
+      const year = last
+        ? month < ctx.today.month
+          ? ctx.today.year
+          : ctx.today.year - 1
+        : ctx.today.year;
+      return monthsPeriod(
+        { year, month },
+        { year, month },
+        clause,
+        ctx,
+        "month",
+        [
+          last
+            ? `the most recent ${monthTitle(month)} that is over`
+            : `${monthTitle(month)} of this year`
+        ]
+      );
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?:(?:on\\s+)?the\\s+(?:date|day)\\s+(?:of\\s+)?)${AGO}|${B}${AGO}\\s+today\\b`
+    ),
+    read: (match, clause, ctx) =>
+      agoReading(match[1] ?? match[2], clause, ctx, true)
+  },
+  {
+    pattern: g(`${B}${AGO}`),
+    read: (match, clause, ctx) => agoReading(match[1], clause, ctx)
+  },
+  {
+    pattern: g(
+      `${B}(?:for|over|during|within)\\s+(?:the\\s+)?${COUNT}\\s+(days?|weeks?|months?|years?)\\b(?!\\s+(?:ago|later|after|before|of|since|earlier|prior|back|ending|starting|beginning)\\b|\\s+from\\s+${TIME_AHEAD})${UP_TO_NOW}`
+    ),
+    read: (match, clause, ctx) =>
+      rolling(numberOf(match[1]), match[2], clause, ctx, true)
+  },
+  {
+    pattern: g(
+      `${B}${LEAD}(?:the\\s+)?(?:last|past|previous)\\s+${COUNT}\\s+(days?|weeks?|months?|years?|quarters|trimesters|semesters|halves|half[\\s-]years)\\b(?:,?\\s+(including|incl\\.?|excluding|not\\s+including)\\s+today\\b)?${UP_TO_NOW}`
+    ),
+    read: (match, clause, ctx) => {
+      const count = numberOf(match[1]);
+      const stretch = clause
+        .replace(/,?\s+(?:excluding|not\s+including)\s+today$/i, "")
+        .replace(/^(?:in|over|during|for|within)\s+/i, "");
+      return match[3] && !/^incl/i.test(match[3])
+        ? ask("rolling-or-calendar", [
+            `${stretch} ending yesterday`,
+            `${stretch} ending today`
+          ])
+        : rolling(count, match[2], clause, ctx);
+    }
+  },
+  {
+    pattern: g(
+      `${B}${LEAD}(?:the\\s+)?past\\s+(week|month|year)\\b(?:,?\\s+(?:including|incl\\.?)\\s+today\\b)?${UP_TO_NOW}`
+    ),
+    read: (match, clause, ctx) => rolling(1, match[1], clause, ctx)
+  },
+  {
+    pattern: g(
+      `${B}(?:(?:from|between)\\s+)?(?:the\\s+)?(${DAY})${TO}(?:the\\s+)?(${DAY})${E}`
+    ),
+    read: (match, clause, ctx) => {
+      const [first, last] = twoDays(match[1], match[2], ctx);
+      return dayRange(first, last, clause, ctx);
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?:(?:from|between)\\s+)?(?:the\\s+)?(\\d{1,2})(?:st|nd|rd|th)?${TO}(?:the\\s+)?(\\d{1,2})(?:st|nd|rd|th)?(?:\\s+of)?\\s+(${MONTH})(?:,?\\s+(${YEAR}))?${E}`
+    ),
+    read: (match, clause, ctx) =>
+      sharedMonthRange(
+        Number(match[1]),
+        Number(match[2]),
+        match[3],
+        match[4],
+        clause,
+        ctx
+      )
+  },
+  {
+    pattern: g(
+      `${B}(?:(?:from|between)\\s+)?(${MONTH})\\s+(\\d{1,2})(?:st|nd|rd|th)?${TO}(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(${YEAR}))?${E}`
+    ),
+    read: (match, clause, ctx) =>
+      sharedMonthRange(
+        Number(match[2]),
+        Number(match[3]),
+        match[1],
+        match[4],
+        clause,
+        ctx
+      )
+  },
+  {
+    pattern: g(
+      `${B}(?<!\\bday\\s)(?<!\\b(?:came|come|comes|went|go|goes|got|get|gets|put|been|going|coming|gone)\\s+)(until|till|up\\s+(?:to|until|till)(?:\\s+and\\s+including)?|through|before|prior\\s+to|by|no\\s+later\\s+than|as\\s+of)\\s+(?:the\\s+)?(${DAY}|(?:last\\s+)?${WD})(?:\\s+inclusive)?${E}`
+    ),
+    read: (match, clause, ctx) =>
+      untilDay(match[1], dayOrWeekday(match[2], ctx), clause, ctx)
+  },
+  {
+    pattern: g(
+      `${B}${LEAD}(?:the\\s+)?week\\s+(?:of|commencing|beginning|starting)\\s+(?:on\\s+)?(?:the\\s+)?(${DAY})${E}`
+    ),
+    read: (match, clause, ctx) => {
+      const day = readDay(match[1], ctx);
+      if (!isDay(day)) return day;
+      return period(
+        unitPeriod(day.civil, "week", ctx.zone),
+        clause,
+        "week",
+        day.relative,
+        [`the ${weekSpanText()} week that contains it`, dayRule(day)],
+        day.inferred !== undefined
+      );
+    }
+  },
+  {
+    pattern: g(`${B}${LEAD}(?:the\\s+)?(${DAY})${E}`),
+    read: (match, clause, ctx) => {
+      const day = readDay(match[1], ctx);
+      if (!isDay(day)) return day;
+      return period(
+        wholeDays(day.civil, day.civil, ctx.zone),
+        clause,
+        "day",
+        day.relative,
+        [dayRule(day)],
+        day.inferred !== undefined
+      );
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?:(?:in|during|throughout|over|across|within|for|on|at)\\s+(?:the\\s+month\\s+of\\s+)?(${MONTH})(?:,?\\s+(${YEAR}))?|(${MONTH}),?\\s+(${YEAR}))${E}`
+    ),
+    read: (match, clause, ctx) => {
+      const month = monthIndex(match[1] ?? match[3]);
+      const written = match[2] ?? match[4];
+      const year = written
+        ? Number(written)
+        : month <= ctx.today.month
+          ? ctx.today.year
+          : ctx.today.year - 1;
+      return period(
+        unitPeriod({ year, month, day: 1 }, "month", ctx.zone),
+        clause,
+        "month",
+        false,
+        [written ? undefined : yearRule(year)],
+        !written
+      );
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?:(?:in|during|throughout|over)\\s+(?:the\\s+year\\s+)?(${YEAR})(?!(?<=\\b(?:throughout|over)\\s+\\d{4})\\s+${COUNTED_NOUN})|(?:for|across|within|(?<!\\b(?:total|sum|count|number|average|out|maximum|minimum|limit|price|cost|balance|amount|pin|code|pack|set|batch)\\s+)of)\\s+(?:the\\s+(?:whole\\s+)?year\\s+)?((?:19|20)\\d{2})(?![\\d:/.-]\\d|\\w)(?!\\s+${COUNTED_NOUN})|(?<=^\\s*)((?:19|20)\\d{2})(?=\\s*[:,]\\s))`
+    ),
+    read: (match, clause, ctx) =>
+      period(
+        unitPeriod(
+          { year: Number(match[1] ?? match[2] ?? match[3]), month: 1, day: 1 },
+          "year",
+          ctx.zone
+        ),
+        clause,
+        "year",
+        false
+      )
+  },
+  {
+    pattern: g(
+      `${B}(?:right\\s+now|at\\s+(?:the\\s+moment|now|present)|as\\s+we\\s+speak)${E}`
+    ),
+    read: (_match, clause, ctx) => {
+      const lower = new Date(
+        Math.floor(ctx.clock.getTime() / 60_000) * 60_000
+      ).toISOString();
+      return between(lower, shifted(lower, 60_000), clause, "minute", [
+        "the minute this was asked"
+      ]);
+    }
+  },
+  {
+    pattern: g(`${B}${LEAD}the\\s+last\\s+(week|month|year)\\b`),
+    read: (match) =>
+      ask("rolling-or-calendar", [`last ${match[1]}`, `the past ${match[1]}`])
+  },
+  {
+    pattern: g(
+      `${B}${LEAD}(?:the\\s+)?(this|current|last|previous|next)\\s+(week|month|year)\\b`
+    ),
+    read: (match, clause, ctx) => {
+      const unit = match[2].toLowerCase() as "week" | "month" | "year";
+      const which = match[1].toLowerCase();
+      const offset =
+        which === "next"
+          ? 1
+          : which === "last" || which === "previous"
+            ? -1
+            : 0;
+      const anchor = moment
+        .utc([ctx.today.year, ctx.today.month - 1, ctx.today.day])
+        .add(offset, unit);
+      return period(
+        unitPeriod(
+          {
+            year: anchor.year(),
+            month: anchor.month() + 1,
+            day: anchor.date()
+          },
+          unit,
+          ctx.zone
+        ),
+        clause,
+        unit,
+        true,
+        [unit === "week" ? `weeks start on ${weekStartName()}` : undefined]
+      );
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?:(?:on|for)\\s+)?(?:(last|previous|this|next|coming)\\s+)?(${WD})(?:'s)?\\b(?!\\s*,?\\s*(?:the\\s+)?\\d)`
+    ),
+    read: (match, clause, ctx) => weekdayDay(match[1], match[2], clause, ctx)
+  }
+];
+
+const SPELLING_TARGETS = [
+  ...MONTHS,
+  ...WEEKDAYS,
+  "yesterday",
+  "today",
+  "tomorrow",
+  "week",
+  "weeks",
+  "weekend",
+  "month",
+  "months",
+  "quarter",
+  "quarters",
+  "year",
+  "years",
+  "last",
+  "past",
+  "since",
+  "until",
+  "between",
+  "ago",
+  "day",
+  "days",
+  "fortnight",
+  "weekends",
+  "decade",
+  "decades"
+];
+const SHORT_MONTHS = MONTHS.map((month) => month.slice(0, 3));
+const SHORT_FORMS = new Set(
+  "yday tday tmrw tmw tmrow wk wks yr yrs mth mths mnth mnths qtr qtrs hr hrs min mins sec secs tues thur thurs weds wkend wknd nite tonite thru til nxt frm sept".split(
+    " "
+  )
+);
+const DATE_NEIGHBOUR = new RegExp(
+  `^(?:${SPELLING_TARGETS.join("|")}|${SHORT_MONTHS.join("|")})$`,
+  "i"
+);
+
+const ZONE_NAME_RE = new RegExp(`^${ZONE_ABBREVIATION}$`, "i");
+
+interface Respelled {
+  readonly rewritten: Rewritten;
+  readonly corrections: readonly { from: string; to: string }[];
+  readonly doubtful?: string;
+}
+
+/** One-letter slips in date words; a short word needs a date word beside it. */
+function respellDates(source: Rewritten): Respelled {
+  const text = source.text;
+  const corrections: { from: string; to: string }[] = [];
+  let doubtful: string | undefined;
+  const rewritten = rewrite(source, /\p{L}+/gu, (match) => {
+    const raw = match[0];
+    const word = raw.toLowerCase();
+    if (
+      SPELLING_TARGETS.includes(word) ||
+      SHORT_FORMS.has(word) ||
+      SHORT_MONTHS.includes(word) ||
+      KNOWN_WORDS.has(word) ||
+      ZONE_NAME_RE.test(word) ||
+      word.length < 3
+    )
+      return undefined;
+    const before = text.slice(0, match.index).match(/(\S+)\s*$/)?.[1] ?? "";
+    const after =
+      text.slice(match.index + raw.length).match(/^\s*(\S+)/)?.[1] ?? "";
+    const besideDate = [before, after].some(
+      (neighbour) =>
+        DATE_NEIGHBOUR.test(neighbour.replace(/[^\p{L}\p{N}]/gu, "")) ||
+        /^(?:\d|(?:a|an|one|per|every)$)/i.test(neighbour)
+    );
+    const targets = SPELLING_TARGETS.filter(
+      (target) => editDistance(word, target, 1) === 1
+    );
+    const shortMonth =
+      word.length <= 4 &&
+      targets.length === 1 &&
+      (MONTHS.includes(targets[0]) || WEEKDAYS.includes(targets[0]));
+    if (
+      targets.length === 1 &&
+      (!shortMonth || /\d/.test(before) || /\d/.test(after)) &&
+      (word.length >= 5 || besideDate)
+    ) {
+      corrections.push({ from: raw, to: targets[0] });
+      return targets[0];
+    }
+    if (
+      word.length <= 4 &&
+      (/\d/.test(before) || /\d/.test(after)) &&
+      [...SHORT_MONTHS, ...MONTHS].some(
+        (month) => editDistance(word, month, 1) === 1
+      )
+    )
+      doubtful ??= raw;
+    return undefined;
+  });
+  return { rewritten, corrections, ...(doubtful ? { doubtful } : {}) };
+}
+
+function maskNonDates(text: string): string {
+  let masked = text;
+  for (const pattern of NOT_DATES)
+    masked = masked.replace(pattern, (found) =>
+      !/[a-z]/i.test(found) &&
+      /(?:^|\s)(?:[01]\d|2[0-3])[0-5]\d\s*-\s*(?:[01]\d|2[0-3])[0-5]\d(?:\s|$)|^(?:(?:19|20)\d{2}[-/]\d{1,2}(?:[-/]\d{1,2})?|\d{1,2}[-/]\d{1,2}[-/](?:19|20)\d{2}|(?:19|20)\d{2}-(?:19|20)\d{2})\s|^(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])$|^(?:19|20)\d{2}\s|^\d{4}-\d{2}-\d{2}|^\d{1,2}-\d{1,2}-\d{4}$|^(?:19|20)\d{2}\s*[-–]\s*(?:19|20)\d{2}$/.test(
+        found
+      )
+        ? found
+        : " ".repeat(found.length)
+    );
+  masked = masked.replace(/\b(?:the|a|an)(?=\s+)/gi, (word, at: number) => {
+    const next =
+      at +
+      word.length +
+      (/^\s+/.exec(text.slice(at + word.length))?.[0].length ?? 0);
+    return next < text.length && masked[next] === " " && text[next] !== " "
+      ? " ".repeat(word.length)
+      : word;
+  });
+  return DAY_WORD_RE.test(masked)
+    ? masked
+    : masked.replace(CLOCK_LABEL_RE, (found) => " ".repeat(found.length));
+}
+
+/** "That 4:40 call": with no day in the question, a length or a label. */
+const CLOCK_LABEL_RE =
+  /(?<!\b(?:at|around|about|by|from|until|till|to|since|before|after|between|and)\s+)(?<![\w:.]|[-–]\s*)\d{1,2}:\d{2}(?=\s+(?:call|voicemail|voice\s+(?:note|memo|message)|message|recording|clip|video|audio|track|conversation|chat|session)\b)/gi;
+const DAY_WORD_RE = new RegExp(
+  `\\b(?:today|yesterday|tomorrow|tonight|ago|noon|midnight|(?:last|this|next|that)\\s+(?:day|week|month|year|night|morning|evening|afternoon|weekend)|(?:in|at|during)\\s+the\\s+(?:morning|afternoon|evening|night)|\\d{1,2}(?:st|nd|rd|th)|(?:19|20)\\d{2}|\\d{1,2}\\s?[ap]\\.?m|${WD}|${MONTH})(?![\\w])`,
+  "i"
+);
+
+function maskQuotes(text: string): { masked: string; balanced: boolean } {
+  let masked = "";
+  let closer: string | undefined;
+  const pairs: Readonly<Record<string, string>> = {
+    '"': '"',
+    "“": "”",
+    "«": "»",
+    "`": "`"
+  };
+  for (const char of text) {
+    if (closer !== undefined) {
+      masked += " ".repeat(char.length);
+      if (char === closer) closer = undefined;
+    } else if (pairs[char] !== undefined) {
+      closer = pairs[char];
+      masked += " ";
+    } else masked += char;
+  }
+  return {
+    masked: masked.replace(SINGLE_QUOTED_RE, (found) =>
+      " ".repeat(found.length)
+    ),
+    balanced: closer === undefined
+  };
+}
+
+/** Text in single quotes; an apostrophe inside a word opens none. */
+const SINGLE_QUOTED_RE =
+  /(?<![\p{L}\p{N}])['‘](?=\p{L})(?!(?:til|till|cause|round|bout|em|twas|tis)\b)[^'‘’\n]*?[\p{L}\p{N}?!.]['’](?![\p{L}\p{N}])/giu;
+
+interface Found {
+  readonly start: number;
+  readonly end: number;
+  readonly text: string;
+  readonly reading: Reading;
+  /** Read from its parts by the composed-form reader. */
+  readonly composed?: boolean;
+}
+
+interface Scanned {
+  readonly found: Found[];
+  readonly rest: string;
+}
+
+const blanked = (text: string, start: number, end: number): string =>
+  text.slice(0, start) + " ".repeat(end - start) + text.slice(end);
+
+const EARLY_ASKS_EACH = EARLY_ASKS.map(
+  ([pattern, reason]) =>
+    [
+      new RegExp(pattern.source, `${pattern.flags.replace("g", "")}g`),
+      reason
+    ] as const
+);
+
+/** Inner words of a composed form ask nothing by themselves. */
+function earlyAsk(
+  text: string,
+  found: readonly Found[]
+): readonly [RegExpExecArray, QuestionReason] | undefined {
+  const composed = found.filter((entry) => entry.composed);
+  for (const [pattern, reason] of EARLY_ASKS_EACH)
+    for (const match of text.matchAll(pattern)) {
+      const end = match.index + match[0].length;
+      if (
+        !composed.some(
+          (entry) => entry.start <= match.index && end <= entry.end
+        )
+      )
+        return [match, reason];
+    }
+  return undefined;
+}
+
+const pieces = new Map<string, Scanned>();
+
+/** A part read as if it stood alone; kept, because anchors repeat. */
+function scanPiece(text: string, ctx: Context): Scanned {
+  const key = [
+    ctx.zone,
+    ctx.clock.getTime(),
+    ctx.inView?.start,
+    ctx.inView?.end,
+    ctx.depth,
+    ctx.after ? stamp(ctx.after) : "",
+    conventionsKey(),
+    text
+  ].join("|");
+  const known = pieces.get(key);
+  if (known) return known;
+  if (pieces.size > 4000) pieces.clear();
+  const scanned = scan(text, ctx);
+  pieces.set(key, scanned);
+  return scanned;
+}
+
+const PIECE_FILLER_RE = /\b(?:the|of|in|on|at|for|an?|during|over)\b/gi;
+
+/** The one period a piece names when every word of it is read. */
+function wholePiece(text: string, ctx: Context): Span | undefined {
+  const { found, rest } = scanPiece(text, ctx);
+  const [only] = found;
+  if (found.length !== 1 || only.reading.kind !== "range") return undefined;
+  if (earlyAsk(text, found)) return undefined;
+  if (/[\p{L}\p{N}]/u.test(rest.replace(PIECE_FILLER_RE, ""))) return undefined;
+  if (strayTimeWords(text, rest)) return undefined;
+  const { lower, upper, precision } = only.reading.value;
+  return { lower, upper, precision, composed: only.composed === true };
+}
+
+function composeHost(ctx: Context, found: readonly Found[]): ComposeHost {
+  const inner = (text: string, after?: string): Context => {
+    const day = after ? calendarZones.civilAt(after, ctx.zone) : undefined;
+    return {
+      ...ctx,
+      question: text,
+      typedAfter: undefined,
+      depth: (ctx.depth ?? 0) + 1,
+      after: day
+        ? { year: day.year, month: day.month, day: day.day }
+        : undefined
+    };
+  };
+  return {
+    zone: ctx.zone,
+    clock: ctx.clock,
+    nested: (ctx.depth ?? 0) > 0,
+    ...(ctx.inView
+      ? { viewStart: new Date(ctx.inView.start).toISOString() }
+      : {}),
+    hints: found.map(({ start, end, reading }) => ({
+      start,
+      end,
+      read: reading.kind === "range"
+    })),
+    spans: (text) =>
+      scanPiece(text, inner(text))
+        .found.filter((entry) => entry.reading.kind === "range")
+        .map(({ start, end }) => ({ start, end })),
+    alone: (text, after) => wholePiece(text, inner(text, after))
+  };
+}
+
+const COMPOSED_LEAD_RE =
+  /^\s*(?:in|during|for|over|across|throughout|within|on)\s+$/i;
+
+/** Composed forms take the place of the shorter readings they cover. */
+function withComposed(text: string, ctx: Context, found: Found[]): Found[] {
+  let result = found;
+  for (const entry of compose(text, composeHost(ctx, found))) {
+    const over = result.filter(
+      (other) => other.start < entry.end && entry.start < other.end
+    );
+    const agreed = over.find(
+      (other) =>
+        other.reading.kind === "range" &&
+        other.start <= entry.start &&
+        other.end >= entry.end &&
+        other.reading.value.lower === entry.lower &&
+        other.reading.value.upper === entry.upper
+    );
+    if (agreed) {
+      result = result.map((other) =>
+        other === agreed ? { ...other, composed: true } : other
+      );
+      continue;
+    }
+    const lead = over.find(
+      (other) =>
+        other.start < entry.start &&
+        other.end < entry.end &&
+        COMPOSED_LEAD_RE.test(text.slice(other.start, entry.start))
+    );
+    const start = lead ? lead.start : entry.start;
+    if (over.some((other) => other.start < start || other.end > entry.end))
+      continue;
+    const clause = text.slice(start, entry.end).trim();
+    result = [
+      ...result.filter((other) => !over.includes(other)),
+      {
+        start,
+        end: entry.end,
+        text: clause,
+        composed: true,
+        reading: period(
+          { lower: entry.lower, upper: entry.upper },
+          clause,
+          entry.precision,
+          true,
+          [entry.rule]
+        )
+      }
+    ];
+  }
+  return result;
+}
+
+function scan(text: string, asked: Context): Scanned {
+  const ctx =
+    asked.question === text
+      ? asked
+      : { ...asked, question: text, typedAfter: undefined };
+  let rest = text;
+  let found: Found[] = [];
+  for (const rule of RULES) {
+    rule.pattern.lastIndex = 0;
+    for (const match of [...rest.matchAll(rule.pattern)]) {
+      const start = match.index;
+      const end = start + match[0].length;
+      if (!match[0].trim() || /^\s+$/.test(rest.slice(start, end))) continue;
+      const clause = text.slice(start, end).trim();
+      const reading = rule.read(match, clause, ctx);
+      if (!reading) continue;
+      const stop =
+        end - (reading.kind === "range" ? (reading.value.unused ?? 0) : 0);
+      found.push({
+        start,
+        end: stop,
+        text: text.slice(start, stop).trim(),
+        reading
+      });
+      rest = rest.slice(0, start) + " ".repeat(stop - start) + rest.slice(stop);
+    }
+  }
+  if ((ctx.depth ?? 0) < 2) {
+    found = withComposed(text, ctx, found);
+    rest = found.reduce(
+      (open, entry) => blanked(open, entry.start, entry.end),
+      text
+    );
+  }
+  for (const [index, entry] of found.entries()) {
+    if (entry.reading.kind !== "range") continue;
+    const lead = /\bfrom\s+(?:(?:the|exactly|precisely|just|right)\s+)*$/i.exec(
+      rest.slice(0, entry.start)
+    );
+    if (
+      !lead ||
+      /\b(?:apart|aside|away|far)\s+$/i.test(rest.slice(0, lead.index))
+    )
+      continue;
+    const clause = text.slice(lead.index, entry.end).trim();
+    found[index] = {
+      ...entry,
+      start: lead.index,
+      text: clause,
+      reading: fromPeriod(
+        entry.reading,
+        fromRole(text.slice(0, lead.index), text.slice(entry.end)),
+        clause,
+        ctx
+      )
+    };
+    rest =
+      rest.slice(0, lead.index) +
+      " ".repeat(entry.start - lead.index) +
+      rest.slice(entry.start);
+  }
+  return { found: found.sort((a, b) => a.start - b.start), rest };
+}
+
+const FOR_LENGTH_RE = new RegExp(
+  `\\bfor\\s+(?:the\\s+next\\s+|exactly\\s+)?(?<len>${LENGTH})(?![\\w-])(?!\\s+(?:ago|before|after|earlier|later|back)\\b)`,
+  "i"
+);
+
+/** A clock start and its length said apart: "starting 01:20, ... for 30 minutes". */
+function lengthFromStart(
+  scanned: { found: Found[]; rest: string },
+  text: string,
+  ctx: Context
+): { found: Found[]; rest: string } {
+  const [only] = scanned.found;
+  if (
+    scanned.found.length !== 1 ||
+    only.reading.kind !== "range" ||
+    !/^(?:minute|second)$/.test(only.reading.value.precision) ||
+    !/^(?:starting|beginning|commencing|from|at)\b/i.test(only.text)
+  )
+    return scanned;
+  const said = FOR_LENGTH_RE.exec(scanned.rest);
+  const length = said ? lengthOf(said.groups?.len ?? "") : undefined;
+  if (!said || !length || length.ms >= LENGTH_UNIT_MS.day) return scanned;
+  const value = only.reading.value;
+  const start = Math.min(only.start, said.index);
+  const end = Math.max(only.end, said.index + said[0].length);
+  const clause = text.slice(start, end).trim();
+  return {
+    found: [
+      {
+        start,
+        end,
+        text: clause,
+        reading: lengthWindow(
+          value.lower,
+          shifted(value.lower, length.ms),
+          length.ms % 60_000 || value.precision === "second"
+            ? "second"
+            : "minute",
+          clause,
+          ctx,
+          [`the ${said.groups?.len} from that time`]
+        )
+      }
+    ],
+    rest:
+      scanned.rest.slice(0, said.index) +
+      " ".repeat(said[0].length) +
+      scanned.rest.slice(said.index + said[0].length)
+  };
+}
+
+const clarifyOf = (
+  span: string,
+  reason: QuestionReason,
+  choices?: readonly string[]
+): Outcome => ({
+  status: "clarify",
+  span: span.trim(),
+  reason,
+  ...(choices?.length ? { choices } : {})
+});
+
+const spanOf = (reading: Reading): number =>
+  reading.kind === "range"
+    ? Date.parse(reading.value.upper) - Date.parse(reading.value.lower)
+    : 0;
+
+/** A frame and a part said apart, as in "Last year, who did he text on October 17?". */
+/** The frame said as a plain date, for a part that has no frame of its own. */
+function plainFrame(
+  frame: { readonly lower: string; readonly upper: string },
+  part: string,
+  zone: string
+): string[] {
+  const first = moment.tz(frame.lower, zone);
+  const one = (unit: "year" | "month" | "day"): boolean =>
+    first.clone().startOf(unit).isSame(first) &&
+    first.clone().add(1, unit).toISOString() === frame.upper;
+  if (one("year")) return [`${part} ${first.format("YYYY")}`];
+  if (one("month"))
+    return [
+      `${part} ${first.format("MMMM YYYY")}`,
+      `${part} of ${first.format("MMMM YYYY")}`
+    ];
+  if (one("day"))
+    return [
+      `${part} on ${first.format("D MMMM YYYY")}`,
+      `on ${first.format("D MMMM YYYY")} at ${part}`
+    ];
+  return [];
+}
+
+/** Three parts of one date: two of them join first, then the third. */
+function foldParts(
+  found: readonly Found[],
+  text: string,
+  ctx: Context
+): Found | undefined {
+  const [first, second, third] = found;
+  const head = frameAndPart([first, second], text, ctx);
+  const whole = head && frameAndPart([head, third], text, ctx);
+  if (whole) return whole;
+  const tail = frameAndPart([second, third], text, ctx);
+  return tail && frameAndPart([first, tail], text, ctx);
+}
+
+function frameAndPart(
+  found: readonly Found[],
+  text: string,
+  ctx: Context
+): Found | undefined {
+  const [first, second] = found;
+  const gap = text.slice(first.end, second.start);
+  if (
+    /^[\s,]*(?:actually|no\s+wait|wait|sorry|i\s+mean|i\s+meant|rather|scratch\s+that|make\s+that|correction)\b/i.test(
+      gap
+    )
+  )
+    return second.reading.kind === "range"
+      ? { ...second, start: first.start }
+      : undefined;
+  if (/\b(?:and|or|but|then|versus|vs|plus|also)\b|[;]/i.test(gap))
+    return undefined;
+  const counted = (entry: Found): boolean =>
+    /\b(?:ago|back)\b/i.test(entry.text);
+  const [frame, part] =
+    counted(first) !== counted(second)
+      ? counted(first)
+        ? [first, second]
+        : [second, first]
+      : spanOf(first.reading) >= spanOf(second.reading)
+        ? [first, second]
+        : [second, first];
+  if (frame.reading.kind !== "range") return undefined;
+  const frameText = frame.text
+    .replace(/^(?:go\s+back\s+to|take|in|during|for|on|over)\s+/i, "")
+    .replace(/[,.]+$/, "");
+  const tidy = (text: string): string =>
+    text
+      .replace(/^(?:on|in|at|during|for|that|specifically)\s+/i, "")
+      .replace(/^(?:exactly|precisely|just|right)\s+(?:at\s+)?/i, "")
+      .replace(/^,\s*/, "")
+      .replace(/[,.]+$/, "");
+  const span = {
+    start: Math.min(first.start, second.start),
+    end: Math.max(first.end, second.end)
+  };
+  const counts = /\bago\b/i.test(frameText);
+  const lead = RANGE_LEAD_RE.exec(part.text);
+  if (lead) {
+    // One date expression is one end of a range, never both.
+    const date = partInFrame(
+      frame,
+      frameText,
+      tidy(part.text.slice(lead[0].length)),
+      ctx,
+      counts
+    );
+    if (
+      date?.reading.kind === "range" &&
+      plainPeriod(date.reading.value, ctx.zone)
+    ) {
+      const said = `${lead[0]}${date.text}`;
+      const reading = ledReading(lead[0], date.reading.value, said, ctx);
+      return reading && { ...span, text: said, reading };
+    }
+  }
+  const partText = tidy(part.text);
+  const zone = new RegExp(ZONE_TOKEN, "i").exec(partText)?.[0];
+  const whole = partInFrame(
+    frame,
+    frameText,
+    partText,
+    ctx,
+    counts || zone !== undefined
+  );
+  if (!whole || !zone || whole.reading.kind !== "range")
+    return whole && { ...span, ...whole };
+  // A zone removes no question: the clock must fit its day as that zone counts it.
+  const outer = frame.reading.value;
+  const opens = moment.tz(outer.lower, ctx.zone);
+  const day =
+    opens.clone().startOf("day").isSame(opens) &&
+    opens.clone().add(1, "day").toISOString() === outer.upper
+      ? civilDayIn(zone, opens.format("YYYY-MM-DD"))
+      : undefined;
+  const inner = whole.reading.value;
+  return day &&
+    (Date.parse(inner.lower) < day.lower || Date.parse(inner.upper) > day.upper)
+    ? undefined
+    : { ...span, ...whole };
+}
+
+/** One civil date as the zone named in the question counts it. */
+function civilDayIn(
+  token: string,
+  date: string
+): { readonly lower: number; readonly upper: number } | undefined {
+  const fixed = /^(?:UTC|GMT)(?:\s*([+-])\s*(\d{1,2})(?::?(\d{2}))?)?$/i.exec(
+    token.trim()
+  );
+  const named = /^@(.+)$/.exec(token.trim());
+  const start = fixed
+    ? moment
+        .utc(date)
+        .subtract(
+          (fixed[1] === "-" ? -1 : 1) *
+            (Number(fixed[2] ?? 0) * 60 + Number(fixed[3] ?? 0)),
+          "minutes"
+        )
+    : named && moment.tz.zone(named[1])
+      ? moment.tz(date, named[1])
+      : undefined;
+  return start
+    ? { lower: start.valueOf(), upper: start.clone().add(1, "day").valueOf() }
+    : undefined;
+}
+
+const LEAD_BEFORE_RE =
+  /(?<!\b(?:came|come|comes|coming|went|go|goes|going|gone|got|get|gets|put|been|look|looked|read|ran|run))(?:^|\s)((?:right\s+)?(?:through|thru|until|till|up\s+to|up\s+until|since|as\s+of)\s+(?:and\s+including\s+)?(?:the\s+(?:very\s+)?(?:end|start|beginning|close)\s+of\s+)?)$/i;
+
+const LEAD_YEAR_RE = new RegExp(
+  `${LEAD_BEFORE_RE.source.replace(/\$$/, "")}((?:19|20)\\d{2})(?![\\w:/.-])`,
+  "i"
+);
+
+/** A range word left unread before a whole day, month or year. */
+function leadApplied(scanned: Scanned, text: string, ctx: Context): Scanned {
+  const [only, ...others] = scanned.found;
+  if (!only) {
+    // A plain year that no rule read behind the range word.
+    const year = LEAD_YEAR_RE.exec(scanned.rest);
+    if (!year) return scanned;
+    const from = year.index + year[0].indexOf(year[1]);
+    const to = year.index + year[0].length;
+    const first = moment.tz(`${year[2]}-01-01`, ctx.zone);
+    const said = text.slice(from, to).trim();
+    const read = ledReading(
+      year[1],
+      {
+        lower: first.toISOString(),
+        upper: first.clone().add(1, "year").toISOString()
+      },
+      said,
+      ctx
+    );
+    return read
+      ? {
+          found: [{ start: from, end: to, text: said, reading: read }],
+          rest: blanked(scanned.rest, from, to)
+        }
+      : scanned;
+  }
+  if (others.length || only.reading.kind !== "range") return scanned;
+  const own = /^of\s+/i.exec(text.slice(only.start))?.[0] ?? "";
+  const lead = LEAD_BEFORE_RE.exec(scanned.rest.slice(0, only.start) + own);
+  if (!lead) return scanned;
+  const start = only.start + own.length - lead[1].length;
+  const clause = text.slice(start, only.end).trim();
+  const reading = ledReading(lead[1], only.reading.value, clause, ctx);
+  return reading
+    ? {
+        found: [{ ...only, start, text: clause, reading }],
+        rest: blanked(scanned.rest, start, only.end)
+      }
+    : scanned;
+}
+
+/** A range word before a whole day, month or year: read as before its plain date. */
+function ledReading(
+  lead: string,
+  value: { readonly lower: string; readonly upper: string },
+  clause: string,
+  ctx: Context
+): Reading | undefined {
+  const plain = plainPeriod(value, ctx.zone);
+  if (!plain) return undefined;
+  const [again, ...more] = scan(`${lead}${plain}`, ctx).found;
+  if (again && !more.length && again.start === 0) return again.reading;
+  if (!/^(?:right )?(?:through|thru|until|till|up )/i.test(lead))
+    return undefined;
+  const end = /(?:start|beginning) of $/i.test(lead)
+    ? value.lower
+    : value.upper;
+  const from = ctx.inView
+    ? new Date(ctx.inView.start).toISOString()
+    : undefined;
+  return from && from < end
+    ? period({ lower: from, upper: end }, clause, "day", true, [
+        "from the start of the range in view to the end named"
+      ])
+    : ask("from-when");
+}
+
+/** Words that make the date after them one end of a range. */
+const RANGE_LEAD_RE =
+  /^(?:right\s+)?(?:through|thru|until|till|up\s+to|up\s+until|since|as\s+of|before|after|by)\s+(?:and\s+including\s+)?(?:the\s+(?:very\s+)?(?:end|start|beginning|close)\s+of\s+)?/i;
+
+/** A whole day, month or year as its plain date. */
+function plainPeriod(
+  period: { readonly lower: string; readonly upper: string },
+  zone: string
+): string | undefined {
+  const first = moment.tz(period.lower, zone);
+  const one = (unit: "year" | "month" | "day"): boolean =>
+    first.clone().startOf(unit).isSame(first) &&
+    first.clone().add(1, unit).toISOString() === period.upper;
+  if (one("year")) return first.format("YYYY");
+  if (one("month")) return first.format("MMMM YYYY");
+  return one("day") ? first.format("D MMMM YYYY") : undefined;
+}
+
+/** The part read inside its frame, as one expression. */
+function partInFrame(
+  frame: Found,
+  frameText: string,
+  partText: string,
+  ctx: Context,
+  loose: boolean
+): { readonly text: string; readonly reading: Found["reading"] } | undefined {
+  if (frame.reading.kind !== "range") return undefined;
+  const outer = frame.reading.value;
+  for (const candidate of [
+    `${partText} ${frameText}`,
+    `${partText} of ${frameText}`,
+    `${partText} in ${frameText}`,
+    `${partText} on ${frameText}`,
+    `on ${frameText} ${partText}`,
+    `on ${frameText} at ${partText}`,
+    ...plainFrame(outer, partText, ctx.zone)
+  ]) {
+    const prepared = resolveDayPhrases(unchanged(candidate), ctx).text;
+    const scanned = scan(prepared, ctx);
+    if (scanned.found.length !== 1) continue;
+    const [only] = scanned.found;
+    if (only.reading.kind !== "range") continue;
+    if (/\w/.test(scanned.rest.replace(/\b(?:of|in|on|at|the)\b/gi, "")))
+      continue;
+    const inner = only.reading.value;
+    if (
+      !loose &&
+      (Date.parse(inner.lower) < Date.parse(outer.lower) ||
+        Date.parse(inner.upper) > Date.parse(outer.upper))
+    )
+      continue;
+    return { text: candidate, reading: only.reading };
+  }
+  return undefined;
+}
+
+const PRECISE_ASKS: readonly (readonly [RegExp, QuestionReason])[] = [
+  [
+    /\b\d{1,2}\s*\/\s*\d{1,2}(?:\/\d{2,4})?\b|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+twenty\s+\w+/i,
+    "numeric-order"
+  ],
+  [
+    /\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\s+week\b|\ba\s+week\s+(?:mon|tues|wednes|thurs|fri|satur|sun)day\b/i,
+    "next-weekday"
+  ],
+  [/\b(?:in\s+the\s+evening|the\s+following\s+morning)\b/i, "clock-day"],
+  [
+    /\b(?:the\s+)?(?:alarm|handover|hndover|meeting|incident|arrest|clocks\s+went\s+back)\b|\b(?:leading\s+up\s+to|either\s+side\s+of)\s+(?:it|that|the)\b|\bbetween\s+the\s+first\s+and\s+second\s+\w+|\bday\s+(?:one|two|three|four|five)\b/i,
+    "event-relative"
+  ],
+  [
+    /\b(?:each|every)\s+(?:night|nite|day|working\s+day|quarter|month|week)\b|\bon\s+(?:mon|tues|wednes|thurs|fri|satur|sun)days\b|\b\d{1,2}\s*[ap]m-ish\b/i,
+    "several-dates"
+  ],
+  [
+    /\b(?:about|around|roughly|give\s+or\s+take|a\s+little\s+after|ages\s+ago|the\s+other\s+night|a\s+few\s+(?:minutes|weeks|days)|stroke\s+of)\b/i,
+    "vague-period"
+  ],
+  [/\b(?:mother['’]s\s+day|carnival|ramazan|ramadan)\b/i, "named-period"],
+  [
+    /\bor\b(?:\s+(?:maybe|the))?|\bmaybe\s+through\b|\b(?:two|three|\d)\s+or\s+(?:three|four|\d)\b/i,
+    "alternatives"
+  ],
+  [/\b(?:skip|leave\s+\w+\s+out|without|except)\b/i, "exclusion"],
+  [
+    /\b(?:evening|morning|afternoon|night)\s+(?:before|after)\s+\w+|\bend\s+of\s+the\s+(?:afternoon|morning|evening)|\bafter\s+hours\b|\bnight\s+shift\b/i,
+    "part-of-day"
+  ],
+  [
+    /\b(?:alongside|and\s+the\s+last|first\s+and\s+(?:second|third|fourth)|\w+\s+and\s+\w+\s+of\s+the\s+year|\d{1,2}:\d{2}\s*\/\s*\d{1,2}:\d{2})\b/i,
+    "several-dates"
+  ],
+  [
+    /\b(?:from|between)\s+(?:\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(?:(?:and|to)\s+(?:\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b(?!\s*(?:days?|weeks?|months?|years?|hours?|minutes?)\b)|last|yesterday)|\bround\s+\d{1,2}\b|\bten\s+thirty\b/i,
+    "bare-hour"
+  ],
+  [
+    /\b(?:prior\s+to|before|up\s+to)\s+(?:\d{4}-\d{2}-\d{2}|(?:the\s+)?end\s+of\s+(?:\d{4}|two\s+thousand))/i,
+    "from-when"
+  ],
+  [/\b\d{1,2}[:h]\d{2}(?::\d{2})?\b/i, "clock-day"]
+];
+
+/** The dates a new question names, by the module's own patterns; undefined means it names none. */
+const CONTRAST_RE =
+  /^(.*?\S)\s*,\s*(?:but\s+)?not\s+([^,;.?!]+?)\s*([,;.?!].*)?$/s;
+
+export function readDates(
+  original: string,
+  zone: string,
+  referenceClock: Date,
+  inView?: ContextRange
+): Outcome | undefined {
+  const contrast = CONTRAST_RE.exec(original);
+  if (contrast) {
+    const kept = readDates(
+      contrast[1] + (contrast[3] ?? ""),
+      zone,
+      referenceClock,
+      inView
+    );
+    const dropped = readDates(contrast[2], zone, referenceClock, inView);
+    if (
+      kept?.status === "resolved" &&
+      dropped?.status === "resolved" &&
+      (Date.parse(dropped.range.start) >= Date.parse(kept.range.endExclusive) ||
+        Date.parse(dropped.range.endExclusive) <= Date.parse(kept.range.start))
+    )
+      return kept;
+  }
+  const sink: { ask?: Outcome; framed?: boolean } = {};
+  const reading = readOutcome(
+    original,
+    zone,
+    referenceClock,
+    inView,
+    undefined,
+    sink
+  );
+  if (sink.ask && (!reading || (reading.status === "resolved" && sink.framed)))
+    return sink.ask;
+  if (reading?.status !== "clarify" || reading.reason !== "unread")
+    return reading;
+  const visible = maskNames(
+    maskNonDates(maskRoles(maskQuotes(original).masked))
+  );
+  const precise = PRECISE_ASKS.find(([pattern]) => pattern.test(visible));
+  return precise ? { ...reading, reason: precise[1] } : (sink.ask ?? reading);
+}
+
+/** The readings a question asked before any rule ran can offer. */
+function earlyChoices(
+  reason: QuestionReason,
+  span: string,
+  ctx: Pick<Context, "today">
+): readonly string[] | undefined {
+  if (reason === "next-weekday") {
+    const named = new RegExp(`\\b(${WD})\\b`, "i").exec(span);
+    if (!named) return undefined;
+    const ahead = (weekdayIndex(named[1]) - weekdayOf(ctx.today) + 7) % 7;
+    const coming = shiftDays(ctx.today, ahead);
+    return [weekdayText(shiftDays(coming, -7)), weekdayText(coming)];
+  }
+  if (reason === "name-or-day") {
+    const named = new RegExp(`\\b(${WD})`, "i").exec(span);
+    if (!named) return undefined;
+    const index = weekdayIndex(named[1]);
+    const coming = conventions().weekdayAlone === "coming";
+    const step = coming
+      ? (index - weekdayOf(ctx.today) + 7) % 7 || 7
+      : -((weekdayOf(ctx.today) - index + 7) % 7 || 7);
+    return [weekdayText(shiftDays(ctx.today, step))];
+  }
+  if (reason === "rolling-or-calendar") {
+    const share = /\b(quarter|half)\b/i.exec(span)?.[1].toLowerCase();
+    return share
+      ? [`the calendar ${share}`, `a ${share} of the records`]
+      : undefined;
+  }
+  return undefined;
+}
+
+const ZONE_WORDS_RE = new RegExp(
+  `@[A-Za-z_]+(?:\\/[A-Za-z_+-]+)+|\\b(?:${ZONE_ABBREVIATION}|times?|zone|local)\\b|[+-]\\s*\\d{1,2}(?::?\\d{2})?`,
+  "gi"
+);
+const FAR_ZONES = ["Pacific/Kiritimati", "Pacific/Pago_Pago"] as const;
+
+/** A zone whose clock never agrees with the user's. */
+const farZone = (zone: string, clock: Date): string => {
+  const offset = (name: string): number => moment.tz(clock, name).utcOffset();
+  return offset(FAR_ZONES[0]) === offset(zone) ? FAR_ZONES[1] : FAR_ZONES[0];
+};
+
+const LISTED_RE = new RegExp(`(?<![\\w'’-])${LISTED_WORD}(?![\\w'’-])`, "gi");
+const FRAME_WORDS = `(?:last|this|next|past|previous|preceding|prior|coming|current|same|whole|entire|full|first|second|third|fourth|fifth|final|1st|2nd|3rd|4th|5th|\\d{1,4}|${NUMBER_WORD}|every|each|during|throughout|over|in|for)`;
+const FRAME_BEFORE_RE = new RegExp(
+  `(?<![\\w'’-])${FRAME_WORDS}\\s+(?:(?:the|a|an)\\s+)?$`,
+  "i"
+);
+const FRAME_AFTER_RE = new RegExp(
+  `^\\s+(?:(?:of|in)\\s+(?:the\\s+)?)?(?:(?:19|20)\\d{2}(?!\\d)|(?:last|this|next)\\s+year\\b)|^\\s+(?:ago|before\\s+last)\\b`,
+  "i"
+);
+const NOT_THEN_RE =
+  /^\s+(?:[a-z]+ed|saved|blocked|deleted|known|used|unknown|seen|sent|stored|listed|called|named)\b/i;
+const NOW_END_RE = new RegExp(
+  `^\\s*(?:$|[?.!,;:]|(?:please|pls|plz|thanks)\\b|(?:to|for)\\s+(?:(?:his|her|their|the|my|our|your|a|an)\\s+)?(?!(?:${MONTH}|${WD}|when|whenever|while|once|then|now|today|tomorrow|yesterday|tonight|noon|midnight|next|last|this|end|start|beginning|close|present|moment|date|time|day|week|month|year|\\d)(?!\\p{L}))\\p{L})`,
+  "iu"
+);
+const NOW_OPENS_RE =
+  /(?:^|[.;:?!(,])\s*(?:(?:ok|okay|so|and|but|well|right|alright)[\s,]+)*$/i;
+const NOW_LEADS_RE =
+  /^\s*(?:,|(?:let'?s|show|list|give|tell|find|check|look|pull|get|what|who|whom|where|which|when|how|why|can|could|would|will|should|is|are|was|were|did|does|do|i|we|you|he|she|they|it|please|ok|okay|so)\b)/i;
+const NOW_IDIOM_RE =
+  /^\s*(?:that|and\s+(?:then|again)|on(?:\s?$|\s*[,.;:?!])|onwards?\b|or\s+never|then\b)/i;
+const UNIT_FRAME_RE = new RegExp(
+  `(?<![\\w'’-])(?:last|this|next|past|previous|preceding|coming|current)\\s+(?:(?:\\d{1,4}|${NUMBER_WORD})\\s+)?$`,
+  "i"
+);
+
+interface Leftover {
+  readonly from: number;
+  readonly to: number;
+  readonly reason: QuestionReason | "now";
+  readonly framed?: boolean;
+}
+
+function listedLeftover(
+  text: string,
+  rest: string,
+  nothingRead: boolean
+): Leftover | undefined {
+  for (const match of rest.matchAll(LISTED_RE)) {
+    const decision = timeWordDecision(match[0]);
+    if (!decision || decision.kind === "none" || decision.kind === "read")
+      continue;
+    const to = match.index + match[0].length;
+    const before = text.slice(0, match.index);
+    const after = text.slice(to);
+    const lead = FRAME_BEFORE_RE.exec(before);
+    const framed = lead !== null || FRAME_AFTER_RE.test(after);
+    const from = lead ? lead.index : match.index;
+    const end =
+      framed && !lead ? to + (FRAME_AFTER_RE.exec(after)?.[0].length ?? 0) : to;
+    if (decision.kind === "now") {
+      if (
+        nothingRead &&
+        (!/^now$/i.test(match[0]) ||
+          (!(NOW_OPENS_RE.test(before) && NOW_LEADS_RE.test(after)) &&
+            (NOW_END_RE.test(after) || !NOW_IDIOM_RE.test(after)) &&
+            !/\b(?:until|till|up\s+to|from|by|as\s+of|and|or|than|then|right)\s+$/i.test(
+              before
+            )))
+      )
+        return { from: match.index, to, reason: "now" };
+      continue;
+    }
+    if (decision.kind === "unit") {
+      const counted = UNIT_FRAME_RE.exec(before);
+      if (nothingRead && (counted || /^\s+ago\b/i.test(after)))
+        return {
+          from: counted ? counted.index : match.index,
+          to: end,
+          reason: "part-of-period",
+          framed: true
+        };
+      continue;
+    }
+    const late =
+      decision.reason === "vague-period" || decision.reason === "from-when";
+    if (
+      late &&
+      (!nothingRead ||
+        NOT_THEN_RE.test(after) ||
+        /\b(?:the|an?|his|her|their|its|my|our|your|any|no|twice|once|much|bit|little|days?|weeks?|months?|years?|hours?|minutes?|\d+)\s+$/i.test(
+          before
+        ))
+    )
+      continue;
+    if (late && /\bup\s+$/i.test(before) && /^to\s+date$/i.test(match[0]))
+      continue;
+    if (decision.reason === "part-of-day" && /\bgood\s+$/i.test(before))
+      continue;
+    if (decision.alone || framed)
+      return { from, to: end, reason: decision.reason, framed };
+  }
+  return undefined;
+}
+
+const KNOWN_AFTER_FRAME = new RegExp(
+  `^(?:${MONTH}|${WD}|${ORDINAL_THING}|${CONTACT_FIELD}|${CONTACT_BOOK}|${FUNCTION_WORD}|one|ones|time|times|thing|things|person|people|number|numbers|call|calls|text|texts|message|messages|record|records|sim|sims|phone|phones|device|devices|week|weekend|day|month|quarter|year|night|minute|hour|second|half|fortnight|decade|moment|while|bit|lot|few|couple|several|some|many|more|most|least|other|others|same|whole|entire|known|seen|used|location|locations|cell|cells|tower|towers|ping|pings|address|place|places|login|logins|session|sessions|page|pages|item|items|entry|entries|result|results|row|rows|chance|option|step|steps|update|updates|version|order|orders|payment|payments|transaction|transactions|trip|trips|visit|visits|meeting|meetings|contact|contacts|caller|callers|name|names|report|reports|case|cases)$`,
+  "i"
+);
+const UNKNOWN_FRAMES: readonly RegExp[] = [
+  new RegExp(
+    `\\b(?:the\\s+)?(?:first|second|third|fourth|fifth|last|final|1st|2nd|3rd|4th|5th)\\s+(?<word>[a-z]{4,})\\s+(?:of|in)\\s+(?:(?:19|20)\\d{2}(?!\\d)|(?:last|this|next)\\s+year\\b)`,
+    "gi"
+  ),
+  new RegExp(
+    `\\b(?:\\d{1,3}|${NUMBER_WORD})\\s+(?<word>[a-z]{4,})\\s+ago\\b`,
+    "gi"
+  ),
+  new RegExp(
+    `\\b(?:in|during|over|throughout|for|within|since)\\s+the\\s+(?:last|this|next|past|previous|current|coming)\\s+(?<word>[a-z]{4,})(?=\\s*(?:$|[,.;:?!]))`,
+    "gi"
+  ),
+  new RegExp(
+    `\\b(?:calls?|texts?|messages?|sms|records?|activity|pings?|data|logs?|usage)\\s+(?:last|this|next)\\s+(?<word>[a-z]{4,})(?=\\s*(?:$|[,.;:?!]))`,
+    "gi"
+  )
+];
+
+/** A word the list does not know, in the place of a time unit: asked, never dropped. */
+function unknownUnit(
+  text: string,
+  rest: string
+): { from: number; to: number } | undefined {
+  for (const frame of UNKNOWN_FRAMES)
+    for (const match of text.matchAll(frame)) {
+      const word = (match.groups?.word ?? "").toLowerCase();
+      const at = match.index + match[0].toLowerCase().indexOf(word);
+      if (!rest.slice(at, at + word.length).trim()) continue;
+      const single = word.replace(/(?:es|s)$/, "");
+      if (
+        KNOWN_AFTER_FRAME.test(word) ||
+        KNOWN_AFTER_FRAME.test(single) ||
+        timeWordDecision(word) ||
+        timeWordDecision(single)
+      )
+        continue;
+      return { from: match.index, to: match.index + match[0].length };
+    }
+  return undefined;
+}
+
+function readOutcome(
+  original: string,
+  zone: string,
+  referenceClock: Date,
+  inView?: ContextRange,
+  probeZone?: string,
+  sink?: { ask?: Outcome; framed?: boolean }
+): Outcome | undefined {
+  if (
+    original.length > 4000 ||
+    !calendarZones.zoneExists(zone) ||
+    !Number.isFinite(referenceClock.getTime()) ||
+    referenceClock.getUTCFullYear() < 1900 ||
+    referenceClock.getUTCFullYear() > 2099
+  )
+    return undefined;
+  const quoted = maskQuotes(original);
+  if (!quoted.balanced) return undefined;
+  const typed = quoted.masked;
+  const visible = maskRoles(typed);
+  const hijri = hijriMention(visible);
+  if (hijri)
+    return clarifyOf(
+      hijri.span,
+      "hijri",
+      hijri.gregorian
+        ? [
+            dayText({
+              year: Number(hijri.gregorian.slice(0, 4)),
+              month: Number(hijri.gregorian.slice(5, 7)),
+              day: Number(hijri.gregorian.slice(8, 10))
+            })
+          ]
+        : undefined
+    );
+  if (COMPARISON_RE.test(visible) || comparedBaseline(visible))
+    return undefined;
+  const everyDay =
+    /\b(?:daily|nightly|every\s+(?:day|night)|each\s+(?:day|night))\s+(?:at|around|from)\s+\S+/i.exec(
+      visible
+    );
+  if (everyDay) return clarifyOf(everyDay[0], "several-dates");
+  const corrected: Correction[] = [];
+  const respelled = respellDates(
+    correctDateWords(unchanged(maskNames(maskNonDates(visible))), corrected)
+  );
+  if (respelled.doubtful) return clarifyOf(respelled.doubtful, "unread");
+  const sameHour = SAME_HOUR_PART_RE.exec(respelled.rewritten.text);
+  if (sameHour)
+    return clarifyOf(
+      typedSpan(
+        respelled.rewritten,
+        typed,
+        sameHour.index,
+        sameHour.index + sameHour[0].length
+      ),
+      "part-of-day"
+    );
+  const today = calendarZones.civilAt(referenceClock.toISOString(), zone);
+  const base = {
+    zone: probeZone ?? zone,
+    clock: new Date(Math.floor(referenceClock.getTime() / 1000) * 1000),
+    today: { year: today.year, month: today.month, day: today.day },
+    ...(inView ? { inView } : {})
+  };
+  const named = namedZones(
+    configuredForms(
+      normaliseDateWords(respelled.rewritten),
+      base.today,
+      corrected
+    )
+  );
+  const working = WORKING_DAY_RE.exec(named.text);
+  if (working)
+    return clarifyOf(
+      typedSpan(named, typed, working.index, working.index + working[0].length),
+      "part-of-period"
+    );
+  const zoneChoice = ZONE_CHOICE_RE.exec(named.text);
+  if (zoneChoice)
+    return clarifyOf(
+      typedSpan(
+        named,
+        typed,
+        zoneChoice.index,
+        zoneChoice.index + zoneChoice[0].length
+      ),
+      "time-zone"
+    );
+  const zoned = spreadZones(named);
+  const normal = resolveDayPhrases(zoned.rewritten, {
+    ...base,
+    question: ""
+  });
+  const text = normal.text;
+  const quote = (start: number, end: number): string =>
+    typedSpan(normal, typed, start, end);
+  const lateHijri = hijriMention(text);
+  if (lateHijri) {
+    const at = text.indexOf(lateHijri.span);
+    return clarifyOf(
+      at < 0 ? lateHijri.span : quote(at, at + lateHijri.span.length),
+      "hijri",
+      lateHijri.gregorian
+        ? [
+            dayText({
+              year: Number(lateHijri.gregorian.slice(0, 4)),
+              month: Number(lateHijri.gregorian.slice(5, 7)),
+              day: Number(lateHijri.gregorian.slice(8, 10))
+            })
+          ]
+        : undefined
+    );
+  }
+  const quoteMatch = (match: RegExpExecArray): string =>
+    quote(match.index, match.index + match[0].length);
+  const readAs = [...corrected, ...respelled.corrections]
+    .map(({ from, to }) => `"${from}" read as "${to}"`)
+    .join(", ");
+  const otherDay =
+    /\bthe\s+(\p{L}{3,6})\s+(?:day|night|week|evening|morning)\b/iu.exec(text);
+  if (
+    otherDay &&
+    !KNOWN_WORDS.has(otherDay[1].toLowerCase()) &&
+    !/^(?:mother|bother|ether|otter|others)$/i.test(otherDay[1]) &&
+    editDistance(otherDay[1].toLowerCase(), "other", 1) === 1
+  )
+    return clarifyOf(quoteMatch(otherDay), "vague-period");
+  const ctx: Context = {
+    ...base,
+    question: text,
+    typedAfter: (end) => typed.slice(normal.ends[end - 1] ?? typed.length)
+  };
+  const { found, rest } = leadApplied(
+    lengthFromStart(scan(text, ctx), text, ctx),
+    text,
+    ctx
+  );
+  const early = earlyAsk(text, found);
+  if (early)
+    return clarifyOf(
+      quoteMatch(early[0]),
+      early[1],
+      earlyChoices(early[1], early[0][0], base)
+    );
+  const residue = RESIDUE_RE.exec(rest);
+  const leftover = listedLeftover(text, rest, !found.length);
+  if (leftover?.reason === "now") {
+    const said = text.slice(leftover.from, leftover.to);
+    const atNow = original.search(
+      new RegExp(
+        `(?<![\\w'’-])${said.replace(/\s+/g, "\\s+")}(?![\\w'’-])`,
+        "i"
+      )
+    );
+    if (atNow >= 0 && !probeZone) {
+      const reread = readOutcome(
+        `${original.slice(0, atNow)}right now${original.slice(atNow + said.length)}`,
+        zone,
+        referenceClock,
+        inView
+      );
+      if (reread?.status === "resolved")
+        return {
+          ...reread,
+          clause: said,
+          range: { ...reread.range, span: said }
+        };
+      if (reread?.status === "clarify")
+        return { ...reread, span: reread.span.replace(/right now/i, said) };
+    }
+  } else if (leftover && sink) {
+    sink.ask = clarifyOf(quote(leftover.from, leftover.to), leftover.reason);
+    sink.framed = leftover.framed;
+  }
+  const unknown = sink?.ask ? undefined : unknownUnit(text, rest);
+  if (unknown && sink) {
+    sink.ask = clarifyOf(quote(unknown.from, unknown.to), "vague-period");
+    sink.framed = true;
+  }
+  if (!found.length) {
+    const unread = strayTimeWords(text, rest);
+    if (unread && unread.reason !== "unread")
+      return clarifyOf(quote(unread.from, unread.to), unread.reason);
+    if (residue) return clarifyOf(quoteMatch(residue), "unread");
+    const span = unreadSpan(text) ?? unread;
+    return span ? clarifyOf(quote(span.from, span.to), "unread") : undefined;
+  }
+  const clocked = found.some(
+    (entry) =>
+      entry.reading.kind === "range" &&
+      (entry.reading.value.precision === "minute" ||
+        entry.reading.value.precision === "second")
+  );
+  const allRead = found.every((entry) => entry.reading.kind === "range");
+  let stray = strayTimeWords(text, rest, clocked);
+  if (
+    stray?.reason === "time-zone" &&
+    found.length === 1 &&
+    found[0].reading.kind === "range" &&
+    !rest.slice(stray.from, stray.to).replace(ZONE_WORDS_RE, "").trim()
+  ) {
+    const value = found[0].reading.value;
+    const [far] = scan(text, {
+      ...ctx,
+      zone: farZone(zone, referenceClock)
+    }).found;
+    const { from, to } = stray;
+    const without = (words: string): string =>
+      words.slice(0, from) + " ".repeat(to - from) + words.slice(to);
+    // A period counted only from the request clock is the same in every zone.
+    if (
+      !/\bUTC\b|time zone/.test(value.rule ?? "") &&
+      far?.reading.kind === "range" &&
+      far.reading.value.lower === value.lower &&
+      far.reading.value.upper === value.upper
+    )
+      stray = strayTimeWords(without(text), without(rest), clocked);
+  }
+  if (stray && stray.reason !== "unread") {
+    const [first] = found;
+    return clarifyOf(
+      quote(stray.from, stray.to),
+      stray.reason,
+      stray.reason === "vague-period" &&
+        found.length === 1 &&
+        first.reading.kind === "range"
+        ? [rangeFromPeriod(first.reading.value, zone, referenceClock).label]
+        : undefined
+    );
+  }
+  const excluded = EXCLUSION_RE.exec(text);
+  if (excluded && rest.slice(excluded.index, excluded.index + 2).trim())
+    return clarifyOf(
+      quote(
+        Math.min(excluded.index, found[0].start),
+        Math.max(
+          found[found.length - 1].end,
+          excluded.index + excluded[0].length
+        )
+      ),
+      "exclusion"
+    );
+  if (stray && allRead) return clarifyOf(quote(stray.from, stray.to), "unread");
+  for (const entry of found) {
+    const extra = leftOver(rest, entry.start, entry.end);
+    if (extra) return clarifyOf(quote(extra.from, extra.to), "unread");
+  }
+  const loose = unaccountedSpan(text, rest, found);
+  if (loose) return clarifyOf(quote(loose.from, loose.to), "unread");
+  const clockish =
+    residue ?? CLOCKISH_RE.exec(rest) ?? DAY_THEN_DOT_RE.exec(text);
+  if (clockish) return clarifyOf(quoteMatch(clockish), "unread");
+  const joined =
+    found.length === 2
+      ? frameAndPart(found, text, ctx)
+      : found.length === 3
+        ? foldParts(found, text, ctx)
+        : undefined;
+  if (found.length > 1 && !joined)
+    return clarifyOf(
+      quote(found[0].start, found[found.length - 1].end),
+      "several-dates",
+      found.map((entry) =>
+        entry.reading.kind === "range"
+          ? rangeFromPeriod(entry.reading.value, zone, referenceClock).label
+          : quote(entry.start, entry.end)
+      )
+    );
+  const only = joined ?? found[0];
+  if (stray && only.reading.kind === "range")
+    return clarifyOf(quote(stray.from, stray.to), "unread");
+  const zoneSaid =
+    zoned.moved &&
+    only.reading.kind === "range" &&
+    /^(?:minute|second)$/.test(only.reading.value.precision)
+      ? zoned.moved
+      : undefined;
+  const clause = zoneSaid
+    ? typed
+        .slice(
+          Math.min(normal.starts[only.start] ?? 0, zoneSaid.from),
+          Math.max(normal.ends[only.end - 1] ?? 0, zoneSaid.to)
+        )
+        .trim()
+    : quote(only.start, only.end);
+  if (EXCLUDE_RE.test(text.slice(0, only.start)))
+    return clarifyOf(clause, "exclusion");
+  if (only.reading.kind === "clarify")
+    return clarifyOf(clause, only.reading.reason, only.reading.choices);
+  const zoneWord = probeZone
+    ? undefined
+    : [...text.matchAll(new RegExp(ZONE_TOKEN, "gi"))].find(
+        (token) => !zoneRemark(text, token.index)
+      );
+  if (zoneWord) {
+    const elsewhere = readOutcome(
+      original,
+      zone,
+      referenceClock,
+      inView,
+      farZone(zone, referenceClock)
+    );
+    const value = only.reading.value;
+    if (
+      elsewhere?.status !== "resolved" ||
+      elsewhere.range.start !== value.lower ||
+      elsewhere.range.endExclusive !== value.upper
+    ) {
+      const at = normal.starts[zoneWord.index] ?? 0;
+      const to = normal.ends[zoneWord.index + zoneWord[0].length - 1] ?? at;
+      const said = typed.slice(at, to).trim();
+      return clarifyOf(
+        typed
+          .slice(
+            Math.min(normal.starts[only.start] ?? 0, at),
+            Math.max(normal.ends[only.end - 1] ?? 0, to)
+          )
+          .trim(),
+        "time-zone",
+        [`the day and times as they are in ${said}`, "your own time zone"]
+      );
+    }
+  }
+  return {
+    status: "resolved",
+    clause,
+    range: rangeFromPeriod(
+      {
+        ...only.reading.value,
+        clause,
+        ...(readAs
+          ? {
+              rule: [readAs, only.reading.value.rule].filter(Boolean).join("; ")
+            }
+          : {})
+      },
+      zone,
+      referenceClock
+    )
+  };
+}
+
+function rangeFromPeriod(
+  reading: Period,
+  zone: string,
+  referenceClock: Date
+): CalendarRange {
+  const end = new Date(Date.parse(reading.upper) - 1).toISOString();
+  const startDay = moment.tz(reading.lower, zone).format("YYYY-MM-DD");
+  const endDay = moment.tz(end, zone).format("YYYY-MM-DD");
+  const clocked =
+    reading.precision === "minute" || reading.precision === "second";
+  const format =
+    reading.precision === "second"
+      ? "D MMM YYYY HH:mm:ss"
+      : clocked
+        ? "D MMM YYYY HH:mm"
+        : "D MMM YYYY";
+  const first = moment.tz(reading.lower, zone).format(format);
+  const last = moment.tz(clocked ? reading.upper : end, zone).format(format);
+  return {
+    start: reading.lower,
+    end,
+    startDay,
+    endDay,
+    zone,
+    span: reading.clause,
+    label: first === last ? first : `${first} to ${last}`,
+    basis: reading.relative
+      ? "relative"
+      : reading.inferred
+        ? "inferred"
+        : "explicit",
+    ...(reading.relative ? { anchor: referenceClock.toISOString() } : {}),
+    ...(reading.rule ? { normalisation: reading.rule } : {}),
+    ...(clocked ? { clock: true as const } : {}),
+    precision: reading.precision,
+    endExclusive: reading.upper
+  };
+}
+
+const EXAMPLE =
+  'For example "on 2 December 2026" or "from 1 to 5 December 2026".';
+
+const offered = (choices: readonly string[] | undefined): string =>
+  choices?.length ? choices.map((choice) => `"${choice}"`).join(" or ") : "";
+
+/** One question per reason, offering the readings where they are known. */
+export function questionText(
+  asked: Extract<Outcome, { status: "clarify" }>
+): string {
+  const span = `"${asked.span}"`;
+  const choices = offered(asked.choices);
+  switch (asked.reason) {
+    case "numeric-order":
+      return choices
+        ? `${span} can be read two ways: ${choices}. Which day do you mean?`
+        : `${span} can be read with the day first or the month first. Which day do you mean? ${EXAMPLE}`;
+    case "weekday-today":
+      return choices
+        ? `${span} is today's weekday, so it can mean ${choices}. Which day do you mean?`
+        : `${span} is today's weekday, so it can mean today or a week ago. Which day do you mean? ${EXAMPLE}`;
+    case "weekday-mismatch":
+      return choices
+        ? `In ${span} the weekday and the date are different days; the date is ${choices}. Which day do you mean?`
+        : `In ${span} the weekday and the date are different days. Which day do you mean? ${EXAMPLE}`;
+    case "next-weekday":
+      return choices
+        ? `${span} can mean ${choices}. Which day do you mean?`
+        : `${span} can mean the one just past or the coming one. Which day do you mean? ${EXAMPLE}`;
+    case "vague-period":
+      return `${span} does not name exact dates, so no period is assumed. Which period do you mean? ${EXAMPLE}`;
+    case "part-of-day":
+      return `${span} does not name exact hours, so no period is assumed. Which hours do you mean? For example "from 18:00 to 23:59 on 2 December 2026".`;
+    case "clock-day":
+      return `${span} does not say which day, and the range in view covers more than one day. Which day do you mean? For example "on 2 December 2026 ${asked.span}".`;
+    case "bare-hour":
+      return choices
+        ? `${span} can mean ${choices}. Which time do you mean?`
+        : `The time in ${span} could not be read exactly. Which time do you mean? For example "at 14:30 on 2 December 2026".`;
+    case "event-relative":
+      return `${span} depends on when something happened, which is not a date that can be read. Which dates do you mean? ${EXAMPLE}`;
+    case "backwards":
+      return choices
+        ? `${span} is written from the later end to the earlier one. Did you mean ${choices}?`
+        : `${span} is written from the later end to the earlier one. Which dates do you mean? ${EXAMPLE}`;
+    case "hijri":
+      return choices
+        ? `${span} is a Hijri date, and the Hijri day can differ by one between countries. By the Umm al-Qura calendar it is ${choices}. Is that the day you mean, or which Gregorian date?`
+        : `${span} is a Hijri date, and the Hijri day can differ by one between countries. Which Gregorian dates do you mean? ${EXAMPLE}`;
+    case "several-dates":
+      return `${span} names separate periods (${choices || "more than one"}), and one reading covers one period, never the days between. Ask about each period on its own.`;
+    case "from-when":
+      return `${span} gives an end but no usable start, because the range in view does not start before it. From when do you mean?`;
+    case "rolling-or-calendar":
+      return choices
+        ? `${span} can mean ${choices}. Which period do you mean?`
+        : `${span} can be read as more than one period. Which period do you mean? ${EXAMPLE}`;
+    case "exclusion":
+      return `${span} leaves part of a period out, and one reading covers one whole period, so no period is assumed. Which dates do you mean? ${EXAMPLE}`;
+    case "invalid-date":
+      return `${span} does not name dates that exist in this time zone, so no period is assumed. Which dates do you mean? ${EXAMPLE}`;
+    case "weekend":
+      return choices
+        ? `${span} can mean more than one weekend: ${choices}. Which weekend do you mean?`
+        : `${span} can mean the weekend just past or the coming one. Which weekend do you mean? ${EXAMPLE}`;
+    case "named-period":
+      return `${span} names a holiday or season whose dates are not fixed here, so no period is assumed. Which dates do you mean? ${EXAMPLE}`;
+    case "month-week":
+      return choices
+        ? `${span} can mean the first seven days or a ${weekSpanText()} week: ${choices}. Which do you mean?`
+        : `${span} can mean seven days counted from the edge of the month or a ${weekSpanText()} week. Which do you mean? ${EXAMPLE}`;
+    case "part-of-period":
+      return `${span} does not say which days, so no period is assumed. Which days do you mean? ${EXAMPLE}`;
+    case "name-or-day":
+      return choices
+        ? `${span} can be a name or the day ${choices}. Which do you mean?`
+        : `${span} can be a name or a day. Which do you mean? ${EXAMPLE}`;
+    case "alternatives":
+      return `${span} gives more than one possible time. Which one do you mean? ${EXAMPLE}`;
+    case "time-zone":
+      return choices
+        ? `${span} names a time zone, and the period depends on it. It can mean ${choices}. Which do you mean?`
+        : `${span} does not say which time zone the time is in. Which zone should it be read in? For example "at 14:30 UTC on 2 December 2026".`;
+    case "unread":
+      return `The date in ${span} could not be read exactly, so the range in view is not used in its place. Which dates do you mean? ${EXAMPLE}`;
+  }
+}

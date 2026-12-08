@@ -1,0 +1,1304 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>calendo: plain English in, exact dates out</title>
+    <meta
+      name="description"
+      content="calendo reads dates in plain English into exact periods. When it isn't sure, it asks. Type a sentence and see what it reads."
+    />
+    <meta name="color-scheme" content="light dark" />
+    <meta
+      name="theme-color"
+      media="(prefers-color-scheme: light)"
+      content="#ffffff"
+    />
+    <meta
+      name="theme-color"
+      media="(prefers-color-scheme: dark)"
+      content="#0d1117"
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="calendo" />
+    <meta
+      property="og:description"
+      content="Plain English in, exact dates out. When it isn't sure, it asks."
+    />
+    <meta property="og:url" content="https://m-sanchez.github.io/calendo/" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -16 140 152'%3E%3Crect width='132' height='132' rx='28' fill='%23fff' stroke='%231f2937' stroke-width='6'/%3E%3Cpath d='M3 44h126' stroke='%231f2937' stroke-width='6'/%3E%3Crect x='30' y='-14' width='10' height='30' rx='5' fill='%231f2937'/%3E%3Crect x='92' y='-14' width='10' height='30' rx='5' fill='%231f2937'/%3E%3Crect x='44' y='76' width='44' height='44' rx='10' fill='%230d9488'/%3E%3Cpath d='M55 98l8 8 15-17' fill='none' stroke='%23fff' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"
+    />
+    <script>
+      try {
+        const theme = localStorage.getItem("calendo-theme");
+        if (theme === "light" || theme === "dark")
+          document.documentElement.dataset.theme = theme;
+      } catch {}
+    </script>
+    <style>
+      :root {
+        --bg: #ffffff;
+        --surface: #f9fafb;
+        --raised: #ffffff;
+        --border: #e5e7eb;
+        --text: #111827;
+        --text-2: #374151;
+        --muted: #6b7280;
+        --link: #0f766e;
+        --logo-face: #ffffff;
+        --logo-ink: #1f2937;
+        --logo-dot: #cbd5e1;
+        --teal: #0d9488;
+        --period-bg: #ccfbf1;
+        --period-fg: #115e59;
+        --period-edge: #0d9488;
+        --question-bg: #fef3c7;
+        --question-fg: #92400e;
+        --question-edge: #d97706;
+        --none-bg: #f3f4f6;
+        --none-fg: #374151;
+        --none-edge: #9ca3af;
+        --code-bg: #f3f4f6;
+        --shadow: 0 1px 2px rgb(17 24 39 / 6%), 0 8px 24px rgb(17 24 39 / 6%);
+        color-scheme: light;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme="light"]) {
+          --bg: #0d1117;
+          --surface: #11161d;
+          --raised: #161b22;
+          --border: #30363d;
+          --text: #f9fafb;
+          --text-2: #d1d5db;
+          --muted: #9ca3af;
+          --link: #5eead4;
+          --logo-face: #0d1117;
+          --logo-ink: #e5e7eb;
+          --logo-dot: #4b5563;
+          --teal: #2dd4bf;
+          --period-bg: #134e4a;
+          --period-fg: #ccfbf1;
+          --period-edge: #2dd4bf;
+          --question-bg: #78350f;
+          --question-fg: #fef3c7;
+          --question-edge: #f59e0b;
+          --none-bg: #1f2937;
+          --none-fg: #e5e7eb;
+          --none-edge: #6b7280;
+          --code-bg: #161b22;
+          --shadow: none;
+          color-scheme: dark;
+        }
+      }
+      :root[data-theme="dark"] {
+        --bg: #0d1117;
+        --surface: #11161d;
+        --raised: #161b22;
+        --border: #30363d;
+        --text: #f9fafb;
+        --text-2: #d1d5db;
+        --muted: #9ca3af;
+        --link: #5eead4;
+        --logo-face: #0d1117;
+        --logo-ink: #e5e7eb;
+        --logo-dot: #4b5563;
+        --teal: #2dd4bf;
+        --period-bg: #134e4a;
+        --period-fg: #ccfbf1;
+        --period-edge: #2dd4bf;
+        --question-bg: #78350f;
+        --question-fg: #fef3c7;
+        --question-edge: #f59e0b;
+        --none-bg: #1f2937;
+        --none-fg: #e5e7eb;
+        --none-edge: #6b7280;
+        --code-bg: #161b22;
+        --shadow: none;
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        -webkit-text-size-adjust: 100%;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font:
+          16px/1.55 "Segoe UI",
+          "Helvetica Neue",
+          Arial,
+          system-ui,
+          sans-serif;
+      }
+      a {
+        color: var(--link);
+        text-underline-offset: 2px;
+      }
+      code,
+      pre {
+        font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono",
+          Menlo, monospace;
+      }
+      button,
+      input {
+        font: inherit;
+      }
+      :focus-visible {
+        outline: 3px solid var(--teal);
+        outline-offset: 2px;
+      }
+      .wrap {
+        max-width: 1040px;
+        margin: 0 auto;
+        padding-left: 16px;
+        padding-right: 16px;
+      }
+      @media (min-width: 640px) {
+        .wrap {
+          padding-left: 24px;
+          padding-right: 24px;
+        }
+      }
+      .period {
+        --x-bg: var(--period-bg);
+        --x-fg: var(--period-fg);
+        --x-edge: var(--period-edge);
+      }
+      .question {
+        --x-bg: var(--question-bg);
+        --x-fg: var(--question-fg);
+        --x-edge: var(--question-edge);
+      }
+      .none,
+      .error {
+        --x-bg: var(--none-bg);
+        --x-fg: var(--none-fg);
+        --x-edge: var(--none-edge);
+      }
+
+      .hero {
+        border-bottom: 1px solid var(--border);
+        padding-top: 36px;
+      }
+      .hero-grid {
+        display: grid;
+        gap: 24px;
+        align-items: center;
+      }
+      @media (min-width: 860px) {
+        .hero-grid {
+          grid-template-columns: 1fr auto;
+        }
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 20px;
+      }
+      .logo {
+        width: 72px;
+        flex: none;
+      }
+      .logo .frame {
+        fill: var(--logo-face);
+        stroke: var(--logo-ink);
+      }
+      .logo .line {
+        stroke: var(--logo-ink);
+      }
+      .logo .pin {
+        fill: var(--logo-ink);
+      }
+      .logo .dot {
+        fill: var(--logo-dot);
+      }
+      .logo .day {
+        fill: var(--teal);
+      }
+      .logo .tick {
+        stroke: var(--logo-face);
+      }
+      h1 {
+        margin: 0;
+        font-size: clamp(2.6rem, 10vw, 4.2rem);
+        line-height: 1;
+        letter-spacing: -0.03em;
+      }
+      .tagline {
+        margin: 10px 0 0;
+        font-size: clamp(1.05rem, 3.8vw, 1.35rem);
+        line-height: 1.35;
+        color: var(--text-2);
+      }
+      .tagline span {
+        color: var(--muted);
+      }
+      @media (min-width: 640px) {
+        .logo {
+          width: 104px;
+        }
+      }
+      .pills {
+        display: grid;
+        gap: 10px;
+      }
+      .pill {
+        border: 0;
+        border-radius: 999px;
+        padding: 10px 22px;
+        text-align: left;
+        font-size: 1rem;
+        background: var(--x-bg);
+        color: var(--x-fg);
+        cursor: pointer;
+      }
+      .pill:hover {
+        box-shadow: inset 0 0 0 1.5px var(--x-edge);
+      }
+      .links {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px 18px;
+        padding-top: 22px;
+        padding-bottom: 14px;
+        font-size: 0.95rem;
+      }
+      .theme {
+        margin-left: auto;
+      }
+
+      main {
+        padding-top: 32px;
+        padding-bottom: 48px;
+      }
+      .lead {
+        max-width: 48rem;
+        margin: 0 0 16px;
+        font-size: 1.15rem;
+        color: var(--text-2);
+      }
+      .outcomes {
+        display: grid;
+        gap: 10px;
+        margin: 0 0 40px;
+        padding: 0;
+        list-style: none;
+      }
+      @media (min-width: 760px) {
+        .outcomes {
+          grid-template-columns: repeat(3, 1fr);
+        }
+      }
+      .outcome {
+        border-radius: 14px;
+        padding: 14px 16px;
+        background: var(--x-bg);
+        color: var(--x-fg);
+      }
+      .outcome strong {
+        display: block;
+        font-size: 1.05rem;
+      }
+      h2 {
+        margin: 0 0 14px;
+        font-size: 1.5rem;
+        letter-spacing: -0.01em;
+      }
+
+      .demo {
+        border: 1px solid var(--border);
+        border-radius: 20px;
+        padding: 20px 16px;
+        background: var(--surface);
+      }
+      @media (min-width: 640px) {
+        .demo {
+          padding: 28px;
+        }
+      }
+      .field-label {
+        display: block;
+        margin-bottom: 6px;
+        font-weight: 600;
+        color: var(--text-2);
+      }
+      .text {
+        width: 100%;
+        border: 1.5px solid var(--border);
+        border-radius: 14px;
+        padding: 14px 16px;
+        font-size: 1.2rem;
+        background: var(--raised);
+        color: var(--text);
+        box-shadow: var(--shadow);
+      }
+      .examples {
+        display: grid;
+        gap: 10px;
+        margin: 16px 0 20px;
+      }
+      .group {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px 8px;
+      }
+      .group-name {
+        min-width: 6.5rem;
+        font-size: 0.78rem;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      .chip {
+        border: 1px solid transparent;
+        border-radius: 999px;
+        padding: 5px 12px;
+        font-size: 0.92rem;
+        background: var(--x-bg);
+        color: var(--x-fg);
+        cursor: pointer;
+      }
+      .chip:hover {
+        border-color: var(--x-edge);
+      }
+      .settings {
+        display: grid;
+        gap: 12px;
+        margin-bottom: 14px;
+      }
+      @media (min-width: 640px) {
+        .settings {
+          grid-template-columns: auto minmax(0, 1fr);
+        }
+      }
+      .setting label {
+        display: block;
+        margin-bottom: 4px;
+        font-size: 0.85rem;
+        font-weight: 600;
+        color: var(--text-2);
+      }
+      .setting input {
+        width: 100%;
+        min-width: 0;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 8px 10px;
+        font-size: 1rem;
+        background: var(--raised);
+        color: var(--text);
+      }
+      .row {
+        display: flex;
+        gap: 8px;
+      }
+      .small {
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        padding: 6px 12px;
+        font-size: 0.85rem;
+        white-space: nowrap;
+        background: var(--raised);
+        color: var(--text-2);
+        cursor: pointer;
+      }
+      .status {
+        min-height: 1.5em;
+        margin: 0 0 8px;
+        font-size: 0.9rem;
+        color: var(--muted);
+      }
+      .result {
+        display: grid;
+        gap: 14px;
+      }
+      @media (min-width: 900px) {
+        .result {
+          grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+        }
+      }
+      .card {
+        min-height: 190px;
+        border-left: 6px solid var(--x-edge);
+        border-radius: 16px;
+        padding: 18px;
+        background: var(--x-bg);
+        color: var(--x-fg);
+        overflow-wrap: anywhere;
+        transition: opacity 0.15s;
+      }
+      .card.empty {
+        border: 1.5px dashed var(--border);
+        color: var(--muted);
+        background: var(--raised);
+      }
+      .card.is-busy {
+        opacity: 0.55;
+      }
+      .card-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 10px;
+      }
+      .badge {
+        border-radius: 999px;
+        padding: 2px 10px;
+        font-size: 0.75rem;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        background: var(--x-fg);
+        color: var(--x-bg);
+      }
+      .meta {
+        font-size: 0.88rem;
+      }
+      .label {
+        margin: 0 0 12px;
+        font-size: 1.5rem;
+        font-weight: 700;
+        line-height: 1.25;
+        letter-spacing: -0.01em;
+      }
+      .ask {
+        margin: 0 0 12px;
+        font-size: 1.1rem;
+        font-weight: 600;
+      }
+      .facts {
+        display: grid;
+        grid-template-columns: max-content minmax(0, 1fr);
+        gap: 4px 14px;
+        margin: 0;
+        font-size: 0.95rem;
+      }
+      .facts dt {
+        font-weight: 600;
+      }
+      .facts dd {
+        margin: 0;
+      }
+      .options {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        margin: 14px 0 0;
+      }
+      .option {
+        border: 1.5px solid var(--x-fg);
+        border-radius: 999px;
+        padding: 5px 14px;
+        font-size: 0.95rem;
+        background: transparent;
+        color: var(--x-fg);
+        cursor: pointer;
+      }
+      .option[aria-pressed="true"] {
+        background: var(--x-fg);
+        color: var(--x-bg);
+      }
+      .note {
+        margin: 12px 0 0;
+      }
+      .panel {
+        min-width: 0;
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        background: var(--raised);
+      }
+      .panel-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        border-bottom: 1px solid var(--border);
+        padding: 8px 10px 8px 16px;
+        font-size: 0.85rem;
+        font-weight: 600;
+        color: var(--text-2);
+      }
+      .panel pre {
+        max-height: 26rem;
+        margin: 0;
+        padding: 14px 16px;
+        overflow: auto;
+        font-size: 0.82rem;
+        line-height: 1.5;
+      }
+      .call {
+        margin-top: 14px;
+      }
+      .call pre {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+
+      .compare {
+        margin-top: 44px;
+      }
+      .compare p {
+        max-width: 48rem;
+        color: var(--text-2);
+      }
+      .chart-box {
+        margin: 8px 0;
+        overflow-x: auto;
+      }
+      .chart {
+        display: block;
+        width: 100%;
+        min-width: 600px;
+        height: auto;
+      }
+      .use {
+        margin-top: 44px;
+      }
+      .use pre {
+        margin: 0 0 12px;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 14px 16px;
+        overflow: auto;
+        font-size: 0.9rem;
+        background: var(--code-bg);
+      }
+      .use p {
+        max-width: 48rem;
+        color: var(--text-2);
+      }
+      footer {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 8px 20px;
+        border-top: 1px solid var(--border);
+        padding-top: 20px;
+        padding-bottom: 32px;
+        font-size: 0.9rem;
+        color: var(--muted);
+      }
+    </style>
+  </head>
+  <body>
+    <header class="hero">
+      <div class="wrap hero-grid">
+        <div class="brand">
+          <svg class="logo" viewBox="-4 -16 140 152" aria-hidden="true">
+            <rect
+              class="frame"
+              width="132"
+              height="132"
+              rx="28"
+              stroke-width="6"
+            />
+            <path class="line" d="M3 44h126" stroke-width="6" />
+            <rect class="pin" x="30" y="-14" width="10" height="30" rx="5" />
+            <rect class="pin" x="92" y="-14" width="10" height="30" rx="5" />
+            <circle class="dot" cx="36" cy="72" r="7" />
+            <circle class="dot" cx="66" cy="72" r="7" />
+            <circle class="dot" cx="96" cy="72" r="7" />
+            <circle class="dot" cx="36" cy="102" r="7" />
+            <rect class="day" x="52" y="88" width="28" height="28" rx="8" />
+            <path
+              class="tick"
+              d="M59 102l5 5 10-11"
+              fill="none"
+              stroke-width="4"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <circle class="dot" cx="96" cy="102" r="7" />
+          </svg>
+          <div>
+            <h1>calendo</h1>
+            <p class="tagline">
+              Plain English in, exact dates out.<br /><span
+                >When it isn't sure, it asks.</span
+              >
+            </p>
+          </div>
+        </div>
+        <div
+          class="pills"
+          role="group"
+          aria-label="The three answers, as examples"
+        >
+          <button
+            type="button"
+            class="pill period"
+            data-example="sales last month"
+          >
+            "last month" → a period
+          </button>
+          <button
+            type="button"
+            class="pill question"
+            data-example="the meeting at 5"
+          >
+            "at 5" → 05:00 or 17:00?
+          </button>
+          <button
+            type="button"
+            class="pill none"
+            data-example="upgrade to version 4.2.1"
+          >
+            "version 4.2.1" → no date
+          </button>
+        </div>
+      </div>
+      <nav class="wrap links" aria-label="Documentation">
+        <a href="https://github.com/m-sanchez/calendo">GitHub</a>
+        <a href="https://github.com/m-sanchez/calendo#quick-start"
+          >Quick start</a
+        >
+        <a href="https://github.com/m-sanchez/calendo#see-it-read"
+          >See it read</a
+        >
+        <a
+          href="https://github.com/m-sanchez/calendo#it-asks-instead-of-guessing"
+          >Questions</a
+        >
+        <a
+          href="https://github.com/m-sanchez/calendo#every-convention-is-a-setting"
+          >Settings</a
+        >
+        <a href="https://github.com/m-sanchez/calendo#how-it-compares"
+          >Benchmark</a
+        >
+        <a href="https://github.com/m-sanchez/calendo#faq">FAQ</a>
+        <a href="https://github.com/m-sanchez/calendo/blob/HEAD/RULES.md"
+          >Reading rules</a
+        >
+        <button type="button" id="theme" class="small theme">Dark theme</button>
+      </nav>
+    </header>
+
+    <main class="wrap">
+      <section aria-label="What calendo does">
+        <p class="lead">
+          Date parsers share one habit: <strong>they guess</strong>. "Last
+          month" turns into a single day. "At 5" quietly becomes five in the
+          morning. <strong>calendo doesn't guess.</strong>
+          Give it what a person typed and it returns exactly one of three
+          things:
+        </p>
+        <ul class="outcomes">
+          <li class="outcome period">
+            <strong>a period</strong>the text has one sensible reading: exact
+            start, exact end, and how precise it is
+          </li>
+          <li class="outcome question">
+            <strong>a question</strong>it has more than one: the words in doubt,
+            the options as exact periods, often a suggestion
+          </li>
+          <li class="outcome none">
+            <strong>no date</strong>there is no date in the text, even when it
+            is full of numbers and names
+          </li>
+        </ul>
+      </section>
+
+      <section id="demo" class="demo" aria-labelledby="demo-title">
+        <h2 id="demo-title">Try it</h2>
+        <label class="field-label" for="text"
+          >Type what a person would type</label
+        >
+        <input
+          id="text"
+          class="text"
+          type="text"
+          placeholder="orders from early March"
+          autocomplete="off"
+          autocapitalize="off"
+          autocorrect="off"
+          spellcheck="false"
+          enterkeyhint="go"
+        />
+        <div class="examples">
+          <div class="group" id="examples-period">
+            <span class="group-name">Periods</span>
+          </div>
+          <div class="group" id="examples-question">
+            <span class="group-name">Questions</span>
+          </div>
+          <div class="group" id="examples-none">
+            <span class="group-name">No date</span>
+          </div>
+        </div>
+        <div class="settings">
+          <div class="setting">
+            <label for="now">Now</label>
+            <div class="row">
+              <input id="now" type="datetime-local" step="60" />
+              <button id="live" type="button" class="small">
+                Current time
+              </button>
+            </div>
+          </div>
+          <div class="setting">
+            <label for="zone">Time zone</label>
+            <input
+              id="zone"
+              list="zones"
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <datalist id="zones"></datalist>
+          </div>
+        </div>
+        <p id="status" class="status" role="status">Loading calendo…</p>
+        <div class="result">
+          <article id="card" class="card empty" aria-live="polite">
+            <p class="note">Type a sentence, or pick an example.</p>
+          </article>
+          <div class="panel">
+            <div class="panel-head">
+              <span>JSON</span
+              ><button id="copy-json" type="button" class="small">Copy</button>
+            </div>
+            <pre id="json" tabindex="0"></pre>
+          </div>
+        </div>
+        <div class="panel call">
+          <div class="panel-head">
+            <span>The call</span
+            ><button id="copy-call" type="button" class="small">Copy</button>
+          </div>
+          <pre id="call"></pre>
+        </div>
+        <noscript><p>The live demo needs JavaScript.</p></noscript>
+      </section>
+
+      <section class="compare" aria-labelledby="compare-title">
+        <h2 id="compare-title">How it compares</h2>
+        <p>
+          1,500 questions none of these libraries had seen, written in five
+          styles (sloppy typing, combined forms, traps, voice dictation, rare
+          time words) and checked against one hand-written answer key. Same
+          text, same clock, same time zone for everyone.
+        </p>
+        <div class="chart-box">
+          <img
+            class="chart"
+            src="benchmark.svg"
+            width="1120"
+            height="540"
+            loading="lazy"
+            alt="How calendo compares with other date libraries: the share of answers each got right, asked about, got wrong or guessed, or passed over in silence"
+          />
+        </div>
+        <p>
+          The rest of calendo's answers are questions where the key expected a
+          direct answer: not wrong, just one click more.
+          <a href="https://github.com/m-sanchez/calendo#how-it-compares"
+            >The table and how it was measured</a
+          >
+        </p>
+      </section>
+
+      <section class="use" aria-labelledby="use-title">
+        <h2 id="use-title">Use it</h2>
+        <pre><code>npm install github:m-sanchez/calendo</code></pre>
+        <pre><code>import { read } from "calendo";
+
+const reading = read(text, { now: new Date(), timeZone: "Europe/Paris" });
+
+if (reading.kind === "period") search(reading.start, reading.end);
+else if (reading.kind === "question") ask(reading.text, reading.options);
+else keepTheCurrentRange();</code></pre>
+        <p>
+          Node 18 or later, one dependency, no network and no model. The
+          options, the result fields and every setting are in the
+          <a href="https://github.com/m-sanchez/calendo#quick-start">README</a>,
+          and every reading rule is in
+          <a href="https://github.com/m-sanchez/calendo/blob/HEAD/RULES.md"
+            >RULES.md</a
+          >.
+        </p>
+      </section>
+    </main>
+
+    <footer class="wrap">
+      <span>MIT © 2026 Miguel Sanchez</span>
+      <a href="https://github.com/m-sanchez/calendo"
+        >github.com/m-sanchez/calendo</a
+      >
+    </footer>
+
+    <script>
+      (() => {
+        const EXAMPLES = {
+          period: [
+            "sales last month",
+            "orders from the 3 days before last Friday",
+            "tickets from noon yesterday to now",
+            "the meeting two weeks and a day ago",
+            "errors in the past 90 minutes",
+            "revenue in Q3'23",
+            "the standup at 9:00 New York time yesterday",
+            "payments on April ate",
+            "yesterdy"
+          ],
+          question: [
+            "the invoice from 03/04/2026",
+            "open tickets until Friday",
+            "the meeting at 5",
+            "orders from early March",
+            "errors yesterday morning",
+            "sales until 2019"
+          ],
+          none: [
+            "upgrade to version 4.2.1",
+            "a 90-minute meeting",
+            "Is May joining us?",
+            "the top 10 customers"
+          ]
+        };
+        const STATUS = {
+          loading: "Loading calendo…",
+          warming: "Warming up: the first readings compile calendo's patterns.",
+          slowStart: "Ready. The first reading takes a few seconds.",
+          reading: "Reading…",
+          failed: "calendo.js could not be loaded."
+        };
+
+        const $ = (id) => document.getElementById(id);
+        const textInput = $("text");
+        const nowInput = $("now");
+        const zoneInput = $("zone");
+        const card = $("card");
+        const json = $("json");
+        const call = $("call");
+        const status = $("status");
+
+        const el = (tag, attributes, ...children) => {
+          const node = document.createElement(tag);
+          for (const [name, value] of Object.entries(attributes ?? {}))
+            if (name === "class") node.className = value;
+            else if (name === "onclick") node.addEventListener("click", value);
+            else node.setAttribute(name, value);
+          for (const child of children.flat(Infinity))
+            if (child != null) node.append(child);
+          return node;
+        };
+        const code = (text) => el("code", null, text);
+        const quoted = (text) => `"${text}"`;
+
+        const pad = (value) => String(value).padStart(2, "0");
+        const zoneIsValid = (zone) => {
+          try {
+            new Intl.DateTimeFormat("en-US", { timeZone: zone });
+            return zone !== "";
+          } catch {
+            return false;
+          }
+        };
+        const fieldsAt = (ms, zone) => {
+          const fields = {};
+          const format = new Intl.DateTimeFormat("en-US", {
+            timeZone: zone,
+            hourCycle: "h23",
+            year: "numeric",
+            month: "2-digit",
+            day: "2-digit",
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit"
+          });
+          for (const part of format.formatToParts(ms))
+            fields[part.type] = Number(part.value);
+          return fields;
+        };
+        const offsetAt = (ms, zone) => {
+          const f = fieldsAt(ms, zone);
+          return (
+            Date.UTC(f.year, f.month - 1, f.day, f.hour, f.minute, f.second) -
+            Math.floor(ms / 1000) * 1000
+          );
+        };
+        const wallClock = (ms, zone) => {
+          const f = fieldsAt(ms, zone);
+          return `${f.year}-${pad(f.month)}-${pad(f.day)}T${pad(f.hour)}:${pad(f.minute)}`;
+        };
+        const instantOf = (wall, zone) => {
+          const [date, time] = wall.split("T");
+          const [year, month, day] = date.split("-").map(Number);
+          const [hour, minute] = time.split(":").map(Number);
+          const guess = Date.UTC(year, month - 1, day, hour, minute);
+          return guess - offsetAt(guess - offsetAt(guess, zone), zone);
+        };
+
+        const browserZone = (() => {
+          try {
+            const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+            return zoneIsValid(zone) ? zone : "UTC";
+          } catch {
+            return "UTC";
+          }
+        })();
+        let liveClock = true;
+        let fixedNow = Date.now();
+        const currentNow = () => (liveClock ? Date.now() : fixedNow);
+        const zone = () => zoneInput.value.trim();
+        const showNow = () => {
+          if (zoneIsValid(zone()))
+            nowInput.value = wallClock(currentNow(), zone());
+        };
+
+        let engine = null;
+        let ready = false;
+        let busy = false;
+        let waiting = null;
+        let latest = 0;
+        let scrollToResult = false;
+
+        const setStatus = (text) => {
+          status.textContent = text;
+        };
+        const received = (message) => {
+          if (message.type === "loaded") return setStatus(STATUS.warming);
+          if (message.type === "ready") {
+            ready = true;
+            setStatus(engine.inPage ? STATUS.slowStart : "");
+            return next();
+          }
+          busy = false;
+          if (message.id === latest) {
+            setStatus("");
+            render(message);
+          }
+          next();
+        };
+        const next = () => {
+          if (!ready || busy || !waiting) return;
+          const job = waiting;
+          waiting = null;
+          busy = true;
+          engine.post(job);
+        };
+        const runInPage = () => {
+          engine = {
+            inPage: true,
+            post: (job) =>
+              requestAnimationFrame(() =>
+                setTimeout(() => {
+                  try {
+                    const reading = window.calendo.read(job.text, {
+                      now: job.now,
+                      timeZone: job.timeZone
+                    });
+                    received({ id: job.id, reading });
+                  } catch (error) {
+                    received({ id: job.id, error: error.message });
+                  }
+                })
+              )
+          };
+          const script = el("script", { src: "calendo.js" });
+          script.onload = () => received({ type: "ready" });
+          script.onerror = () => setStatus(STATUS.failed);
+          document.head.append(script);
+        };
+        const start = () => {
+          try {
+            const worker = new Worker("worker.js");
+            worker.onmessage = (event) => received(event.data);
+            worker.onerror = (event) => {
+              event.preventDefault();
+              worker.terminate();
+              if (!ready) runInPage();
+            };
+            engine = { inPage: false, post: (job) => worker.postMessage(job) };
+          } catch {
+            runInPage();
+          }
+        };
+
+        const head = (badge, ...meta) =>
+          el(
+            "div",
+            { class: "card-head" },
+            el("span", { class: "badge" }, badge),
+            meta.length ? el("span", { class: "meta" }, ...meta) : null
+          );
+        const facts = (rows) =>
+          el(
+            "dl",
+            { class: "facts" },
+            rows.map(([term, value]) => [
+              el("dt", null, term),
+              el("dd", null, value)
+            ])
+          );
+        const periodCard = (reading) => [
+          head("Period", `precision: ${reading.precision}`),
+          el("p", { class: "label" }, reading.label),
+          facts([
+            ["Read", quoted(reading.text)],
+            ["Rule", reading.rule],
+            ["Start", code(reading.local.start)],
+            ["End", [code(reading.local.end), " (exclusive)"]]
+          ])
+        ];
+        const questionCard = (reading) => {
+          const picked = el("p", { class: "note" });
+          picked.hidden = true;
+          const options = reading.options.map((option) => {
+            const button = el(
+              "button",
+              { type: "button", class: "option", "aria-pressed": "false" },
+              option.label
+            );
+            button.addEventListener("click", () => {
+              for (const other of button.parentNode.querySelectorAll(".option"))
+                other.setAttribute("aria-pressed", String(other === button));
+              picked.hidden = false;
+              picked.replaceChildren(
+                "Picked: ",
+                code(option.local.start),
+                " to ",
+                code(option.local.end)
+              );
+            });
+            return button;
+          });
+          return [
+            head("Question", code(reading.reason)),
+            el("p", { class: "ask" }, reading.text),
+            facts([["In doubt", quoted(reading.words)]]),
+            options.length ? el("div", { class: "options" }, options) : null,
+            reading.suggestion
+              ? el(
+                  "p",
+                  { class: "note" },
+                  "Suggested for a date picker: ",
+                  el("strong", null, reading.suggestion.label)
+                )
+              : null,
+            picked
+          ];
+        };
+        const noneCard = () => [
+          head("No date"),
+          el("p", { class: "label" }, "No date"),
+          el(
+            "p",
+            { class: "note" },
+            "There is no date in this text, so calendo reads nothing and asks nothing. Your app keeps the range it already uses."
+          )
+        ];
+        const show = (kind, children, data) => {
+          card.className = `card ${kind}`;
+          card.replaceChildren(...children.filter(Boolean));
+          json.textContent =
+            data === undefined ? "" : JSON.stringify(data, null, 2);
+        };
+        const render = (message) => {
+          if (message.error)
+            show("error", [
+              head("Error"),
+              el("p", { class: "note" }, message.error)
+            ]);
+          else {
+            const reading = message.reading;
+            const build = {
+              period: periodCard,
+              question: questionCard,
+              none: noneCard
+            }[reading.kind];
+            show(reading.kind, build(reading), reading);
+          }
+          if (scrollToResult && innerWidth < 900)
+            card.scrollIntoView({ block: "nearest", behavior: "smooth" });
+          scrollToResult = false;
+        };
+
+        const writeLink = (text) => {
+          const params = new URLSearchParams();
+          if (text) params.set("q", text);
+          if (!liveClock) params.set("now", new Date(fixedNow).toISOString());
+          if (zone() !== browserZone) params.set("tz", zone());
+          const hash = params.toString();
+          try {
+            history.replaceState(
+              null,
+              "",
+              hash ? `#${hash}` : location.pathname + location.search
+            );
+          } catch {}
+        };
+        const readLink = () => {
+          const params = new URLSearchParams(location.hash.slice(1));
+          if (params.has("q")) textInput.value = params.get("q");
+          if (params.has("tz")) zoneInput.value = params.get("tz");
+          const now = Date.parse(params.get("now") ?? "");
+          if (Number.isFinite(now)) {
+            liveClock = false;
+            fixedNow = now;
+          }
+        };
+
+        const request = () => {
+          const text = textInput.value;
+          latest += 1;
+          waiting = null;
+          writeLink(text.trim() ? text : "");
+          if (!text.trim()) {
+            call.textContent = "";
+            card.classList.remove("is-busy");
+            return show("empty", [
+              el("p", { class: "note" }, "Type a sentence, or pick an example.")
+            ]);
+          }
+          if (!zoneIsValid(zone())) {
+            call.textContent = "";
+            return show("error", [
+              head("Error"),
+              el(
+                "p",
+                { class: "note" },
+                `Unknown time zone: ${zone() || "none given"}`
+              )
+            ]);
+          }
+          if (liveClock) showNow();
+          const job = {
+            id: latest,
+            text,
+            now: new Date(currentNow()).toISOString(),
+            timeZone: zone()
+          };
+          call.textContent = `read(${JSON.stringify(job.text)}, { now: ${JSON.stringify(job.now)}, timeZone: ${JSON.stringify(job.timeZone)} });`;
+          card.classList.add("is-busy");
+          if (ready) setStatus(STATUS.reading);
+          waiting = job;
+          next();
+        };
+        const choose = (text) => {
+          textInput.value = text;
+          scrollToResult = true;
+          request();
+        };
+        let typing = 0;
+        const later = (action, delay) => () => {
+          clearTimeout(typing);
+          typing = setTimeout(action, delay);
+        };
+
+        for (const [kind, texts] of Object.entries(EXAMPLES))
+          $(`examples-${kind}`).append(
+            ...texts.map((text) =>
+              el(
+                "button",
+                {
+                  type: "button",
+                  class: `chip ${kind}`,
+                  onclick: () => choose(text)
+                },
+                text
+              )
+            )
+          );
+        for (const pill of document.querySelectorAll(".pill"))
+          pill.addEventListener("click", () => {
+            $("demo").scrollIntoView({ behavior: "smooth" });
+            choose(pill.dataset.example);
+          });
+        try {
+          $("zones").append(
+            ...Intl.supportedValuesOf("timeZone").map((name) =>
+              el("option", { value: name })
+            )
+          );
+        } catch {}
+
+        textInput.addEventListener("input", later(request, 250));
+        textInput.addEventListener("keydown", (event) => {
+          if (event.key === "Enter") request();
+        });
+        const setNow = () => {
+          if (!nowInput.value || !zoneIsValid(zone())) return;
+          liveClock = false;
+          fixedNow = instantOf(nowInput.value, zone());
+          request();
+        };
+        nowInput.addEventListener("change", setNow);
+        $("live").addEventListener("click", () => {
+          liveClock = true;
+          showNow();
+          request();
+        });
+        zoneInput.addEventListener("change", () => {
+          showNow();
+          request();
+        });
+        zoneInput.addEventListener(
+          "input",
+          later(() => {
+            if (zoneIsValid(zone())) {
+              showNow();
+              request();
+            }
+          }, 400)
+        );
+        setInterval(() => {
+          if (liveClock && document.activeElement !== nowInput) showNow();
+        }, 30000);
+        copyOn($("copy-json"), json);
+        copyOn($("copy-call"), call);
+        function copyOn(button, source) {
+          button.addEventListener("click", async () => {
+            try {
+              await navigator.clipboard.writeText(source.textContent);
+              button.textContent = "Copied";
+            } catch {
+              button.textContent = "Select to copy";
+            }
+            setTimeout(() => (button.textContent = "Copy"), 1500);
+          });
+        }
+
+        const themeButton = $("theme");
+        const theme = () =>
+          document.documentElement.dataset.theme ||
+          (matchMedia("(prefers-color-scheme: dark)").matches
+            ? "dark"
+            : "light");
+        const labelTheme = () => {
+          themeButton.textContent =
+            theme() === "dark" ? "Light theme" : "Dark theme";
+        };
+        themeButton.addEventListener("click", () => {
+          const chosen = theme() === "dark" ? "light" : "dark";
+          document.documentElement.dataset.theme = chosen;
+          try {
+            localStorage.setItem("calendo-theme", chosen);
+          } catch {}
+          labelTheme();
+        });
+        matchMedia("(prefers-color-scheme: dark)").addEventListener(
+          "change",
+          labelTheme
+        );
+        labelTheme();
+
+        zoneInput.value = browserZone;
+        readLink();
+        showNow();
+        start();
+        if (textInput.value) request();
+      })();
+    </script>
+  </body>
+</html>

@@ -7,11 +7,11 @@
     <rect x="630" y="22" width="14" height="14" rx="3" fill="#ef4444"/><text x="650" y="34" font-size="15" fill="#6e7781">Wrong or guessed</text>
     <rect x="814" y="22" width="14" height="14" rx="3" fill="#9ca3af"/><text x="834" y="34" font-size="15" fill="#6e7781">Silent</text>
     <text x="256" y="91" font-size="16" text-anchor="end" fill="#6e7781" font-weight="700">calendo</text>
-    <rect x="270.0" y="76" width="478.8" height="22" fill="#14b8a6"/>
-    <rect x="748.8" y="76" width="58.8" height="22" fill="#f59e0b"/>
-    <rect x="807.6" y="76" width="29.2" height="22" fill="#ef4444"/>
-    <rect x="836.8" y="76" width="33.2" height="22" fill="#9ca3af"/>
-    <text x="884" y="92" font-size="16" fill="#6e7781" font-weight="700">80% right · 5% wrong</text>
+    <rect x="270.0" y="76" width="503.6" height="22" fill="#14b8a6"/>
+    <rect x="773.6" y="76" width="49.6" height="22" fill="#f59e0b"/>
+    <rect x="823.2" y="76" width="17.2" height="22" fill="#ef4444"/>
+    <rect x="840.4" y="76" width="29.6" height="22" fill="#9ca3af"/>
+    <text x="884" y="92" font-size="16" fill="#6e7781" font-weight="700">84% right · 3% wrong</text>
     <text x="256" y="131" font-size="16" text-anchor="end" fill="#6e7781">Duckling 0.2.0.2</text>
     <rect x="270.0" y="116" width="179.2" height="22" fill="#14b8a6"/>
     <rect x="449.2" y="116" width="304.4" height="22" fill="#ef4444"/>

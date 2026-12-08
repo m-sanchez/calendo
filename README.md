@@ -6,9 +6,10 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/m-sanchez/calendo/actions/workflows/ci.yml"><img src="https://github.com/m-sanchez/calendo/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/license-MIT-0d9488" alt="MIT licence">
   <img src="https://img.shields.io/badge/TypeScript-strict-3178c6" alt="TypeScript strict">
-  <img src="https://img.shields.io/badge/tests-7%2C200%2B-0d9488" alt="7,200+ tests">
+  <img src="https://img.shields.io/badge/tests-8%2C700%2B-0d9488" alt="8,700+ tests">
   <img src="https://img.shields.io/badge/guesses-never-111827" alt="never guesses">
 </p>
 
@@ -21,7 +22,7 @@
   <a href="#faq">FAQ</a>
 </p>
 
-> **First release on its way.** The code, the full docs and a live demo page land here within hours.
+> **Try it live.** [The demo page](https://m-sanchez.github.io/calendo/) reads what you type, with your own clock and time zone.
 
 ---
 
@@ -109,6 +110,8 @@ When there is more than one reading, calendo says exactly what it is unsure abou
 
 The reasons are a fixed list your code can switch on: `numeric-order`, `bare-hour`, `next-weekday`, `vague-period`, `part-of-day`, `from-when`, `event-relative`, `several-dates`, `alternatives`, `exclusion`, `named-period`, `time-zone` and more.
 
+The full API, every option and every result field: [API.md](API.md).
+
 ## What it reads
 
 - **Everyday dates**: today, yesterday, this quarter, H1 2025, the week before last, since March, until Friday.
@@ -153,11 +156,11 @@ Asking instead of guessing is not a setting. It is the point.
 
 1,500 questions none of these ten libraries had seen, written in five styles (sloppy typing, combined forms, traps, voice dictation, rare time words) and checked against one hand-written answer key. Same text, same clock, same time zone for everyone.
 
-<p align="center"><img src="assets/benchmark.svg" alt="calendo gets 80% right with 5% wrong; the ten other libraries get between 14% and 30% right with 8% to 59% wrong" width="100%"></p>
+<p align="center"><img src="assets/benchmark.svg" alt="calendo gets 84% right with 3% wrong; the ten other libraries get between 14% and 30% right with 8% to 59% wrong" width="100%"></p>
 
 | Library | Right | Wrong or guessed | Silent |
 |---|---:|---:|---:|
-| **calendo** | **80%** | **5%** | **6%** |
+| **calendo** | **84%** | **3%** | **5%** |
 | Duckling 0.2.0.2 | 30% | 51% | 19% |
 | compromise-dates 3.12 | 30% | 41% | 29% |
 | Microsoft Recognizers-Text 1.3.2 | 30% | 48% | 23% |
@@ -184,7 +187,7 @@ The rest of calendo's answers are questions where the key expected a direct answ
 
 ## How it is tested
 
-- Every rule is written down first, in RULES.md, then turned into generated tests: **7,200+** of them, each sentence built from parts so a form works in every position, not only in one example.
+- Every rule is written down first, in RULES.md, then turned into generated tests: **8,700+** of them, each sentence built from parts so a form works in every position, not only in one example.
 - Progress is measured on question sets the code has never seen, with one simple principle: a wrong date weighs more than a missing answer.
 
 ## FAQ
@@ -204,7 +207,6 @@ No. It is a plain TypeScript library with one dependency (`moment-timezone`).
 ## Roadmap
 
 - Publish to npm
-- A live demo page
 - More languages
 - Move from `moment-timezone` to the Temporal API
 

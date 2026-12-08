@@ -1,0 +1,6 @@
+dist/
+coverage/
+node_modules/
+src/data/
+docs/calendo.js
+README.md

@@ -1,0 +1,58 @@
+name: A date it read wrong
+description: calendo returned a wrong period, asked about a clear date, or read a date out of something that is not one.
+title: "Read wrong: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you. The quickest way to fill this in is the [live demo](https://m-sanchez.github.io/calendo/): type the text there, then copy the call and the JSON it shows.
+  - type: input
+    id: text
+    attributes:
+      label: The text
+      description: Exactly as it was typed.
+      placeholder: orders from the 3 days before last Friday
+    validations:
+      required: true
+  - type: input
+    id: now
+    attributes:
+      label: now
+      description: The clock you passed, as an ISO date and time with its offset.
+      placeholder: "2026-12-07T12:00:00+01:00"
+    validations:
+      required: true
+  - type: input
+    id: time-zone
+    attributes:
+      label: Time zone
+      placeholder: Europe/Paris
+    validations:
+      required: true
+  - type: textarea
+    id: settings
+    attributes:
+      label: context and conventions
+      description: Only if you passed them.
+      render: ts
+  - type: textarea
+    id: returned
+    attributes:
+      label: What calendo returned
+      description: The JSON, or at least kind, label, rule or reason.
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: The exact period, the question, or no date, and why. A link to the row of RULES.md that applies helps.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: calendo version or commit
+      placeholder: 0.1.0
