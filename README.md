@@ -151,14 +151,16 @@ Asking instead of guessing is not a setting. It is the point.
 
 ## How it compares
 
-1,500 questions none of these libraries had seen, written in five styles (sloppy typing, combined forms, traps, voice dictation, rare time words) and checked against one hand-written answer key. Same text, same clock, same time zone for everyone.
+1,500 questions none of these ten libraries had seen, written in five styles (sloppy typing, combined forms, traps, voice dictation, rare time words) and checked against one hand-written answer key. Same text, same clock, same time zone for everyone.
 
-<p align="center"><img src="assets/benchmark.svg" alt="calendo gets 80% right with 5% wrong; the other libraries get between 14% and 30% right with 8% to 59% wrong" width="100%"></p>
+<p align="center"><img src="assets/benchmark.svg" alt="calendo gets 80% right with 5% wrong; the ten other libraries get between 14% and 30% right with 8% to 59% wrong" width="100%"></p>
 
 | Library | Right | Wrong or guessed | Silent |
 |---|---:|---:|---:|
 | **calendo** | **80%** | **5%** | **6%** |
+| Duckling 0.2.0.2 | 30% | 51% | 19% |
 | compromise-dates 3.12 | 30% | 41% | 29% |
+| Microsoft Recognizers-Text 1.3.2 | 30% | 48% | 23% |
 | chrono-node 2.10.3 | 24% | 48% | 27% |
 | sherlockjs 1.4.2 | 21% | 55% | 24% |
 | dateparser 1.5.1 (Python) | 20% | 57% | 23% |
@@ -172,9 +174,10 @@ The rest of calendo's answers are questions where the key expected a direct answ
 <details>
 <summary>How this was measured</summary>
 
-- Every library gets the whole question as written, the way a user types it, read in its best mode: text search where it has one (chrono-node, dateparser, compromise-dates, sherlockjs, parsedatetime, dateutil with fuzzy parsing), whole-string parsing otherwise (sugar-date, any-date-parser).
+- Every library gets the whole question as written, the way a user types it, read in its best mode: text search where it has one (Duckling, Microsoft Recognizers-Text, chrono-node, dateparser, compromise-dates, sherlockjs, parsedatetime, dateutil with fuzzy parsing), whole-string parsing otherwise (sugar-date, any-date-parser). Duckling ran as its official server; Microsoft Recognizers-Text gives two values for ambiguous dates, and both ways of picking were tried: the table shows the better one.
 - When a library says how precise its answer is (a month, a week, a year), that is read as the whole period. A right period with a different precision counts as right.
 - None of the other libraries can ask. Where the key says a person would have to ask, an answer counts as a guess.
+- Duckling and Microsoft Recognizers-Text read a bare weekday or time as the next one; the key, like calendo's default, reads it as the last one. Part of their gap is that convention.
 - These libraries are good at what they were built for: finding dates in text in many languages, or parsing date strings. calendo is English only for now and built for one job: never return a date it is not sure of.
 
 </details>

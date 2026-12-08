@@ -1,56 +1,66 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 470" width="1120" height="470" role="img" aria-labelledby="t d">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 540" width="1120" height="540" role="img" aria-labelledby="t d">
   <title id="t">How calendo compares</title>
   <desc id="d">Share of 1,500 unseen questions each library got right, asked about, got wrong or guessed, or passed over in silence.</desc>
   <g font-family="Segoe UI, Helvetica Neue, Arial, sans-serif">
-    <rect x="250" y="22" width="14" height="14" rx="3" fill="#14b8a6"/><text x="270" y="34" font-size="15" fill="#6e7781">Right</text>
-    <rect x="346" y="22" width="14" height="14" rx="3" fill="#f59e0b"/><text x="366" y="34" font-size="15" fill="#6e7781">Asked instead of answering</text>
-    <rect x="610" y="22" width="14" height="14" rx="3" fill="#ef4444"/><text x="630" y="34" font-size="15" fill="#6e7781">Wrong or guessed</text>
-    <rect x="794" y="22" width="14" height="14" rx="3" fill="#9ca3af"/><text x="814" y="34" font-size="15" fill="#6e7781">Silent</text>
-    <text x="236" y="91" font-size="16" text-anchor="end" fill="#6e7781" font-weight="700">calendo</text>
-    <rect x="250.0" y="76" width="478.8" height="22" fill="#14b8a6"/>
-    <rect x="728.8" y="76" width="58.8" height="22" fill="#f59e0b"/>
-    <rect x="787.6" y="76" width="29.2" height="22" fill="#ef4444"/>
-    <rect x="816.8" y="76" width="33.2" height="22" fill="#9ca3af"/>
-    <text x="864" y="92" font-size="16" fill="#6e7781" font-weight="700">80% right · 5% wrong</text>
-    <text x="236" y="131" font-size="16" text-anchor="end" fill="#6e7781">compromise-dates 3.12</text>
-    <rect x="250.0" y="116" width="177.6" height="22" fill="#14b8a6"/>
-    <rect x="427.6" y="116" width="246.4" height="22" fill="#ef4444"/>
-    <rect x="674.0" y="116" width="176.0" height="22" fill="#9ca3af"/>
-    <text x="864" y="132" font-size="16" fill="#6e7781">30% right · 41% wrong</text>
-    <text x="236" y="171" font-size="16" text-anchor="end" fill="#6e7781">chrono-node 2.10.3</text>
-    <rect x="250.0" y="156" width="146.8" height="22" fill="#14b8a6"/>
-    <rect x="396.8" y="156" width="288.4" height="22" fill="#ef4444"/>
-    <rect x="685.2" y="156" width="164.8" height="22" fill="#9ca3af"/>
-    <text x="864" y="172" font-size="16" fill="#6e7781">24% right · 48% wrong</text>
-    <text x="236" y="211" font-size="16" text-anchor="end" fill="#6e7781">sherlockjs 1.4.2</text>
-    <rect x="250.0" y="196" width="127.6" height="22" fill="#14b8a6"/>
-    <rect x="377.6" y="196" width="328.0" height="22" fill="#ef4444"/>
-    <rect x="705.6" y="196" width="144.4" height="22" fill="#9ca3af"/>
-    <text x="864" y="212" font-size="16" fill="#6e7781">21% right · 55% wrong</text>
-    <text x="236" y="251" font-size="16" text-anchor="end" fill="#6e7781">dateparser 1.5.1 · Python</text>
-    <rect x="250.0" y="236" width="120.0" height="22" fill="#14b8a6"/>
-    <rect x="370.0" y="236" width="340.4" height="22" fill="#ef4444"/>
-    <rect x="710.4" y="236" width="139.6" height="22" fill="#9ca3af"/>
-    <text x="864" y="252" font-size="16" fill="#6e7781">20% right · 57% wrong</text>
-    <text x="236" y="291" font-size="16" text-anchor="end" fill="#6e7781">sugar-date 2.0.6</text>
-    <rect x="250.0" y="276" width="118.8" height="22" fill="#14b8a6"/>
-    <rect x="368.8" y="276" width="46.4" height="22" fill="#ef4444"/>
-    <rect x="415.2" y="276" width="434.8" height="22" fill="#9ca3af"/>
-    <text x="864" y="292" font-size="16" fill="#6e7781">20% right · 8% wrong</text>
-    <text x="236" y="331" font-size="16" text-anchor="end" fill="#6e7781">parsedatetime 2.6 · Python</text>
-    <rect x="250.0" y="316" width="110.0" height="22" fill="#14b8a6"/>
-    <rect x="360.0" y="316" width="352.0" height="22" fill="#ef4444"/>
-    <rect x="712.0" y="316" width="138.0" height="22" fill="#9ca3af"/>
-    <text x="864" y="332" font-size="16" fill="#6e7781">18% right · 59% wrong</text>
-    <text x="236" y="371" font-size="16" text-anchor="end" fill="#6e7781">dateutil 4.0 fuzzy · Python</text>
-    <rect x="250.0" y="356" width="86.0" height="22" fill="#14b8a6"/>
-    <rect x="336.0" y="356" width="245.6" height="22" fill="#ef4444"/>
-    <rect x="581.6" y="356" width="268.4" height="22" fill="#9ca3af"/>
-    <text x="864" y="372" font-size="16" fill="#6e7781">14% right · 41% wrong</text>
-    <text x="236" y="411" font-size="16" text-anchor="end" fill="#6e7781">any-date-parser 2.2.4</text>
-    <rect x="250.0" y="396" width="84.0" height="22" fill="#14b8a6"/>
-    <rect x="334.0" y="396" width="314.0" height="22" fill="#ef4444"/>
-    <rect x="648.0" y="396" width="202.0" height="22" fill="#9ca3af"/>
-    <text x="864" y="412" font-size="16" fill="#6e7781">14% right · 52% wrong</text>
+    <rect x="270" y="22" width="14" height="14" rx="3" fill="#14b8a6"/><text x="290" y="34" font-size="15" fill="#6e7781">Right</text>
+    <rect x="366" y="22" width="14" height="14" rx="3" fill="#f59e0b"/><text x="386" y="34" font-size="15" fill="#6e7781">Asked instead of answering</text>
+    <rect x="630" y="22" width="14" height="14" rx="3" fill="#ef4444"/><text x="650" y="34" font-size="15" fill="#6e7781">Wrong or guessed</text>
+    <rect x="814" y="22" width="14" height="14" rx="3" fill="#9ca3af"/><text x="834" y="34" font-size="15" fill="#6e7781">Silent</text>
+    <text x="256" y="91" font-size="16" text-anchor="end" fill="#6e7781" font-weight="700">calendo</text>
+    <rect x="270.0" y="76" width="478.8" height="22" fill="#14b8a6"/>
+    <rect x="748.8" y="76" width="58.8" height="22" fill="#f59e0b"/>
+    <rect x="807.6" y="76" width="29.2" height="22" fill="#ef4444"/>
+    <rect x="836.8" y="76" width="33.2" height="22" fill="#9ca3af"/>
+    <text x="884" y="92" font-size="16" fill="#6e7781" font-weight="700">80% right · 5% wrong</text>
+    <text x="256" y="131" font-size="16" text-anchor="end" fill="#6e7781">Duckling 0.2.0.2</text>
+    <rect x="270.0" y="116" width="179.2" height="22" fill="#14b8a6"/>
+    <rect x="449.2" y="116" width="304.4" height="22" fill="#ef4444"/>
+    <rect x="753.6" y="116" width="116.4" height="22" fill="#9ca3af"/>
+    <text x="884" y="132" font-size="16" fill="#6e7781">30% right · 51% wrong</text>
+    <text x="256" y="171" font-size="16" text-anchor="end" fill="#6e7781">compromise-dates 3.12</text>
+    <rect x="270.0" y="156" width="177.6" height="22" fill="#14b8a6"/>
+    <rect x="447.6" y="156" width="246.4" height="22" fill="#ef4444"/>
+    <rect x="694.0" y="156" width="176.0" height="22" fill="#9ca3af"/>
+    <text x="884" y="172" font-size="16" fill="#6e7781">30% right · 41% wrong</text>
+    <text x="256" y="211" font-size="16" text-anchor="end" fill="#6e7781">Microsoft Recognizers-Text 1.3.2</text>
+    <rect x="270.0" y="196" width="177.6" height="22" fill="#14b8a6"/>
+    <rect x="447.6" y="196" width="285.6" height="22" fill="#ef4444"/>
+    <rect x="733.2" y="196" width="136.8" height="22" fill="#9ca3af"/>
+    <text x="884" y="212" font-size="16" fill="#6e7781">30% right · 48% wrong</text>
+    <text x="256" y="251" font-size="16" text-anchor="end" fill="#6e7781">chrono-node 2.10.3</text>
+    <rect x="270.0" y="236" width="146.8" height="22" fill="#14b8a6"/>
+    <rect x="416.8" y="236" width="288.4" height="22" fill="#ef4444"/>
+    <rect x="705.2" y="236" width="164.8" height="22" fill="#9ca3af"/>
+    <text x="884" y="252" font-size="16" fill="#6e7781">24% right · 48% wrong</text>
+    <text x="256" y="291" font-size="16" text-anchor="end" fill="#6e7781">sherlockjs 1.4.2</text>
+    <rect x="270.0" y="276" width="127.6" height="22" fill="#14b8a6"/>
+    <rect x="397.6" y="276" width="328.0" height="22" fill="#ef4444"/>
+    <rect x="725.6" y="276" width="144.4" height="22" fill="#9ca3af"/>
+    <text x="884" y="292" font-size="16" fill="#6e7781">21% right · 55% wrong</text>
+    <text x="256" y="331" font-size="16" text-anchor="end" fill="#6e7781">dateparser 1.5.1 · Python</text>
+    <rect x="270.0" y="316" width="120.0" height="22" fill="#14b8a6"/>
+    <rect x="390.0" y="316" width="340.4" height="22" fill="#ef4444"/>
+    <rect x="730.4" y="316" width="139.6" height="22" fill="#9ca3af"/>
+    <text x="884" y="332" font-size="16" fill="#6e7781">20% right · 57% wrong</text>
+    <text x="256" y="371" font-size="16" text-anchor="end" fill="#6e7781">sugar-date 2.0.6</text>
+    <rect x="270.0" y="356" width="118.8" height="22" fill="#14b8a6"/>
+    <rect x="388.8" y="356" width="46.4" height="22" fill="#ef4444"/>
+    <rect x="435.2" y="356" width="434.8" height="22" fill="#9ca3af"/>
+    <text x="884" y="372" font-size="16" fill="#6e7781">20% right · 8% wrong</text>
+    <text x="256" y="411" font-size="16" text-anchor="end" fill="#6e7781">parsedatetime 2.6 · Python</text>
+    <rect x="270.0" y="396" width="110.0" height="22" fill="#14b8a6"/>
+    <rect x="380.0" y="396" width="352.0" height="22" fill="#ef4444"/>
+    <rect x="732.0" y="396" width="138.0" height="22" fill="#9ca3af"/>
+    <text x="884" y="412" font-size="16" fill="#6e7781">18% right · 59% wrong</text>
+    <text x="256" y="451" font-size="16" text-anchor="end" fill="#6e7781">dateutil 4.0 fuzzy · Python</text>
+    <rect x="270.0" y="436" width="86.0" height="22" fill="#14b8a6"/>
+    <rect x="356.0" y="436" width="245.6" height="22" fill="#ef4444"/>
+    <rect x="601.6" y="436" width="268.4" height="22" fill="#9ca3af"/>
+    <text x="884" y="452" font-size="16" fill="#6e7781">14% right · 41% wrong</text>
+    <text x="256" y="491" font-size="16" text-anchor="end" fill="#6e7781">any-date-parser 2.2.4</text>
+    <rect x="270.0" y="476" width="84.0" height="22" fill="#14b8a6"/>
+    <rect x="354.0" y="476" width="314.0" height="22" fill="#ef4444"/>
+    <rect x="668.0" y="476" width="202.0" height="22" fill="#9ca3af"/>
+    <text x="884" y="492" font-size="16" fill="#6e7781">14% right · 52% wrong</text>
   </g>
 </svg>
