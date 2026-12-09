@@ -6028,6 +6028,7 @@ function scanPiece(text: string, ctx: Context): Scanned {
   const key = [
     ctx.zone,
     ctx.clock.getTime(),
+    stamp(ctx.today),
     ctx.inView?.start,
     ctx.inView?.end,
     ctx.depth,
