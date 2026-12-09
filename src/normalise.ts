@@ -10,7 +10,7 @@ import {
   timeWordDecision
 } from "./lexicon";
 import { editDistance } from "./spelling";
-import { conventions, type DayPart } from "./conventions";
+import { conventions, type DayPart, type Holiday } from "./conventions";
 import { regExp } from "./pattern";
 
 /** A rewritten question that knows which typed words each character came from. */
@@ -397,6 +397,8 @@ export interface Correction {
   readonly to: string;
   /** How the words were read, when the rule needs more than the new words. */
   readonly note?: string;
+  /** The named day the words name, and where its name starts in the typed text. */
+  readonly holiday?: { readonly day: Holiday; readonly at: number };
 }
 
 function wordForms(

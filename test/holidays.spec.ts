@@ -645,6 +645,116 @@ const AFTER_NAMING: readonly ((name: string) => string)[] = [
   (name) => `which phone has the label ${name}`
 ];
 
+/** The calendar a named day's own rule counts in; a day after another counts in that one's. */
+function calendarOf(day: NamedDay): string {
+  if ("calendar" in day) return day.calendar;
+  if ("easter" in day)
+    return day.easter === "orthodox" ? "julian" : "gregorian";
+  if ("after" in day) {
+    const base = DEFAULT_NAMED_DAYS.find((other) =>
+      other.names.includes(day.after)
+    );
+    return base ? calendarOf(base) : "gregorian";
+  }
+  return "gregorian";
+}
+
+describe("A period read from a holiday says where its date comes from", () => {
+  const dated = DEFAULT_NAMED_DAYS.filter(
+    (day) => !("byCountry" in day || "oneOf" in day)
+  );
+
+  it.each(dated.map((day) => [day.names[0], day] as const))(
+    "%s",
+    (name, day) => {
+      const reading = [2025, 2026, 2024]
+        .map((year) => readAt(`texts on ${name} ${year}`))
+        .find((found) => found.kind === "period");
+      if (reading?.kind !== "period") return;
+      const calendar = calendarOf(day);
+      const fixed =
+        "month" in day &&
+        !("weekday" in day) &&
+        !("calendar" in day) &&
+        !("offset" in day && day.offset) &&
+        !("shift" in day);
+      // "The first day of Kwanzaa" reads as the first day of the period.
+      expect(reading.holidays).toEqual([
+        {
+          name: name.replace(/^the first day of /, ""),
+          calendar,
+          basis:
+            calendar !== "gregorian" && calendar !== "julian"
+              ? "calendar"
+              : fixed
+                ? "fixed"
+                : "rule",
+          observance: "calculated",
+          ...(calendar === "hebrew" ? { startsEvening: true } : {})
+        }
+      ]);
+    }
+  );
+
+  it("lists both days of a range, and none for a reading without one", () => {
+    const range = readAt("from Christmas Eve to Boxing Day");
+    expect(range.kind === "period" && range.holidays).toEqual([
+      expect.objectContaining({ name: "Christmas Eve", basis: "fixed" }),
+      expect.objectContaining({ name: "Boxing Day", basis: "fixed" })
+    ]);
+    expect(readAt("calls yesterday")).not.toHaveProperty("holidays");
+    expect(readAt("the week before Christmas Day")).toMatchObject({
+      holidays: [{ name: "Christmas Day" }]
+    });
+  });
+
+  it("names the day a shared name means in the country set", () =>
+    expect(
+      readAt("calls on Thanksgiving 2025", DECEMBER, { country: "CA" })
+    ).toMatchObject({
+      holidays: [{ name: "Canadian Thanksgiving", basis: "rule" }]
+    }));
+});
+
+describe("Religious holidays ask when the setting says so", () => {
+  const religious = DEFAULT_NAMED_DAYS.filter(
+    (day) =>
+      "calendar" in day &&
+      (day.calendar === "islamic-umalqura" || day.calendar === "hebrew")
+  ).map((day) => day.names[0]);
+
+  it.each(religious.map((name) => [name] as const))("%s", (name) => {
+    const read = readAt(`texts on ${name} 2025`);
+    const asked = readAt(`texts on ${name} 2025`, DECEMBER, {
+      religiousHolidays: "ask"
+    });
+    if (read.kind !== "period") {
+      expect(shown(asked)).toBe(shown(read));
+      return;
+    }
+    expect(asked.kind === "question" && asked.reason).toBe("observance");
+    if (asked.kind !== "question") return;
+    expect(asked.options).toHaveLength(1);
+    expect(asked.options[0]).toMatchObject({
+      start: read.start,
+      end: read.end,
+      holidays: read.holidays
+    });
+  });
+
+  it("leaves every other holiday as it reads", () => {
+    for (const text of [
+      "calls on Christmas Day",
+      "texts on Good Friday 2025",
+      "calls on Chinese New Year 2025",
+      "texts on US Thanksgiving"
+    ])
+      expect(shown(readAt(text, DECEMBER, { religiousHolidays: "ask" }))).toBe(
+        shown(readAt(text))
+      );
+  });
+});
+
 describe("A named day inside a name is part of the name", () => {
   it.each(CAPITALISED.map((name) => [name] as const))("%s", (name) => {
     const read = IN_A_NAME.map((frame) => frame(name)).filter(

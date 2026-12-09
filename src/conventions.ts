@@ -102,6 +102,20 @@ export interface SharedName {
   readonly oneOf?: readonly string[];
 }
 
+/** Where a period read from a named day comes from. */
+export interface Holiday {
+  /** Its first name in the list of named days, for example "Eid al-Fitr". */
+  readonly name: string;
+  /** The calendar its date comes from; Orthodox Easter counts by the Julian one. */
+  readonly calendar: "gregorian" | "julian" | OtherCalendar;
+  /** A fixed date, a rule such as a weekday of a month or days from Easter, or a day of another calendar. */
+  readonly basis: "fixed" | "rule" | "calendar";
+  /** calendo calculates the date; where the day is kept, it can be another day. */
+  readonly observance: "calculated";
+  /** It begins at sunset the evening before; the period is the civil day or days. */
+  readonly startsEvening?: true;
+}
+
 /** A named day with a rule for its date. */
 export type DatedNamedDay =
   | FixedNamedDay
@@ -139,6 +153,8 @@ export interface Conventions {
   readonly namedDays: readonly NamedDay[];
   /** ISO 3166-1 alpha-2, for example "US": settles names that differ by country. */
   readonly country?: string;
+  /** "ask" asks about Islamic and Jewish holidays, offering the calculated day, instead of reading it. */
+  readonly religiousHolidays: "read" | "ask";
   readonly suggestions: Suggestions;
 }
 
@@ -167,6 +183,7 @@ export const DEFAULT_CONVENTIONS: Conventions = {
   },
   weekdayAlone: "past",
   namedDays: DEFAULT_NAMED_DAYS,
+  religiousHolidays: "read",
   suggestions: {
     monthThirds: [10, 20],
     aroundDays: 2,
@@ -228,6 +245,10 @@ export function conventionsOf(input: ConventionsInput = {}): Conventions {
   check(
     merged.unitsAgo === "calendar-unit" || merged.unitsAgo === "same-day",
     'unitsAgo must be "calendar-unit" or "same-day"'
+  );
+  check(
+    merged.religiousHolidays === "read" || merged.religiousHolidays === "ask",
+    'religiousHolidays must be "read" or "ask"'
   );
   for (const [part, spans] of Object.entries(merged.dayPartHours))
     check(

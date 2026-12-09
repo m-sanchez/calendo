@@ -53,7 +53,12 @@ import {
 } from "./lexicon";
 import type { Civil } from "./civil";
 import { configuredForms } from "./configured-forms";
-import { conventions, conventionsKey, weekStartIndex } from "./conventions";
+import {
+  conventions,
+  conventionsKey,
+  weekStartIndex,
+  type Holiday
+} from "./conventions";
 import {
   namedDayForms,
   namedDayRanges,
@@ -79,6 +84,8 @@ export interface CalendarRange {
   readonly clock?: true;
   readonly precision: Precision;
   readonly endExclusive: string;
+  /** The named days the period was read from. */
+  readonly holidays?: readonly Holiday[];
 }
 
 export type QuestionReason =
@@ -106,7 +113,8 @@ export type QuestionReason =
   | "alternatives"
   | "time-zone"
   | "name-or-day"
-  | "country";
+  | "country"
+  | "observance";
 
 export type Outcome =
   | {
@@ -7265,22 +7273,33 @@ function readOutcome(
       );
     }
   }
+  const from = normal.starts[only.start] ?? 0;
+  const to = normal.ends[only.end - 1] ?? typed.length;
+  const holidays = corrected
+    .map((correction) => correction.holiday)
+    .filter((named) => named && named.at >= from && named.at < to)
+    .map((named) => named!.day);
   return {
     status: "resolved",
     clause,
-    range: rangeFromPeriod(
-      {
-        ...only.reading.value,
-        clause,
-        ...(readAs
-          ? {
-              rule: [readAs, only.reading.value.rule].filter(Boolean).join("; ")
-            }
-          : {})
-      },
-      zone,
-      referenceClock
-    )
+    range: {
+      ...rangeFromPeriod(
+        {
+          ...only.reading.value,
+          clause,
+          ...(readAs
+            ? {
+                rule: [readAs, only.reading.value.rule]
+                  .filter(Boolean)
+                  .join("; ")
+              }
+            : {})
+        },
+        zone,
+        referenceClock
+      ),
+      ...(holidays.length ? { holidays } : {})
+    }
   };
 }
 
@@ -7457,6 +7476,10 @@ export function questionText(
       return choices
         ? `${span} can mean ${choices}. Which do you mean?`
         : `${span} names a holiday or season whose dates are not fixed here, so no period is assumed. Which dates do you mean? ${example.dates}`;
+    case "observance":
+      return choices
+        ? `${span} is a religious holiday, and the dates it is kept can differ from the calculated ones: ${choices}. Is that what you mean?`
+        : `${span} is a religious holiday, and the dates it is kept can differ from the calculated ones. Which dates do you mean? ${example.dates}`;
     case "country":
       return choices
         ? `${span} falls on a different day in different countries: ${choices}. Which do you mean?`

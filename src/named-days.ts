@@ -15,13 +15,14 @@ import {
   isSharedName,
   nameKey,
   type DatedNamedDay,
+  type Holiday,
   type NamedDay,
   type SharedName
 } from "./conventions";
 import { NUMBER_WORD, ORDINAL_WORDS, numberOf } from "./lexicon";
 import { replaceSpans, type Correction, type Rewritten } from "./normalise";
-
 import { regExp } from "./pattern";
+
 type DayEntry = DatedNamedDay;
 
 interface Day {
@@ -369,6 +370,44 @@ function ruleText(entry: DayEntry): string {
   return `${entry.day} ${MONTHS[entry.month - 1]}`;
 }
 
+function calendarOf(entry: DayEntry, steps = 0): Holiday["calendar"] {
+  if ("calendar" in entry) return entry.calendar;
+  if ("easter" in entry)
+    return entry.easter === "western" ? "gregorian" : "julian";
+  const from =
+    "after" in entry && steps < 8 ? dayCalled(entry.after) : undefined;
+  return from ? calendarOf(from.entry, steps + 1) : "gregorian";
+}
+
+/** Where a named day's date comes from, for the reading. */
+function holidayOf(day: Day): Holiday {
+  const entry = day.entry;
+  const calendar = calendarOf(entry);
+  const fixed =
+    "month" in entry &&
+    !("weekday" in entry) &&
+    !("calendar" in entry) &&
+    !entry.offset &&
+    !entry.shift;
+  return {
+    name: day.display,
+    calendar,
+    basis:
+      calendar !== "gregorian" && calendar !== "julian"
+        ? "calendar"
+        : fixed
+          ? "fixed"
+          : "rule",
+    observance: "calculated",
+    ...(calendar === "hebrew" ? { startsEvening: true as const } : {})
+  };
+}
+
+/** Islamic and Jewish holidays, asked about when the convention says so. */
+const religious = (day: Day): boolean =>
+  conventions().religiousHolidays === "ask" &&
+  ["islamic-umalqura", "hebrew"].includes(calendarOf(day.entry));
+
 /** How a named day is read, in plain words, for the period's rule. */
 function describe(entry: DayEntry): string {
   const caveat =
@@ -473,7 +512,7 @@ export interface NamedDayIssue {
   /** Where its name starts, for a reading forced on it, and ends. */
   readonly at: number;
   readonly atEnd: number;
-  readonly reason: "named-period" | "country";
+  readonly reason: "named-period" | "country" | "observance";
   readonly options: readonly NamedDayOption[];
 }
 
@@ -551,7 +590,7 @@ function sharedDays(shared: SharedName):
   | { readonly day: Day; readonly note: string }
   | {
       readonly ask: readonly Day[];
-      readonly reason: "named-period" | "country";
+      readonly reason: "named-period" | "country" | "observance";
     } {
   const country = conventions().country;
   const byCountry = shared.byCountry ?? {};
@@ -639,7 +678,7 @@ export function namedDayForms(
     const item = mentions[index];
     const groups = item.groups;
     const raise = (
-      reason: "named-period" | "country",
+      reason: "named-period" | "country" | "observance",
       options: readonly NamedDayOption[] = []
     ): void => {
       if (issue && issue.from < typedStart(item.from)) return;
@@ -683,7 +722,8 @@ export function namedDayForms(
         text: written,
         correction: {
           from: text.slice(item.nameFrom, item.nameTo),
-          to: written
+          to: written,
+          holiday: { day: holidayOf(day), at: typedStart(item.nameFrom) }
         },
         first: {
           year:
@@ -749,6 +789,10 @@ export function namedDayForms(
       occurrence = picked.occurrence;
       note = picked.note;
     }
+    if (forced === undefined && religious(day)) {
+      raise("observance", [{ label: day.display }]);
+      continue;
+    }
     const edge = groups.edge?.toLowerCase();
     const nth = groups.nth
       ? Number(groups.nth)
@@ -793,7 +837,8 @@ export function namedDayForms(
         to: written,
         note: [`${what}: ${describe(day.entry)}`, countryNote, note]
           .filter(Boolean)
-          .join("; ")
+          .join("; "),
+        holiday: { day: holidayOf(day), at: typedStart(item.nameFrom) }
       }
     };
   }

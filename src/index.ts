@@ -2,7 +2,8 @@ import {
   DEFAULT_CONVENTIONS,
   conventionsOf,
   withConventions,
-  type ConventionsInput
+  type ConventionsInput,
+  type Holiday
 } from "./conventions";
 import { optionsFor, suggestionFor } from "./picker";
 import {
@@ -28,6 +29,7 @@ export {
   type FiscalYear,
   type FixedNamedDay,
   type HebrewMonth,
+  type Holiday,
   type HourSpan,
   type HourWindow,
   type NamedDay,
@@ -68,6 +70,8 @@ export interface ExactPeriod {
   readonly local: LocalTimes;
   readonly precision: Precision;
   readonly label: string;
+  /** The named days the period was read from, with the calendar each comes from. */
+  readonly holidays?: readonly Holiday[];
 }
 
 export interface Period extends ExactPeriod {
@@ -173,7 +177,8 @@ const exactPeriod = (range: CalendarRange): ExactPeriod => ({
     timeZone: range.zone
   },
   precision: range.precision,
-  label: range.label
+  label: range.label,
+  ...(range.holidays ? { holidays: range.holidays } : {})
 });
 
 function readingOf(

@@ -290,13 +290,22 @@ const ASKING: Readonly<Record<QuestionReason, readonly string[]>> = {
     "her logins yesterday Tokyo time",
     "our time or hers at 5pm yesterday"
   ],
-  "name-or-day": ["Friday's device list", "Monday's phone number"]
+  "name-or-day": ["Friday's device list", "Monday's phone number"],
+  observance: ["calls on Eid al-Fitr 2026", "texts during Hanukkah 2025"]
 };
+
+/** Religious holidays ask only when the convention says so. */
+const askingRead = (reason: string, text: string): Answer | undefined =>
+  reason === "observance"
+    ? readText(text, "Europe/Paris", CLOCK, IN_VIEW, {
+        religiousHolidays: "ask"
+      })
+    : read(text);
 
 describe("Every question names its choices or gives an example", () => {
   describe.each(Object.entries(ASKING))("%s", (reason, wordings) => {
     it.each(wordings.map((text) => [text] as const))("%s", (text) => {
-      const reading = read(text);
+      const reading = askingRead(reason, text);
       if (reading?.kind !== "question") throw new Error(`${text} did not ask`);
       expect(reading.reason).toBe(reason);
       const question = reading.text;

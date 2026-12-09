@@ -98,7 +98,8 @@ export function optionsFor(asked: Asked, read: Read): ExactPeriod[] {
         timeZone: range.zone
       },
       precision: range.precision,
-      label
+      label,
+      ...(range.holidays ? { holidays: range.holidays } : {})
     }));
   const periods: ExactPeriod[] = [];
   for (const choice of asked.choices ?? []) {
@@ -113,7 +114,8 @@ export function optionsFor(asked: Asked, read: Read): ExactPeriod[] {
         timeZone: found.range.zone
       },
       precision: found.range.precision,
-      label: choice
+      label: choice,
+      ...(found.range.holidays ? { holidays: found.range.holidays } : {})
     });
   }
   return periods;
