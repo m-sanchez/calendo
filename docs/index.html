@@ -3,11 +3,14 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>calendo: plain English in, exact dates out</title>
+    <title>calendo: natural language date parser for TypeScript</title>
     <meta
       name="description"
-      content="calendo reads dates in plain English into exact periods. When it isn't sure, it asks. Type a sentence and see what it reads."
+      content='Turn plain English like "sales last month" or "noon yesterday to now" into exact date ranges. When a date has two readings, calendo asks instead of guessing.'
     />
+    <link rel="canonical" href="https://m-sanchez.github.io/calendo/" />
+    <meta name="author" content="Miguel Sanchez" />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
     <meta name="color-scheme" content="light dark" />
     <meta
       name="theme-color"
@@ -20,16 +23,51 @@
       content="#0d1117"
     />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="calendo" />
+    <meta property="og:site_name" content="calendo" />
+    <meta property="og:locale" content="en_GB" />
+    <meta
+      property="og:title"
+      content="calendo: plain English in, exact dates out"
+    />
     <meta
       property="og:description"
-      content="Plain English in, exact dates out. When it isn't sure, it asks."
+      content="A natural language date parser for TypeScript that asks instead of guessing. Type a sentence and see what it reads, with your own clock and time zone."
     />
     <meta property="og:url" content="https://m-sanchez.github.io/calendo/" />
-    <link
-      rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -16 140 152'%3E%3Crect width='132' height='132' rx='28' fill='%23fff' stroke='%231f2937' stroke-width='6'/%3E%3Cpath d='M3 44h126' stroke='%231f2937' stroke-width='6'/%3E%3Crect x='30' y='-14' width='10' height='30' rx='5' fill='%231f2937'/%3E%3Crect x='92' y='-14' width='10' height='30' rx='5' fill='%231f2937'/%3E%3Crect x='44' y='76' width='44' height='44' rx='10' fill='%230d9488'/%3E%3Cpath d='M55 98l8 8 15-17' fill='none' stroke='%23fff' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"
+    <meta
+      property="og:image"
+      content="https://m-sanchez.github.io/calendo/og.png"
     />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content='calendo: plain English in, exact dates out. "last month" reads 1 to 30 November, "at 5" asks 05:00 or 17:00, "version 4.2.1" is no date.'
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareSourceCode",
+        "name": "calendo",
+        "description": "Natural language date parser for TypeScript and JavaScript. Reads dates in plain English into exact periods, and asks when a date can be read two ways.",
+        "url": "https://m-sanchez.github.io/calendo/",
+        "codeRepository": "https://github.com/m-sanchez/calendo",
+        "programmingLanguage": "TypeScript",
+        "runtimePlatform": ["Node.js", "Browser"],
+        "license": "https://opensource.org/licenses/MIT",
+        "author": {
+          "@type": "Person",
+          "name": "Miguel Sanchez",
+          "url": "https://github.com/m-sanchez"
+        },
+        "keywords": "natural language date parser, date parsing, date range, TypeScript, JavaScript, time zones"
+      }
+    </script>
     <script>
       try {
         const theme = localStorage.getItem("calendo-theme");

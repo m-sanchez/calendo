@@ -1,7 +1,7 @@
 {
   "name": "calendo",
   "version": "0.1.0",
-  "description": "Reads dates in plain English into exact periods. When it is not sure, it asks.",
+  "description": "Natural language date parser for TypeScript and JavaScript: reads plain English into exact date ranges, and asks when it is not sure.",
   "keywords": [
     "date",
     "dates",
@@ -13,7 +13,13 @@
     "time",
     "timezone",
     "period",
-    "parser"
+    "parser",
+    "datetime",
+    "date-parsing",
+    "parse-date",
+    "human-dates",
+    "typescript",
+    "javascript"
   ],
   "homepage": "https://m-sanchez.github.io/calendo/",
   "bugs": {

@@ -28,7 +28,7 @@
 
 Date parsers share one habit: **they guess**. *"Last month"* turns into a single day. *"At 5"* quietly becomes five in the morning. A colleague called *May* becomes the 1st of May. Nobody notices until the numbers are wrong.
 
-**calendo doesn't guess.** Give it what a person typed and it returns exactly one of three things:
+**calendo doesn't guess.** It is a natural language date parser for TypeScript and JavaScript: give it what a person typed and it returns exactly one of three things:
 
 | | You get | When |
 |---|---|---|
@@ -181,6 +181,7 @@ The rest of calendo's answers are questions where the key expected a direct answ
 - When a library says how precise its answer is (a month, a week, a year), that is read as the whole period. A right period with a different precision counts as right.
 - None of the other libraries can ask. Where the key says a person would have to ask, an answer counts as a guess.
 - Duckling and Microsoft Recognizers-Text read a bare weekday or time as the next one; the key, like calendo's default, reads it as the last one. Part of their gap is that convention.
+- calendo read this set first at 79% right. One round of fixes followed, aimed at the kinds of mistakes it made there and written without seeing the questions. The table shows calendo after that round; the other libraries ran as published.
 - These libraries are good at what they were built for: finding dates in text in many languages, or parsing date strings. calendo is English only for now and built for one job: never return a date it is not sure of.
 
 </details>
