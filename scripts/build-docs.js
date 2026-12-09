@@ -34,6 +34,7 @@ build({
       wordListNotice.replace(/^\/\*/, "/*!")
     ].join("\n")
   },
+  footer: { js: `calendo.version = ${JSON.stringify(version)};` },
   logLevel: "warning"
 }).then(() => {
   const bytes = statSync(outfile).size;

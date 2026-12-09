@@ -581,6 +581,16 @@
         white-space: pre-wrap;
         overflow-wrap: anywhere;
       }
+      .report {
+        margin: 12px 0 0;
+        font-size: 0.9rem;
+        color: var(--muted);
+      }
+      .report a.small {
+        display: inline-block;
+        margin-right: 8px;
+        text-decoration: none;
+      }
 
       .compare {
         margin-top: 44px;
@@ -727,7 +737,11 @@
         <p class="lead">
           Date parsers share one habit: <strong>they guess</strong>. "Last
           month" turns into a single day. "At 5" quietly becomes five in the
-          morning. AI models do it too. <strong>calendo doesn't guess.</strong>
+          morning. AI models do it too.
+          <strong
+            >When a date could mean two things, calendo asks rather than picking
+            one.</strong
+          >
           Give it what a person typed and it returns exactly one of three
           things:
         </p>
@@ -815,6 +829,17 @@
           </div>
           <pre id="call"></pre>
         </div>
+        <p class="report">
+          <a
+            id="report"
+            class="small"
+            href="https://github.com/m-sanchez/calendo/issues/new?template=wrong-date.yml"
+            target="_blank"
+            rel="noopener"
+            >Report a wrong reading</a
+          >Opens a GitHub issue with the text, clock, zone and result filled in,
+          for you to add what you expected.
+        </p>
         <noscript><p>The live demo needs JavaScript.</p></noscript>
       </section>
 
@@ -856,7 +881,7 @@ if (reading.kind === "period") search(reading.start, reading.end);
 else if (reading.kind === "question") ask(reading.text, reading.options);
 else keepTheCurrentRange();</code></pre>
         <p>
-          Node 18 or later, one dependency, no network and no model. The
+          Node 20 or later, no dependencies, no network and no model. The
           options, the result fields and every setting are in the
           <a href="https://github.com/m-sanchez/calendo#quick-start">README</a>,
           and every reading rule is in
@@ -865,8 +890,10 @@ else keepTheCurrentRange();</code></pre>
           >.
         </p>
         <p>
-          Using it with an AI model? Read the dates before the model sees the
-          message and put the result in the prompt. There's an example in the
+          Using it with an AI model? Give it to the model as a tool that takes
+          only the text. Your app passes the clock and the time zone, shows any
+          question to the user and applies the dates itself. There's an example
+          in the
           <a
             href="https://github.com/m-sanchez/calendo#using-it-with-an-ai-model"
             >README</a
@@ -1016,7 +1043,10 @@ else keepTheCurrentRange();</code></pre>
           status.textContent = text;
         };
         const received = (message) => {
-          if (message.type === "loaded") return setStatus(STATUS.warming);
+          if (message.type === "loaded") {
+            version = message.version ?? version;
+            return setStatus(STATUS.warming);
+          }
           if (message.type === "ready") {
             ready = true;
             setStatus(engine.inPage ? STATUS.slowStart : "");
@@ -1055,7 +1085,10 @@ else keepTheCurrentRange();</code></pre>
               )
           };
           const script = el("script", { src: "calendo.js" });
-          script.onload = () => received({ type: "ready" });
+          script.onload = () => {
+            version = window.calendo.version ?? version;
+            received({ type: "ready" });
+          };
           script.onerror = () => setStatus(STATUS.failed);
           document.head.append(script);
         };
@@ -1153,7 +1186,45 @@ else keepTheCurrentRange();</code></pre>
           json.textContent =
             data === undefined ? "" : JSON.stringify(data, null, 2);
         };
+        const ISSUE_FORM = "https://github.com/m-sanchez/calendo/issues/new";
+        const report = $("report");
+        let version = "";
+        let reported = null;
+        const reportLink = (job, result) => {
+          const params = new URLSearchParams({ template: "wrong-date.yml" });
+          if (job) {
+            const text =
+              job.text.length > 2000
+                ? `${job.text.slice(0, 2000)} (shortened)`
+                : job.text;
+            params.set("title", `Read wrong: ${text.slice(0, 80)}`);
+            params.set("text", text);
+            params.set("now", job.now);
+            params.set("time-zone", job.timeZone);
+            if (version) params.set("version", version);
+            // GitHub refuses very long links, so a long result is shortened.
+            for (const returned of [
+              JSON.stringify(result, null, 2),
+              JSON.stringify(result),
+              JSON.stringify({
+                kind: result.kind,
+                reason: result.reason,
+                label: result.label,
+                error: result.error,
+                shortened: "copy the full JSON from the demo"
+              })
+            ]) {
+              params.set("returned", returned);
+              if (`${ISSUE_FORM}?${params}`.length <= 7000) break;
+            }
+          }
+          report.href = `${ISSUE_FORM}?${params}`;
+        };
         const render = (message) => {
+          reportLink(
+            reported,
+            message.error ? { error: message.error } : message.reading
+          );
           if (message.error)
             show("error", [
               head("Error"),
@@ -1206,12 +1277,14 @@ else keepTheCurrentRange();</code></pre>
           if (!text.trim()) {
             call.textContent = "";
             card.classList.remove("is-busy");
+            reportLink(null);
             return show("empty", [
               el("p", { class: "note" }, "Type a sentence, or pick an example.")
             ]);
           }
           if (!zoneIsValid(zone())) {
             call.textContent = "";
+            reportLink(null);
             return show("error", [
               head("Error"),
               el(
@@ -1229,6 +1302,7 @@ else keepTheCurrentRange();</code></pre>
             timeZone: zone()
           };
           call.textContent = `read(${JSON.stringify(job.text)}, { now: ${JSON.stringify(job.now)}, timeZone: ${JSON.stringify(job.timeZone)} });`;
+          reported = job;
           card.classList.add("is-busy");
           if (ready) setStatus(STATUS.reading);
           waiting = job;

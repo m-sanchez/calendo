@@ -1,5 +1,5 @@
 importScripts("calendo.js");
-postMessage({ type: "loaded" });
+postMessage({ type: "loaded", version: calendo.version });
 
 // The first readings compile the reader's large patterns, so they run before the visitor's.
 const clock = new Date().toISOString();
