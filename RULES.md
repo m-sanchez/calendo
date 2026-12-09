@@ -332,6 +332,16 @@ Left alone, with no question:
   by an object is a verb ("today show me the calls"), a length stays a length
   ("plus a week show me"), and a noun followed by a code is a label ("6 May 2026
   version 3.12.6" is 6 May 2026).
+- A named day inside a name: a holiday that names a contact, a group, a chat or
+  another saved name is part of that name. That is a named day after a naming
+  word (saved as, saved under, named, called, contact, user, the name, the
+  label), or one written with capitals right before another capitalised word of
+  the name in a sentence written in sentence case ("Which number is saved under
+  Christmas Eve Taxi?", "add her to the Boxing Day Crew chat", "text the New
+  Year's Eve DJ", "message Halloween Crew"). A named day after a time word (on,
+  at, in, during, since, until, before, after, by, over) stays a day ("on
+  Christmas Eve Tom called"), and so does one at the start of a sentence or
+  followed by a time word, a zone, AM or PM, or a country code.
 - A person or a contact called May, April, June, Friday, Sunday, Noon, Dawn or
   similar ("Sunday Brightwell", "does Dawn have an email listed?"): also the one
   something is sent to in a sentence about sending, calling or writing ("how many

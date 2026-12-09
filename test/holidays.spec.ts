@@ -624,6 +624,57 @@ describe("The rule says how a holiday was read", () => {
   );
 });
 
+/** Every default name that starts with a capital, as it is usually written. */
+const CAPITALISED = DEFAULT_NAMED_DAYS.map((day) => day.names[0]).filter(
+  (name) => /^\p{Lu}/u.test(name)
+);
+
+/** A named day inside a contact, a group or a chat name. */
+const IN_A_NAME: readonly ((name: string) => string)[] = [
+  (name) => `Which number is saved under ${name} Taxi?`,
+  (name) => `add her to the ${name} Crew chat`,
+  (name) => `text the ${name} DJ about the invoice`,
+  (name) => `how many calls did the ${name} Bakery get?`,
+  (name) => `message ${name} Florist`
+];
+
+/** The same name after a naming word, in any letter case. */
+const AFTER_NAMING: readonly ((name: string) => string)[] = [
+  (name) => `the contact saved as ${name.toLowerCase()}`,
+  (name) => `is there a group named ${name}?`,
+  (name) => `which phone has the label ${name}`
+];
+
+describe("A named day inside a name is part of the name", () => {
+  it.each(CAPITALISED.map((name) => [name] as const))("%s", (name) => {
+    const read = IN_A_NAME.map((frame) => frame(name)).filter(
+      (text) => readAt(text).kind !== "none"
+    );
+    expect(read).toEqual([]);
+  });
+
+  it.each(DEFAULT_NAMED_DAYS.map((day) => [day.names[0]] as const))(
+    "%s after a naming word",
+    (name) => {
+      const read = AFTER_NAMING.map((frame) => frame(name)).filter(
+        (text) => readAt(text).kind !== "none"
+      );
+      expect(read).toEqual([]);
+    }
+  );
+
+  it.each(CAPITALISED.map((name) => [name] as const))(
+    "%s stays a day after a time word",
+    (name) => {
+      const alone = shown(readAt(`texts on ${name}`));
+      const wrong = [`texts on ${name} Tom sent`, `on ${name} Sarah texted`]
+        .map((text) => [text, shown(readAt(text))])
+        .filter(([, got]) => got !== alone);
+      expect(wrong).toEqual([]);
+    }
+  );
+});
+
 describe("A holiday name that is also a word", () => {
   it.each([
     ["he lent her money yesterday", "texts yesterday"],

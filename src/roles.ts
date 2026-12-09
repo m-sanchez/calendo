@@ -6,12 +6,15 @@ import {
   LABEL_NOUN,
   LISTED_WORD,
   MONTH,
+  NAMING_NOUN,
+  NAMING_VERB,
   ORDINAL_WORDS,
   TEN_WORDS,
   UNIT_WORDS,
   WD,
   ZONE_ABBREVIATION
 } from "./lexicon";
+import { DEFAULT_NAMED_DAYS } from "./holidays";
 import { namedDayRanges } from "./named-days";
 import { regExp } from "./pattern";
 
@@ -405,6 +408,55 @@ function capitalNames(text: string): string {
   return masked;
 }
 
+const NAMING_BEFORE = regExp(
+  `(?:\\b(?:${NAMING_VERB}|called|contact|user|subscriber|(?:the|a|an|his|her|their|its|my|our|your)\\s+${NAMING_NOUN})(?:\\s+(?:is|was|of))?\\s*:?|\\b(?:saved?|stored?|listed|filed|entered|kept|renamed)\\b[^.?!,]{0,40}?\\b(?:as|under))\\s+(?:the\\s+)?["“‘']?$`,
+  "i"
+);
+const DAY_BEFORE =
+  /\b(?:on|at|in|during|since|until|till|before|after|by|through|throughout|over|around|of|last|this|next|every|each)\s+(?:the\s+)?$/i;
+const NAME_NEXT = /^[\s-]+(\p{Lu}[\p{Ll}'’]+|\p{Lu}{2,})(?![\p{L}\p{N}])/u;
+const COUNTRY_CODES = new Set([
+  "UK",
+  "USA",
+  "UAE",
+  "KSA",
+  "EU",
+  ...DEFAULT_NAMED_DAYS.flatMap((day) =>
+    "byCountry" in day ? Object.keys(day.byCountry ?? {}) : []
+  )
+]);
+const NOT_NAME_CAPS = /^(?:[ap]m|ad|bc|bce|ce)$/i;
+
+/** A named day that names a contact, a group or a chat is part of that name. */
+function namedDayNames(text: string): string {
+  const spans = namedDayRanges(text);
+  if (!spans.length) return text;
+  const sentence = sentenceCase(text);
+  const { timeAt } = forms();
+  let masked = text;
+  for (const [from, to] of spans) {
+    const before = text.slice(0, from);
+    if (NAMING_BEFORE.test(before)) {
+      masked = blankAt(masked, from, to);
+      continue;
+    }
+    if (!sentence || !/^\p{Lu}/u.test(text.slice(from, to))) continue;
+    if (/^\s*$|[.?!:;(“"'‘]\s*$/.test(before) || DAY_BEFORE.test(before))
+      continue;
+    const word = NAME_NEXT.exec(text.slice(to))?.[1] ?? "";
+    if (
+      !word ||
+      NOT_A_NAME.test(word) ||
+      timeAt.test(word) ||
+      NOT_NAME_CAPS.test(word) ||
+      COUNTRY_CODES.has(word)
+    )
+      continue;
+    masked = blankAt(masked, from, to);
+  }
+  return masked;
+}
+
 const LEAD_WORDS = String.raw`contain(?:s|ed|ing)?|mentioning|(?<=\b(?:texts?|sms(?:es)?|msgs?|messages?|notes?|e-?mails?|chats?|posts?|comments?|captions?|replies|reply|status|voicemails?|records?|files?|documents?|reports?|anything|something|everything|ones?|that|which)\s+)mention(?:s|ed)?|quoting|matching|(?:that|which)\s+match(?:es)?|(?:that|which)\s+(?:literally\s+)?(?:say|says|said|read|reads)|literally\s+(?:say|says|said|saying|read|reads|reading)|(?:say|says|said|saying)\s+literally|(?<=\b(?:texts?|sms(?:es)?|msgs?|messages?|notes?|e-?mails?|chats?|posts?|comments?|captions?|replies|reply|status|voicemails?)\s+(?:(?:that|which)\s+(?:was|were|is|are)\s+)?)saying|(?:the|an?)\s+(?:exact\s+)?(?:words?|phrases?|keywords?|hashtags?|strings?|search\s+(?:terms?|strings?))|(?<!\b(?:during|in|of|for|over|throughout|this|that|whole|entire|end|start|beginning|middle)\s+)the\s+term|(?:with|including|using|having|has|have|had)\s+the\s+text|(?:with|having|has|had)\s+(?:the\s+)?(?:subject|title|caption|heading)(?:\s+line)?(?:\s+(?:of|is|was|reading))?|key\s*words?|search\s+(?:terms?|strings?)`;
 const SEARCH_LEAD = regExp(String.raw`\b(?:${LEAD_WORDS})\b\s*:?\s*`, "gi");
 const SPAN_STOP =
@@ -585,7 +637,7 @@ function marked(text: string, pattern: RegExp): string {
 }
 
 export function maskRoles(text: string): string {
-  let masked = thingNames(searchedText(text));
+  let masked = namedDayNames(thingNames(searchedText(text)));
   masked = capitalNames(masked);
   masked = marked(masked, IDIOM);
   masked = marked(masked, GAME_PART);
