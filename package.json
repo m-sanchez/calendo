@@ -36,6 +36,9 @@
   "license": "MIT",
   "author": "Miguel Sanchez",
   "main": "dist/index.js",
+  "bin": {
+    "calendo": "dist/cli.js"
+  },
   "types": "dist/index.d.ts",
   "exports": {
     ".": {
