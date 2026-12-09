@@ -55,6 +55,8 @@
     "build:docs": "node scripts/build-docs.js",
     "typecheck": "tsc --noEmit",
     "test": "jest",
+    "test:quick": "jest --testPathIgnorePatterns \"/test/(round[0-9]+|grid|words)\\.spec\\.ts$\"",
+    "check:package": "node scripts/check-package.js",
     "prepare": "npm run build",
     "format": "prettier --write ."
   },

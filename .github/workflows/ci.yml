@@ -35,7 +35,24 @@ jobs:
         run: npm test
       - name: Test without the generated suites, which run on Node 22
         if: matrix.node != 22
-        run: npm test -- --testPathIgnorePatterns "/test/(round[0-9]+|grid|words)\.spec\.ts$"
+        run: npm run test:quick
       - name: Check that docs/ matches the library and the README chart
         if: matrix.node == 22
         run: node scripts/check-docs.js
+
+  package:
+    name: Package on Node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [18, 20, 22]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm install
+      - name: Pack the package, install it in a new project and use it
+        run: npm run check:package

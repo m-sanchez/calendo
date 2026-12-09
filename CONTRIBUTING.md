@@ -26,9 +26,11 @@ You need Node 18 or later.
 ```bash
 npm install          # installs and builds dist/
 npm run typecheck    # TypeScript, strict
+npm run test:quick   # every suite but the generated ones, in a few minutes
 npm test             # the full suite; the generated suites take a while
 npm run build        # dist/ with type declarations
 npm run build:docs   # docs/calendo.js, the browser bundle the demo page runs
+npm run check:package # builds, packs, installs in a new project, checks require, import, types and the command
 ```
 
 Run one suite with `npx jest test/configuration.spec.ts`, and format with `npm run format`.
@@ -38,7 +40,7 @@ The demo page is static: open `docs/index.html` in a browser, or serve the `docs
 ## Pull requests
 
 - One rule or one fix per pull request, with its change to RULES.md and its tests.
-- `npm run typecheck` and `npm test` pass.
+- `npm run typecheck` and `npm test` pass. `npm run test:quick` is the fast check while you work; CI runs the same on Node 18 and 20.
 - English only for now. Another language starts with rules of its own.
 - No code comments by default; one short sentence where an invariant is not clear from the code.
 
