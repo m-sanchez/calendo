@@ -67,6 +67,58 @@ describe("The example in a question fits it and reads back to what it shows", ()
     }
   ));
 
+/** Madrid: the clock skips 02:00 on 29 March 2026 and repeats it on 25 October 2026. */
+const MADRID = "Europe/Madrid";
+const CHANGES = ["2026-03-29T10:00:00Z", "2026-10-25T10:00:00Z"];
+const HOURS: readonly (readonly [number, number])[] = [
+  [6, 12],
+  [22, 30],
+  [0, 3],
+  [1, 2],
+  [2, 6],
+  [2, 3],
+  [3, 4],
+  [23, 27]
+];
+
+describe("A suggestion across a change of the clock reads back to itself, or is not made", () =>
+  it.each(
+    CHANGES.flatMap((now) =>
+      HOURS.flatMap((hours) =>
+        ["calls this morning", "calls last night", "calls tonight"].map(
+          (text) => [text, now, hours] as const
+        )
+      )
+    )
+  )("%s at %s with hours %j", (text, now, hours) => {
+    const part = /morning/.test(text) ? "morning" : "night";
+    const conventions = { suggestions: { dayParts: { [part]: hours } } };
+    const asked = read(text, { now, timeZone: MADRID, conventions });
+    expect(asked.kind === "question" && asked.reason).toBe("part-of-day");
+    if (asked.kind !== "question") return;
+    const suggested = asked.suggestion;
+    const day = /last night/.test(text) ? -1 : 0;
+    const repeated = (hour: number): boolean =>
+      now.startsWith("2026-10-25") &&
+      day + Math.floor(hour / 24) === 0 &&
+      hour % 24 === 2;
+    const skippedWhole =
+      now.startsWith("2026-03-29") &&
+      day + Math.floor(hours[0] / 24) === 0 &&
+      hours[0] % 24 === 2 &&
+      hours[1] === hours[0] + 1;
+    if (hours.some(repeated) || skippedWhole) {
+      expect(suggested).toBeUndefined();
+      return;
+    }
+    expect(suggested?.start && suggested.end).toBeTruthy();
+    const [example] = examplesIn(asked);
+    const back = read(example, { now, timeZone: MADRID, conventions });
+    expect([example, back.kind === "period" && [back.start, back.end]]).toEqual(
+      [example, [suggested!.start, suggested!.end]]
+    );
+  }));
+
 describe("A part of a day suggests its own hours on its own day", () =>
   it.each([
     ["errors yesterday morning", "from 06:00 to 12:00 on 6 December 2026"],

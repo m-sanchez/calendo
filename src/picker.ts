@@ -65,8 +65,8 @@ function dayStart(instant: string, zone: string, days = 0): string {
   ).lower!.instant;
 }
 
-/** A local clock hour on the day that starts at `day`; 24 and later run on. */
-function hourOn(day: string, hour: number, zone: string): string {
+/** A clock hour on a day, 24 and up running on; none for an hour that repeats. */
+function hourOn(day: string, hour: number, zone: string): string | undefined {
   const civil = zones.civilAt(day, zone);
   const extra = Math.floor(hour / 24);
   const moved = new Date(
@@ -81,10 +81,18 @@ function hourOn(day: string, hour: number, zone: string): string {
     },
     zone
   );
-  return (
-    result.instants[0] ??
-    new Date(Date.parse(day) + hour * 3_600_000).toISOString()
+  if (result.status === "resolved") return result.instants[0];
+  if (result.status === "ambiguous") return undefined;
+  if (result.reason !== "nonexistent-local-clock")
+    return new Date(Date.parse(day) + hour * 3_600_000).toISOString();
+  const wall = Date.UTC(
+    moved.getUTCFullYear(),
+    moved.getUTCMonth(),
+    moved.getUTCDate(),
+    hour % 24
   );
+  const before = zones.offsetAt(new Date(wall - DAY_MS).toISOString(), zone);
+  return new Date(wall - before * 60_000).toISOString();
 }
 
 export function optionsFor(asked: Asked, read: Read): ExactPeriod[] {
@@ -228,12 +236,11 @@ function dayPartSuggestion(
       return undefined;
     const start = dayRead?.range.start ?? dayStart(now.toISOString(), zone);
     const [from, to] = conventions().suggestions.dayParts[part];
-    return suggestion(
-      hourOn(start, from, zone),
-      hourOn(start, to, zone),
-      zone,
-      true
-    );
+    const first = hourOn(start, from, zone);
+    const last = hourOn(start, to, zone);
+    return first && last && last > first
+      ? suggestion(first, last, zone, true)
+      : undefined;
   }
   return undefined;
 }

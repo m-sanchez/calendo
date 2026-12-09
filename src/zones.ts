@@ -5,10 +5,7 @@ import { weekStartIndex } from "./conventions";
 
 const momentZones = new Set<string>();
 
-/**
- * A moment in a zone. Labels are made with moment.tz, so it uses the same
- * pinned data as the periods, each zone loaded the first time it is used.
- */
+/** A moment in a zone from the pinned data, each zone loaded on first use. */
 export function inZone(input: moment.MomentInput, zone: string): moment.Moment {
   if (!momentZones.has(zone)) {
     momentZones.add(zone);
@@ -34,12 +31,11 @@ export function startOfUnit(
     .subtract((value.day() - weekStartIndex() + 7) % 7, "days");
 }
 
-/** An instant as local ISO time with its offset, for example 2026-05-06T00:00:00+02:00. */
+/** Local ISO time and offset, with milliseconds only when they are not zero. */
 export function localIso(instant: string, zone: string): string {
   const offset = Math.round(zones.offsetAt(instant, zone));
-  const wall = new Date(Date.parse(instant) + offset * 60_000)
-    .toISOString()
-    .slice(0, 19);
+  const shifted = new Date(Date.parse(instant) + offset * 60_000).toISOString();
+  const wall = shifted.slice(0, shifted.endsWith(".000Z") ? 19 : 23);
   const size = Math.abs(offset);
   return `${wall}${offset < 0 ? "-" : "+"}${String(Math.floor(size / 60)).padStart(2, "0")}:${String(size % 60).padStart(2, "0")}`;
 }
