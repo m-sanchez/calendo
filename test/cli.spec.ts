@@ -82,7 +82,10 @@ describe("the calendo command", () => {
 
   it.each([
     [["yesterday", "--zone", "Mars/Olympus"], "Unknown time zone"],
-    [["yesterday", "--now", "soon"], "now is not a valid date"],
+    [
+      ["yesterday", "--now", "soon"],
+      "is not an ISO 8601 date and time with an offset"
+    ],
     [["yesterday", "--country", "USA"], "country must be"],
     [["yesterday", "--zone"], "--zone needs a value"],
     [["yesterday", "--colour"], "Unknown option --colour"],

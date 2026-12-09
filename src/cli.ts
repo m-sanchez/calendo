@@ -7,7 +7,7 @@ const USAGE = `Usage: calendo [options] <text>
 Reads the dates in English text: a period, a question, or no date.
 
 Options:
-  --now <ISO>       the clock to read against (default: now)
+  --now <ISO>       the clock to read against, with Z or an offset (default: now)
   --zone <IANA>     the time zone, for example Europe/Paris (default: the system zone)
   --country <XX>    a two-letter country code, for names that differ by country
   --json            print the reading as JSON
