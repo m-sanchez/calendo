@@ -108,7 +108,7 @@ describe("A text past what one reading can cover stops with a CalendoError", () 
 });
 
 describe("A long run of blanks reads the same at any length, and the words keep it as typed", () =>
-  it.each([" ", "\t", "\n", " \n\t", "  "])("%j", (blank) => {
+  it.each([" ", "\t", "\n", " \n\t", "\u00a0 "])("%j", (blank) => {
     const readings = [65, 100, 1_000, 5_000].map((length) => {
       const run = repeat(blank, length);
       const reading = read(`calls on 3 May${run}2026 please`, OPTIONS);

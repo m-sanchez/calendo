@@ -148,7 +148,7 @@ const lengths = quick
 for (const [family, make] of Object.entries(FAMILIES))
   for (const length of lengths) {
     const text = make(length - TAIL.length) + TAIL;
-    // The text read before is of the same kind but another length, so nothing is cached for this one.
+    // Same kind, another length: the process is warm but has not read this text.
     const before = make(Math.floor(length * 0.9) - TAIL.length) + TAIL;
     const found = child(
       `${PRELUDE}

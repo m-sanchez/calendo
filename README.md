@@ -110,7 +110,7 @@ async function onReadDates(input: { text: string }, user: User) {
 }
 ```
 
-`User`, `askUser` (it shows the question and returns the option the user picked, if any) and `applyDateFilter` are placeholders for your own code, and the tool takes the shape your model's API expects. The dates the user sees come from `read`, not from text the model wrote, so a model that copies a date wrong cannot change them. The result depends only on the text, the clock and the time zone, which makes it easy to test, and its JSON Schema ships in the package as `calendo/schema`.
+`User`, `askUser` (it shows the question and returns the option the user picked, if any) and `applyDateFilter` are placeholders for your own code, and the tool takes the shape your model's API expects. The dates your app applies come from `read`, not from text the model wrote, so a model that copies a date wrong cannot change them. The result depends only on the text, the clock and the time zone, which makes it easy to test, and its JSON Schema ships in the package as `calendo/schema`.
 
 ## See it read
 
