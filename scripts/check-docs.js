@@ -1,7 +1,7 @@
 const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
 const { runInNewContext } = require("node:vm");
-const library = require("../dist");
+const library = require("../dist/index.cjs");
 
 const root = join(__dirname, "..");
 const docs = join(root, "docs");
