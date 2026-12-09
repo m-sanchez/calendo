@@ -1,3 +1,13 @@
+import {
+  HEBREW_MONTHS,
+  OTHER_CALENDARS,
+  type HebrewMonth,
+  type OtherCalendar
+} from "./calendars";
+import { DEFAULT_NAMED_DAYS } from "./holidays";
+
+export { DEFAULT_NAMED_DAYS };
+
 export type Weekday =
   | "sunday"
   | "monday"
@@ -25,11 +35,82 @@ export type HourSpan = readonly [number, number];
 /** A start hour and an end hour; an end of 24 or more runs into the next day. */
 export type HourWindow = readonly [number, number];
 
-export interface NamedDay {
+export type { HebrewMonth, OtherCalendar };
+
+interface NamedDayRule {
+  /** The names that mean the day, in any letter case; the first is shown. */
   readonly names: readonly string[];
+  /** Days added to the day the rule gives: -2 for Good Friday from Easter. */
+  readonly offset?: number;
+  /** Days the period lasts; "month" lasts the month of the other calendar. */
+  readonly length?: number | "month";
+  /** The named day the period lasts through, by one of its names. */
+  readonly through?: string;
+  /** Moves the day when it falls on a weekday: King's Day before a Sunday. */
+  readonly shift?: { readonly on: Weekday; readonly days: number };
+  /** The first year the rule holds; earlier years are asked about. */
+  readonly since?: number;
+  /** Years the day did not follow its rule; they are asked about. */
+  readonly except?: readonly number[];
+  /** How a period's rule describes the day; made from the rule if left out. */
+  readonly description?: string;
+}
+
+/** A day with a fixed date, such as 25 December. */
+export interface FixedNamedDay extends NamedDayRule {
   readonly month: number;
   readonly day: number;
 }
+
+/**
+ * The nth weekday of a month: nth 1 to 5 count from its first day, or from
+ * `day`; -1 to -5 count back from its end, or from before `day`.
+ */
+export interface WeekdayNamedDay extends NamedDayRule {
+  readonly month: number;
+  readonly weekday: Weekday;
+  readonly nth: number;
+  readonly day?: number;
+}
+
+/** A day counted from Western or Orthodox Easter Sunday with `offset`. */
+export interface EasterNamedDay extends NamedDayRule {
+  readonly easter: "western" | "orthodox";
+}
+
+/** A day counted from another named day with `offset`. */
+export interface RelativeNamedDay extends NamedDayRule {
+  readonly after: string;
+}
+
+/** A day of another calendar; Hebrew months go by name. */
+export interface CalendarNamedDay extends NamedDayRule {
+  readonly calendar: OtherCalendar;
+  readonly month: number | HebrewMonth;
+  readonly day: number;
+}
+
+/** A name that means different days, each given by one of its names. */
+export interface SharedName {
+  readonly names: readonly string[];
+  /**
+   * The day each country means, the most used first: "*" for no country set
+   * and any other country, null where it can only be asked.
+   */
+  readonly byCountry?: Readonly<Record<string, string | null>>;
+  /** Days the name can mean in every country, asked between. */
+  readonly oneOf?: readonly string[];
+}
+
+/** A named day with a rule for its date. */
+export type DatedNamedDay =
+  | FixedNamedDay
+  | WeekdayNamedDay
+  | EasterNamedDay
+  | RelativeNamedDay
+  | CalendarNamedDay;
+
+export type NamedDay = DatedNamedDay | SharedName;
 
 export interface FiscalYear {
   readonly startMonth: number;
@@ -56,6 +137,8 @@ export interface Conventions {
   readonly workingDays?: readonly Weekday[];
   readonly fiscalYear?: FiscalYear;
   readonly namedDays: readonly NamedDay[];
+  /** ISO 3166-1 alpha-2, for example "US": settles names that differ by country. */
+  readonly country?: string;
   readonly suggestions: Suggestions;
 }
 
@@ -68,57 +151,6 @@ export interface ConventionsInput
     }
   >;
 }
-
-export const DEFAULT_NAMED_DAYS: readonly NamedDay[] = [
-  { names: ["new year's day"], month: 1, day: 1 },
-  { names: ["new year's eve"], month: 12, day: 31 },
-  { names: ["christmas day", "xmas day"], month: 12, day: 25 },
-  { names: ["christmas eve", "xmas eve"], month: 12, day: 24 },
-  { names: ["boxing day"], month: 12, day: 26 },
-  {
-    names: ["saint valentine's day", "st. valentine's day", "valentine's day"],
-    month: 2,
-    day: 14
-  },
-  { names: ["hallowe'en"], month: 10, day: 31 },
-  {
-    names: ["saint patrick's day", "st. patrick's day", "st. paddy's day"],
-    month: 3,
-    day: 17
-  },
-  { names: ["juneteenth"], month: 6, day: 19 },
-  { names: ["bastille day"], month: 7, day: 14 },
-  { names: ["anzac day"], month: 4, day: 25 },
-  { names: ["australia day"], month: 1, day: 26 },
-  { names: ["waitangi day"], month: 2, day: 6 },
-  { names: ["earth day"], month: 4, day: 22 },
-  { names: ["epiphany"], month: 1, day: 6 },
-  {
-    names: ["the first day of kwanzaa", "first day of kwanzaa"],
-    month: 12,
-    day: 26
-  },
-  { names: ["leap day"], month: 2, day: 29 },
-  {
-    names: [
-      "india's independence day",
-      "indian independence day",
-      "independence day of india"
-    ],
-    month: 8,
-    day: 15
-  },
-  {
-    names: [
-      "india's republic day",
-      "indian republic day",
-      "republic day of india"
-    ],
-    month: 1,
-    day: 26
-  },
-  { names: ["gandhi jayanti"], month: 10, day: 2 }
-];
 
 export const DEFAULT_CONVENTIONS: Conventions = {
   weekStart: "monday",
@@ -216,13 +248,13 @@ export function conventionsOf(input: ConventionsInput = {}): Conventions {
       validDate(merged.fiscalYear.startMonth, merged.fiscalYear.startDay ?? 1),
       "fiscalYear must start on a valid month and day"
     );
-  for (const named of merged.namedDays)
+  if (merged.country !== undefined)
     check(
-      named.names.length > 0 &&
-        named.names.every((name) => /\p{L}/u.test(name)) &&
-        validDate(named.month, named.day),
-      `namedDays entry ${named.names.join(", ")} needs a name and a valid date`
+      typeof merged.country === "string" &&
+        /^[A-Za-z]{2}$/.test(merged.country),
+      `country must be a two-letter ISO 3166-1 code such as "US", not ${String(merged.country)}`
     );
+  checkNamedDays(merged.namedDays);
   const s = merged.suggestions;
   check(
     isHour(s.monthThirds[0], 31) &&
@@ -240,7 +272,106 @@ export function conventionsOf(input: ConventionsInput = {}): Conventions {
       isHour(from, 23) && Number.isInteger(to) && to > from && to <= from + 24,
       `suggestions.dayParts.${part} must be a start hour and a later end hour`
     );
-  return merged;
+  if (merged.country === undefined) return merged;
+  const country = merged.country.toUpperCase();
+  return { ...merged, country: country === "UK" ? "GB" : country };
+}
+
+/** Names compare without case, full stops, apostrophes or hyphens. */
+export const nameKey = (name: string): string =>
+  name
+    .toLowerCase()
+    .replace(/[.'’]/g, "")
+    .replace(/[\s-]+/g, " ")
+    .trim();
+
+const isWhole = (value: unknown, min: number, max: number): boolean =>
+  Number.isInteger(value) &&
+  (value as number) >= min &&
+  (value as number) <= max;
+
+/** A name shared by several days, rather than a day with a rule. */
+export const isSharedName = (named: NamedDay): named is SharedName =>
+  "byCountry" in named || "oneOf" in named;
+
+function checkNamedDays(list: readonly NamedDay[]): void {
+  check(Array.isArray(list), "namedDays must be a list");
+  const days = new Map<string, NamedDay>();
+  for (const named of list)
+    if (!isSharedName(named))
+      for (const name of named.names ?? []) days.set(nameKey(name), named);
+  const known = (name: unknown): boolean =>
+    typeof name === "string" && days.has(nameKey(name));
+  for (const named of list) {
+    const label = `namedDays entry ${(named.names ?? []).join(", ")}`;
+    check(
+      Array.isArray(named.names) &&
+        named.names.length > 0 &&
+        named.names.every(
+          (name) => typeof name === "string" && /\p{L}/u.test(name)
+        ),
+      `${label} needs a name`
+    );
+    if (isSharedName(named)) {
+      const countries = Object.entries(named.byCountry ?? {});
+      check(
+        countries.every(
+          ([code, day]) =>
+            /^(?:[A-Z]{2}|\*)$/.test(code) && (day === null || known(day))
+        ) && (named.oneOf ?? []).every(known),
+        `${label} must name days of the list by two-letter country codes`
+      );
+      check(
+        countries.length + (named.oneOf?.length ?? 0) > 0,
+        `${label} needs byCountry or oneOf`
+      );
+      continue;
+    }
+    const valid =
+      "calendar" in named
+        ? OTHER_CALENDARS.includes(named.calendar) &&
+          isWhole(named.day, 1, 30) &&
+          (named.calendar === "hebrew"
+            ? HEBREW_MONTHS.includes(named.month as HebrewMonth)
+            : isWhole(named.month, 1, 12))
+        : "easter" in named
+          ? named.easter === "western" || named.easter === "orthodox"
+          : "after" in named
+            ? known(named.after)
+            : "weekday" in named
+              ? isWhole(named.month, 1, 12) &&
+                WEEKDAY_NAMES.includes(named.weekday) &&
+                (isWhole(named.nth, 1, 5) || isWhole(named.nth, -5, -1)) &&
+                (named.day === undefined || validDate(named.month, named.day))
+              : validDate(named.month, named.day);
+    check(valid, `${label} needs a valid rule`);
+    check(
+      (named.offset === undefined || isWhole(named.offset, -366, 366)) &&
+        (named.length === undefined ||
+          isWhole(named.length, 1, 366) ||
+          (named.length === "month" && "calendar" in named)) &&
+        (named.through === undefined || known(named.through)) &&
+        (named.shift === undefined ||
+          (WEEKDAY_NAMES.includes(named.shift.on) &&
+            isWhole(named.shift.days, -6, 6))) &&
+        (named.since === undefined || Number.isInteger(named.since)) &&
+        (named.except === undefined ||
+          named.except.every((year) => Number.isInteger(year))),
+      `${label} has an invalid offset, length, through, shift, since or except`
+    );
+  }
+  for (const named of list) {
+    const seen = new Set<NamedDay>();
+    let next: NamedDay | undefined = named;
+    while (next && !isSharedName(next) && "after" in next) {
+      check(
+        !seen.has(next),
+        `namedDays entry ${named.names[0]} refers to itself`
+      );
+      seen.add(next);
+      next = days.get(nameKey(next.after));
+    }
+  }
 }
 
 let active: Conventions = DEFAULT_CONVENTIONS;

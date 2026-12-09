@@ -231,7 +231,9 @@ export type TimeWordDecision =
       readonly alone: boolean;
     }
   | { readonly kind: "now" }
-  | { readonly kind: "none" };
+  | { readonly kind: "none" }
+  /** A holiday of the default named days: read through them, asked without them. */
+  | { readonly kind: "named"; readonly alone: boolean };
 
 type AskReason = Extract<TimeWordDecision, { kind: "ask" }>["reason"];
 
@@ -245,6 +247,8 @@ const readAs = (as: string, words: string) =>
   listed({ kind: "read", as }, words);
 const asked = (reason: AskReason, alone: boolean, words: string) =>
   listed({ kind: "ask", reason, alone }, words);
+const named = (alone: boolean, words: string) =>
+  listed({ kind: "named", alone }, words);
 
 export const TIME_WORDS: ReadonlyMap<string, TimeWordDecision> = new Map([
   ...unit("second", "second|seconds|secs"),
@@ -303,8 +307,9 @@ export const TIME_WORDS: ReadonlyMap<string, TimeWordDecision> = new Map([
   ...asked(
     "named-period",
     false,
-    "spring|summer|autumn|fall|winter|holiday|lent|advent|carnival|recess"
+    "spring|summer|autumn|fall|winter|holiday|recess"
   ),
+  ...named(false, "lent|advent"),
   ...asked(
     "named-period",
     true,
@@ -313,7 +318,11 @@ export const TIME_WORDS: ReadonlyMap<string, TimeWordDecision> = new Map([
   ...asked(
     "named-period",
     true,
-    "christmas|christmastime|yuletide|easter|eastertide|holy week|good friday|easter monday|easter sunday|whitsun|pentecost|passover|pesach|hanukkah|chanukah|hannukah|rosh hashanah|yom kippur|sukkot|purim|diwali|deepavali|navratri|ramadan|ramzan|eid|eid al-fitr|eid al-adha|hajj|muharram|ashura|chinese new year|lunar new year|thanksgiving|labor day|labour day|memorial day|independence day|presidents day|black friday|cyber monday|mardi gras|shrove tuesday|pancake day|mother's day|father's day|new year|new years|hogmanay|kwanzaa|bonfire night|canada day"
+    "christmas|christmastime|yuletide|easter|eastertide|whitsun|diwali|deepavali|navratri|hajj|muharram|new year|new years|carnival|holi|dussehra|dasara|durga puja|ganesh chaturthi|janmashtami|raksha bandhan|makar sankranti|pongal|onam|vaisakhi|baisakhi|vesak|wesak|buddha purnima|qingming|tomb sweeping day|tet|nowruz|norooz|twelfth night"
+  ),
+  ...named(
+    true,
+    "holy week|good friday|easter monday|easter sunday|pentecost|passover|pesach|hanukkah|chanukah|hannukah|rosh hashanah|yom kippur|sukkot|purim|ramadan|ramzan|eid|eid al-fitr|eid al-adha|ashura|chinese new year|lunar new year|thanksgiving|labor day|labour day|memorial day|independence day|presidents day|black friday|cyber monday|mardi gras|shrove tuesday|pancake day|mother's day|father's day|hogmanay|kwanzaa|bonfire night|canada day"
   ),
   ...asked(
     "part-of-day",

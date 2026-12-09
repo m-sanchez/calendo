@@ -700,10 +700,12 @@ describe("Ask one precise question, round 3c rows", () => {
   row("A named day or season", [
     ["Calls at Christmas", { ask: "named-period" }],
     ["Contacts during Easter", { ask: "named-period" }],
-    ["Calls at Eid al-Fitr", { ask: "named-period" }],
+    ["Calls at Eid al-Fitr", days("2026-03-20", "2026-03-20")],
     ["Locations over the summer", { ask: "named-period" }],
     ["Calls over New Year", { ask: "named-period" }],
-    ["Contacts during Ramadan", { ask: "hijri" }]
+    ["Contacts during Ramadan", days("2026-02-18", "2026-03-19")],
+    ["Calls on Thanksgiving", { ask: "country" }],
+    ["Calls at Eid", { ask: "named-period" }]
   ]);
   row("The first or last week of a month", [
     [

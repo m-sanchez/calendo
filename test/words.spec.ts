@@ -96,6 +96,27 @@ describe("Every word of the list ends in its decision", () => {
     expect(reading?.kind).toBe("question");
   });
 
+  it.each(entries("named"))(
+    "%s reads through the named days, and asks without them",
+    (word, decision) => {
+      if (decision.kind !== "named") return;
+      const frames: readonly Frame[] = [
+        ...(decision.alone ? [ALONE] : []),
+        (said) => `last ${said}`,
+        (said) => `this ${said}`,
+        (said) => `next ${said}`
+      ];
+      for (const frame of frames)
+        for (const carrier of CARRIERS) {
+          expect(outcome(carrier(frame(word)))).toMatch(/^(?!none|ask unread)/);
+          const without = readText(carrier(frame(word)), ZONE, CLOCK, IN_VIEW, {
+            namedDays: []
+          });
+          expect(without?.kind).toBe("question");
+        }
+    }
+  );
+
   it.each(entries("now"))("%s is the request clock", (word) => {
     for (const carrier of CARRIERS.slice(0, 2))
       expect(outcome(carrier(word))).toBe(

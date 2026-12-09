@@ -28,6 +28,7 @@ function timeForm(word: string): string | undefined {
         ? `the last 3 ${word}`
         : `last ${word}`;
     case "ask":
+    case "named":
       return decision.alone ? word : `last ${word}`;
   }
 }

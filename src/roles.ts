@@ -12,8 +12,13 @@ import {
   WD,
   ZONE_ABBREVIATION
 } from "./lexicon";
+import { namedDayRanges } from "./named-days";
 
 const blank = (found: string): string => " ".repeat(found.length);
+
+/** A named day whose name runs on past the time word: "Spring Festival". */
+const inNamedDay = (text: string, from: number, to: number): boolean =>
+  namedDayRanges(text).some(([start, end]) => start <= from && end > to);
 
 const blankAt = (text: string, from: number, to: number): string =>
   to > from
@@ -144,6 +149,12 @@ const THING = `(?:${[
   "concerts?",
   "gigs?",
   "festivals?",
+  "agreements?",
+  "accords?",
+  "treat(?:y|ies)",
+  "massacres?",
+  "uprisings?",
+  "offensives?",
   "fairs?",
   "parades?",
   "carols?",
@@ -328,6 +339,7 @@ function thingNames(text: string): string {
       if ((!groups.lead || verb) && OBJECT_AHEAD.test(ahead)) continue;
       const from = match.index + (groups.lead?.length ?? 0);
       if (COUNT_BEFORE.test(text.slice(0, from))) continue;
+      if (inNamedDay(text, from, from + (groups.time?.length ?? 0))) continue;
       masked = blankAt(masked, from, from + (groups.time?.length ?? 0));
     }
   return masked;
@@ -367,6 +379,7 @@ function capitalNames(text: string): string {
     const at = match.index + match[0].length;
     const after = text.slice(at).replace(/^[\s-]+/, "");
     if (NOT_A_NAME.test(name) || timeAt.test(after)) continue;
+    if (inNamedDay(text, match.index, at)) continue;
     if (/^\s+time\b/i.test(after.slice(name.length))) continue;
     const before = text.slice(0, match.index);
     const named = thing.test(name);
@@ -394,7 +407,7 @@ function capitalNames(text: string): string {
 const LEAD_WORDS = String.raw`contain(?:s|ed|ing)?|mentioning|(?<=\b(?:texts?|sms(?:es)?|msgs?|messages?|notes?|e-?mails?|chats?|posts?|comments?|captions?|replies|reply|status|voicemails?|records?|files?|documents?|reports?|anything|something|everything|ones?|that|which)\s+)mention(?:s|ed)?|quoting|matching|(?:that|which)\s+match(?:es)?|(?:that|which)\s+(?:literally\s+)?(?:say|says|said|read|reads)|literally\s+(?:say|says|said|saying|read|reads|reading)|(?:say|says|said|saying)\s+literally|(?<=\b(?:texts?|sms(?:es)?|msgs?|messages?|notes?|e-?mails?|chats?|posts?|comments?|captions?|replies|reply|status|voicemails?)\s+(?:(?:that|which)\s+(?:was|were|is|are)\s+)?)saying|(?:the|an?)\s+(?:exact\s+)?(?:words?|phrases?|keywords?|hashtags?|strings?|search\s+(?:terms?|strings?))|(?<!\b(?:during|in|of|for|over|throughout|this|that|whole|entire|end|start|beginning|middle)\s+)the\s+term|(?:with|including|using|having|has|have|had)\s+the\s+text|(?:with|having|has|had)\s+(?:the\s+)?(?:subject|title|caption|heading)(?:\s+line)?(?:\s+(?:of|is|was|reading))?|key\s*words?|search\s+(?:terms?|strings?)`;
 const SEARCH_LEAD = new RegExp(String.raw`\b(?:${LEAD_WORDS})\b\s*:?\s*`, "gi");
 const SPAN_STOP =
-  /[,;:?!()“”«»]|(?<!\b(?:st|mr|mrs|ms|dr|no|vs|ave|rd|approx))\.(?=\s|$)|\s(?=(?:literally|verbatim|word\s+for\s+word|exact(?:ly)?\s+match(?:es|ing)?|(?:as\s+an?\s+)?exact\s+(?:phrase|string)|in\s+quotes|case[\s-]sensitive)\b)|\s(?=(?:(?:that|which|and)\s+(?:were|was|are|is|had\s+been|have\s+been|got)\s+)?(?:sent|received|dated|logged|recorded|posted|exchanged|delivered|written|created|saved|stored)\b)/i;
+  /[,;:?!()“”«»]|(?<!\b(?:st|mr|mrs|ms|dr|jr|sr|no|vs|ave|rd|approx))\.(?=\s|$)|\s(?=(?:literally|verbatim|word\s+for\s+word|exact(?:ly)?\s+match(?:es|ing)?|(?:as\s+an?\s+)?exact\s+(?:phrase|string)|in\s+quotes|case[\s-]sensitive)\b)|\s(?=(?:(?:that|which|and)\s+(?:were|was|are|is|had\s+been|have\s+been|got)\s+)?(?:sent|received|dated|logged|recorded|posted|exchanged|delivered|written|created|saved|stored)\b)/i;
 const RECORDS_AHEAD =
   /^(?:(?:the|all|any|every|his|her|their|those|these|some)\s+)?(?:calls?|texts?|sms|messages?|records?|entries|logs?|data|pings?|locations?|events?|sessions?|e-?mails?|files?|photos?|contacts?|transactions?|payments?|items?|rows?)\b/i;
 const TRAILING =
@@ -520,6 +533,12 @@ function people(text: string): string {
     if (groups.name && DATE_PART_AHEAD.test(text.slice(end))) continue;
     const at = groups.name ? end - word.length : match.index;
     if (groups.lead && TEMPORAL_BEFORE.test(text.slice(0, at))) continue;
+    if (
+      namedDayRanges(text).some(
+        ([start, stop]) => start <= at && stop >= at + word.length
+      )
+    )
+      continue;
     mark(at, at + word.length);
   }
   if (sentenceCase(text))
@@ -528,6 +547,8 @@ function people(text: string): string {
     )) {
       const before = text.slice(0, match.index);
       if (!before.trim() || /[.?!]\s*$/.test(before)) continue;
+      if (inNamedDay(text, match.index, match.index + match[0].length - 1))
+        continue;
       if (
         /\b(?:at|in|on|during|before|after|until|till|since|around|by|through|throughout|over|this|last|next|every|each|early|late|mid|of|the|that|same|towards?)\s+$/i.test(
           before

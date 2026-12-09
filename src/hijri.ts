@@ -66,12 +66,16 @@ export function hijriMention(text: string): HijriMention | undefined {
       continue;
     const day = named[1] ? Number(named[1]) : undefined;
     const year = named[2] ? Number(named[2]) : undefined;
+    const hijriYear = year !== undefined && year >= 1300 && year <= 1600;
+    // Ramadan with no Hijri day or year is the holiday, read as a named day.
+    if (month === 9 && day === undefined && !hijriYear) continue;
     const gregorian =
       day !== undefined && year !== undefined
         ? umalquraDay(year, month, day)
         : undefined;
     return { span: named[0].trim(), ...(gregorian ? { gregorian } : {}) };
   }
-  const marked = /\b\d{3,4}\s*AH\b|\bAH\s*\d{3,4}\b|\bhijri\b/i.exec(text);
+  const marked =
+    /\b\d{3,4}\s*AH\b|\bAH\s*\d{3,4}\b|\bhijri\b(?!\s+new\s+year)/i.exec(text);
   return marked ? { span: marked[0].trim() } : undefined;
 }

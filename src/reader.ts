@@ -49,6 +49,13 @@ import {
 import type { Civil } from "./civil";
 import { configuredForms } from "./configured-forms";
 import { conventions, conventionsKey, weekStartIndex } from "./conventions";
+import {
+  namedDayForms,
+  namedDayRanges,
+  startsWithNamedDay,
+  type NamedDayForce,
+  type NamedDayIssue
+} from "./named-days";
 
 export type Precision = "second" | "minute" | "day" | "week" | "month" | "year";
 
@@ -92,7 +99,8 @@ export type QuestionReason =
   | "part-of-period"
   | "alternatives"
   | "time-zone"
-  | "name-or-day";
+  | "name-or-day"
+  | "country";
 
 export type Outcome =
   | {
@@ -105,6 +113,11 @@ export type Outcome =
       readonly span: string;
       readonly reason: QuestionReason;
       readonly choices?: readonly string[];
+      /** Readings already read, for choices that are not text to read again. */
+      readonly offered?: readonly {
+        readonly label: string;
+        readonly range: CalendarRange;
+      }[];
     };
 
 export interface ContextRange {
@@ -576,8 +589,8 @@ function comparedBaseline(typed: string): boolean {
   const baseline = BASELINE_RE.exec(typed);
   if (!baseline || CHAINED_BEFORE_RE.test(typed.slice(0, baseline.index)))
     return false;
-  if (TIME_AFTER_RE.test(typed.slice(baseline.index + baseline[0].length)))
-    return false;
+  const rest = typed.slice(baseline.index + baseline[0].length);
+  if (TIME_AFTER_RE.test(rest) || startsWithNamedDay(rest)) return false;
   const before = baseline.index + baseline[0].search(/\bbefore\b/i);
   return EVENT_RE.exec(typed.slice(before))?.index !== 0;
 }
@@ -618,6 +631,7 @@ const DATE_TITLE_RE = new RegExp(
 
 /** A weekday or month used as a name, or as part of a brand. */
 function maskNames(text: string): string {
+  const named = namedDayRanges(text);
   return text
     .replace(BRAND_RE, (found) => " ".repeat(found.length))
     .replace(NAME_AFTER_WORD_RE, (found) => " ".repeat(found.length))
@@ -626,6 +640,8 @@ function maskNames(text: string): string {
         text.slice(offset + found.length)
       );
       if (!next || !/^[A-Z]/.test(found)) return found;
+      if (named.some(([from, to]) => from <= offset && offset < to))
+        return found;
       if (
         /^\s+(?:\p{Lu}[\p{L}'’]+\s+){1,2}time\b/u.test(
           text.slice(offset + found.length)
@@ -6723,9 +6739,16 @@ function listedLeftover(
   nothingRead: boolean
 ): Leftover | undefined {
   for (const match of rest.matchAll(LISTED_RE)) {
-    const decision = timeWordDecision(match[0]);
-    if (!decision || decision.kind === "none" || decision.kind === "read")
-      continue;
+    const found = timeWordDecision(match[0]);
+    if (!found || found.kind === "none" || found.kind === "read") continue;
+    const decision =
+      found.kind === "named"
+        ? {
+            kind: "ask" as const,
+            reason: "named-period" as const,
+            alone: found.alone
+          }
+        : found;
     const to = match.index + match[0].length;
     const before = text.slice(0, match.index);
     const after = text.slice(to);
@@ -6825,13 +6848,48 @@ function unknownUnit(
   return undefined;
 }
 
+/** A named day asked about: each reading it may have, read in the whole text. */
+function namedDayQuestion(
+  issue: NamedDayIssue,
+  typed: string,
+  read: (force: NamedDayForce) => Outcome | undefined
+): Outcome {
+  const said = typed.slice(issue.from, issue.to).trim();
+  const name = typed.slice(issue.at, issue.atEnd);
+  const offered: { label: string; range: CalendarRange }[] = [];
+  let clause: string | undefined;
+  issue.options.forEach((option, pick) => {
+    const reading = read({ at: issue.at, pick });
+    if (reading?.status !== "resolved") return;
+    clause ??= reading.clause;
+    const where = reading.clause.indexOf(name);
+    const shown =
+      where < 0
+        ? option.label
+        : `${reading.clause.slice(0, where)}${option.label}${reading.clause.slice(where + name.length)}`;
+    offered.push({
+      label: `${shown.replace(/^(?:on|in|at|during|over|for|throughout)\s+/i, "")}, ${reading.range.label}`,
+      range: reading.range
+    });
+  });
+  return {
+    status: "clarify",
+    span: clause ?? said,
+    reason: issue.reason,
+    ...(offered.length
+      ? { choices: offered.map((entry) => entry.label), offered }
+      : {})
+  };
+}
+
 function readOutcome(
   original: string,
   zone: string,
   referenceClock: Date,
   inView?: ContextRange,
   probeZone?: string,
-  sink?: { ask?: Outcome; framed?: boolean }
+  sink?: { ask?: Outcome; framed?: boolean },
+  force?: NamedDayForce
 ): Outcome | undefined {
   if (
     original.length > 4000 ||
@@ -6845,7 +6903,14 @@ function readOutcome(
   if (!quoted.balanced) return undefined;
   const typed = quoted.masked;
   const visible = maskRoles(typed);
-  const hijri = hijriMention(visible);
+  const namedSpans = namedDayRanges(visible);
+  const hijri = hijriMention(
+    namedSpans.reduce(
+      (text, [from, to]) =>
+        text.slice(0, from) + " ".repeat(to - from) + text.slice(to),
+      visible
+    )
+  );
   if (hijri)
     return clarifyOf(
       hijri.span,
@@ -6868,9 +6933,59 @@ function readOutcome(
     );
   if (everyDay) return clarifyOf(everyDay[0], "several-dates");
   const corrected: Correction[] = [];
+  const today = calendarZones.civilAt(referenceClock.toISOString(), zone);
+  const dayContext: Context = { zone, clock: referenceClock, today };
+  let namedIssue: NamedDayIssue | undefined;
   const respelled = respellDates(
-    correctDateWords(unchanged(maskNames(maskNonDates(visible))), corrected)
+    correctDateWords(
+      unchanged(
+        namedSpans.reduce(
+          (text, [from, to]) =>
+            text.slice(0, from) + visible.slice(from, to) + text.slice(to),
+          maskNames(maskNonDates(visible))
+        )
+      ),
+      corrected,
+      (source) => {
+        const found = namedDayForms(
+          source,
+          {
+            today,
+            dayAt: (after) => {
+              const words = after.trim().split(/\s+/).slice(0, 6);
+              for (let count = words.length; count > 0; count--) {
+                const day = readDay(
+                  words
+                    .slice(0, count)
+                    .join(" ")
+                    .replace(/[,.;:?!]+$/, ""),
+                  dayContext
+                );
+                if (isDay(day)) return day.civil;
+              }
+              return undefined;
+            },
+            ...(force ? { force } : {})
+          },
+          corrected
+        );
+        namedIssue = found.issue;
+        return found.rewritten;
+      }
+    )
   );
+  if (namedIssue)
+    return namedDayQuestion(namedIssue, typed, (chosen) =>
+      readOutcome(
+        original,
+        zone,
+        referenceClock,
+        inView,
+        probeZone,
+        undefined,
+        chosen
+      )
+    );
   if (respelled.doubtful) return clarifyOf(respelled.doubtful, "unread");
   const sameHour = SAME_HOUR_PART_RE.exec(respelled.rewritten.text);
   if (sameHour)
@@ -6883,7 +6998,6 @@ function readOutcome(
       ),
       "part-of-day"
     );
-  const today = calendarZones.civilAt(referenceClock.toISOString(), zone);
   const base = {
     zone: probeZone ?? zone,
     clock: new Date(Math.floor(referenceClock.getTime() / 1000) * 1000),
@@ -6941,8 +7055,11 @@ function readOutcome(
   }
   const quoteMatch = (match: RegExpExecArray): string =>
     quote(match.index, match.index + match[0].length);
-  const readAs = [...corrected, ...respelled.corrections]
-    .map(({ from, to }) => `"${from}" read as "${to}"`)
+  const readAs = ([...corrected, ...respelled.corrections] as Correction[])
+    .map(
+      ({ from, to, note }) =>
+        `"${from}" read as "${to}"${note ? `; ${note}` : ""}`
+    )
     .join(", ");
   const otherDay =
     /\bthe\s+(\p{L}{3,6})\s+(?:day|night|week|evening|morning)\b/iu.exec(text);
@@ -6985,7 +7102,10 @@ function readOutcome(
         `${original.slice(0, atNow)}right now${original.slice(atNow + said.length)}`,
         zone,
         referenceClock,
-        inView
+        inView,
+        undefined,
+        undefined,
+        force
       );
       if (reread?.status === "resolved")
         return {
@@ -7126,7 +7246,9 @@ function readOutcome(
       zone,
       referenceClock,
       inView,
-      farZone(zone, referenceClock)
+      farZone(zone, referenceClock),
+      undefined,
+      force
     );
     const value = only.reading.value;
     if (
@@ -7273,7 +7395,13 @@ export function questionText(
         ? `${span} can mean more than one weekend: ${choices}. Which weekend do you mean?`
         : `${span} can mean the weekend just past or the coming one. Which weekend do you mean? ${EXAMPLE}`;
     case "named-period":
-      return `${span} names a holiday or season whose dates are not fixed here, so no period is assumed. Which dates do you mean? ${EXAMPLE}`;
+      return choices
+        ? `${span} can mean ${choices}. Which do you mean?`
+        : `${span} names a holiday or season whose dates are not fixed here, so no period is assumed. Which dates do you mean? ${EXAMPLE}`;
+    case "country":
+      return choices
+        ? `${span} falls on a different day in different countries: ${choices}. Which do you mean?`
+        : `${span} falls on a different day in different countries. Which dates do you mean? ${EXAMPLE}`;
     case "month-week":
       return choices
         ? `${span} can mean the first seven days or a ${weekSpanText()} week: ${choices}. Which do you mean?`

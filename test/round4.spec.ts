@@ -1704,7 +1704,11 @@ describe("Every line of the first batch that round 3d did not get right", () => 
     ],
     [
       "during Ramdan what contacts appear only on the spare sim",
-      { ask: "hijri" }
+      {
+        from: "2026-02-17T23:00:00.000Z",
+        to: "2026-03-19T23:00:00.000Z",
+        precision: "day"
+      }
     ],
     [
       "Which sites did he open over the six hours up to now please?",
@@ -4414,7 +4418,14 @@ describe("Every example of the rules file", () => {
     ["calls recentley", { ask: "vague-period" }],
     ["calls arond march", { ask: "vague-period" }],
     ["calls on weeknds", { ask: "several-dates" }],
-    ["calls during Ramdan", { ask: "hijri" }],
+    [
+      "calls during Ramdan",
+      {
+        from: "2026-02-17T23:00:00.000Z",
+        to: "2026-03-19T23:00:00.000Z",
+        precision: "day"
+      }
+    ],
     ["attachment Last Friday.wav", "none"],
     ["Is 2026-05-06.csv in the attachments", "none"],
     ["the file called Q1 report", "none"],

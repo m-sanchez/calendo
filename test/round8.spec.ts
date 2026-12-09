@@ -276,7 +276,12 @@ const ASKING: Readonly<Record<QuestionReason, readonly string[]>> = {
   "invalid-date": ["calls on 31 April 2025", "texts on 29 Feb 2025"],
   unread: ["calls 2024"],
   weekend: ["calls this weekend", "texts over the weekend"],
-  "named-period": ["calls at Christmas", "texts over the summer"],
+  "named-period": [
+    "calls at Christmas",
+    "texts over the summer",
+    "texts at Eid"
+  ],
+  country: ["calls on Thanksgiving", "texts on Independence Day 2025"],
   "month-week": ["calls in the first week of May"],
   "part-of-period": ["calls at the end of May", "mid April texts"],
   alternatives: ["three weeks or maybe four weeks ago"],

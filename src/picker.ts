@@ -89,6 +89,18 @@ function hourOn(day: string, hour: number, zone: string): string {
 }
 
 export function optionsFor(asked: Asked, read: Read): ExactPeriod[] {
+  if (asked.offered)
+    return asked.offered.map(({ label, range }) => ({
+      start: range.start,
+      end: range.endExclusive,
+      local: {
+        start: localIso(range.start, range.zone),
+        end: localIso(range.endExclusive, range.zone),
+        timeZone: range.zone
+      },
+      precision: range.precision,
+      label
+    }));
   const periods: ExactPeriod[] = [];
   for (const choice of asked.choices ?? []) {
     const found = resolved(read(choice));

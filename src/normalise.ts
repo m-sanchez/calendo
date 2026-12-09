@@ -10,7 +10,7 @@ import {
   timeWordDecision
 } from "./lexicon";
 import { editDistance } from "./spelling";
-import { conventions, type DayPart, type NamedDay } from "./conventions";
+import { conventions, type DayPart } from "./conventions";
 
 /** A rewritten question that knows which typed words each character came from. */
 export interface Rewritten {
@@ -382,68 +382,6 @@ function sureClock(hour: string, minute: string, second?: string): string {
   return `${hour.padStart(2, "0")}:${minute}${second ? `:${second}` : ""}${half}`;
 }
 
-const MONTH_TITLES = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December"
-];
-
-const namePattern = (name: string): string =>
-  name
-    .trim()
-    .toLowerCase()
-    .split(/\s+/)
-    .map((word) =>
-      word.replace(/[.'’*+?^${}()|[\]\\]/g, (mark) =>
-        mark === "."
-          ? "\\.?"
-          : mark === "'" || mark === "’"
-            ? "['’]?"
-            : `\\${mark}`
-      )
-    )
-    .join("\\s+");
-
-const namedDayForms = new WeakMap<
-  readonly NamedDay[],
-  readonly (readonly [RegExp, string])[]
->();
-
-/** A day named in another calendar falls on another date: "Chinese New Year's Day". */
-const OTHER_CALENDAR =
-  "(?<!\\b(?:chinese|lunar|vietnamese|korean|tibetan|mongolian|islamic|hijri|muslim|jewish|hebrew|persian|iranian|ethiopian|orthodox|julian|coptic|armenian|thai|hindu|sikh|tamil|bengali|nepali|sinhalese|khmer|lao|balinese)\\s+)";
-
-/** Named days with a fixed date; holidays that move stay questions. */
-function namedDays(): readonly (readonly [RegExp, string])[] {
-  const list = conventions().namedDays;
-  const known = namedDayForms.get(list);
-  if (known) return known;
-  const forms = list.map(
-    (named) =>
-      [
-        new RegExp(
-          `${OTHER_CALENDAR}\\b(?:${[...named.names]
-            .sort((a, b) => b.length - a.length)
-            .map(namePattern)
-            .join("|")})(?![\\w'’])`,
-          "i"
-        ),
-        `${named.day} ${MONTH_TITLES[named.month - 1]}`
-      ] as const
-  );
-  namedDayForms.set(list, forms);
-  return forms;
-}
-
 /** The one reading of a bare hour that the day-part's hours allow. */
 function settledHour(part: DayPart, hour: number): number | undefined {
   const spans = conventions().dayPartHours[part];
@@ -456,6 +394,8 @@ function settledHour(part: DayPart, hour: number): number | undefined {
 export interface Correction {
   readonly from: string;
   readonly to: string;
+  /** How the words were read, when the rule needs more than the new words. */
+  readonly note?: string;
 }
 
 function wordForms(
@@ -614,7 +554,8 @@ function listedReadings(
 
 export function correctDateWords(
   source: Rewritten,
-  corrections: Correction[]
+  corrections: Correction[],
+  namedDays: (source: Rewritten) => Rewritten = (same) => same
 ): Rewritten {
   source = listedReadings(source, corrections);
   let respoken = soundAlikes(joinSplitWords(source, corrections), corrections);
@@ -624,11 +565,7 @@ export function correctDateWords(
       corrections.push({ from: groups.old ?? "", to: groups.new ?? "" });
       return "";
     });
-  return wordForms(
-    wordForms(respoken, namedDays(), corrections),
-    MISSPELLINGS,
-    corrections
-  );
+  return namedDays(wordForms(respoken, MISSPELLINGS, corrections));
 }
 
 const COUNTED_THING_RE =
@@ -1060,13 +997,16 @@ const CLOCK_TOKEN = new RegExp(
 const CLOCK_LEAD =
   /\b(?:at|from|to|until|till|between|since|before|after|and|by|around|up\s+to|following|ending|starting)\s+$|[-–]\s*$/i;
 
-interface Span {
+export interface Span {
   readonly from: number;
   readonly to: number;
   readonly text: string;
 }
 
-function replaceSpans(source: Rewritten, spans: readonly Span[]): Rewritten {
+export function replaceSpans(
+  source: Rewritten,
+  spans: readonly Span[]
+): Rewritten {
   if (!spans.length) return source;
   const sorted = [...spans].sort((a, b) => a.from - b.from);
   let text = "";

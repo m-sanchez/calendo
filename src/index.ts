@@ -20,13 +20,22 @@ export {
   DEFAULT_NAMED_DAYS,
   type Conventions,
   type ConventionsInput,
+  type CalendarNamedDay,
+  type DatedNamedDay,
   type DayPart,
+  type EasterNamedDay,
   type FiscalYear,
+  type FixedNamedDay,
+  type HebrewMonth,
   type HourSpan,
   type HourWindow,
   type NamedDay,
+  type OtherCalendar,
+  type RelativeNamedDay,
+  type SharedName,
   type Suggestions,
-  type Weekday
+  type Weekday,
+  type WeekdayNamedDay
 } from "./conventions";
 export type { Precision, QuestionReason } from "./reader";
 

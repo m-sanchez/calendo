@@ -194,10 +194,10 @@ describe("Two instants joined by and are separate, not a range", () =>
     ]
   ]));
 
-describe("A new year or a Christmas of another calendar is asked about", () =>
+describe("A new year or a Christmas of another calendar is read by that calendar, or asked about", () =>
   rows([
-    ["Chinese New Year 2025", "named-period"],
-    ["on Chinese New Year's Day 2025", "named-period"],
+    ["Chinese New Year 2025", ["2025-01-29", "2025-01-30", "day"]],
+    ["on Chinese New Year's Day 2025", ["2025-01-29", "2025-01-30", "day"]],
     ["Lunar New Year's Eve 2025", "named-period"],
     ["Orthodox Christmas Day 2025", "named-period"],
     ["on New Year's Day 2025", ["2025-01-01", "2025-01-02", "day"]]
@@ -266,7 +266,7 @@ describe("Named days with a fixed date", () =>
     ["on Gandhi Jayanti", ["2026-10-02", "2026-10-03", "day"]],
     ["on leap day", ["2024-02-29", "2024-03-01", "day"]],
     ["the first day of Kwanzaa", ["2025-12-26", "2025-12-27", "day"]],
-    ["on Independence Day", "named-period"]
+    ["on Independence Day", "country"]
   ]));
 
 describe("The next N whole units", () =>
