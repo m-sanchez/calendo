@@ -104,12 +104,65 @@ const BASIS_RULE: Record<CalendarRange["basis"], string> = {
   inferred: "the most recent such date that is not after today"
 };
 
-const instantOf = (value: Instant, name: string): Date => {
-  const date = value instanceof Date ? value : new Date(value);
+const ISO_INSTANT =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:[.,](\d+))?)?(Z|[+-]\d{2}(?::?\d{2})?)$/i;
+const ISO_LOCAL =
+  /^\d{4}-\d{2}-\d{2}(?:[T\s]\d{2}:\d{2}(?::\d{2}(?:[.,]\d+)?)?)?$/i;
+
+/** An ISO 8601 date and time with its offset, so it names one instant everywhere. */
+function isoInstant(value: string, name: string): Date {
+  const found = ISO_INSTANT.exec(value);
+  if (!found) {
+    if (ISO_LOCAL.test(value.trim()))
+      throw new RangeError(
+        `${name} "${value}" has no offset, so the instant would depend on the computer's time zone. Add "Z" for UTC or an offset such as "+01:00"`
+      );
+    throw new RangeError(
+      `${name} "${value}" is not an ISO 8601 date and time with an offset, such as "2026-12-07T11:00:00Z"`
+    );
+  }
+  const [, year, month, day, hour, minute, second = "00", fraction, zone] =
+    found;
+  const digits = zone.slice(1).replace(":", "");
+  const offset = /^z$/i.test(zone)
+    ? "Z"
+    : `${zone[0]}${digits.slice(0, 2)}:${digits.slice(2) || "00"}`;
+  const milliseconds = (fraction ?? "").padEnd(3, "0").slice(0, 3);
+  const wall = new Date(
+    Date.UTC(+year, +month - 1, +day, +hour, +minute, +second)
+  );
+  const stamp = Date.parse(
+    `${year}-${month}-${day}T${hour}:${minute}:${second}.${milliseconds}${offset}`
+  );
+  if (
+    !Number.isFinite(stamp) ||
+    wall.getUTCMonth() !== +month - 1 ||
+    wall.getUTCDate() !== +day ||
+    wall.getUTCHours() !== +hour ||
+    wall.getUTCMinutes() !== +minute ||
+    wall.getUTCSeconds() !== +second
+  )
+    throw new RangeError(`${name} "${value}" is not a valid date and time`);
+  return new Date(stamp);
+}
+
+function instantOf(value: Instant, name: string): Date {
+  const date =
+    value instanceof Date
+      ? new Date(value.getTime())
+      : typeof value === "number"
+        ? new Date(value)
+        : typeof value === "string"
+          ? isoInstant(value, name)
+          : undefined;
+  if (!date)
+    throw new TypeError(
+      `${name} must be a Date, a number of milliseconds or an ISO 8601 string with an offset`
+    );
   if (!Number.isFinite(date.getTime()))
     throw new RangeError(`${name} is not a valid date and time`);
   return date;
-};
+}
 
 const exactPeriod = (range: CalendarRange): ExactPeriod => ({
   start: range.start,
@@ -164,6 +217,9 @@ export function read(text: string, options: ReadOptions): Reading {
       `text is ${text.length} characters long, over the limit of ${maxLength}; read a shorter part, or pass a larger maxLength`
     );
   const now = instantOf(options.now, "now");
+  const year = now.getUTCFullYear();
+  if (year < 1900 || year > 2099)
+    throw new RangeError("now must be between the years 1900 and 2099");
   const timeZone = options.timeZone;
   if (typeof timeZone !== "string" || !zones.zoneExists(timeZone))
     throw new RangeError(`Unknown time zone: ${String(timeZone)}`);

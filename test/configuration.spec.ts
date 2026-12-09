@@ -106,6 +106,56 @@ describe("the result", () => {
     ).toThrow(RangeError);
   });
 
+  it("takes now as a Date, a number or an ISO 8601 string with an offset", () => {
+    const want = readWith("today");
+    for (const now of [
+      new Date(NOW),
+      Date.parse(NOW),
+      "2026-12-08T10:00:00Z",
+      "2026-12-08T10:00:00.000Z",
+      "2026-12-08T11:00:00+01:00",
+      "2026-12-08T11:00+0100",
+      "2026-12-08T15:30:00.5+05:30",
+      "2026-12-08t10:00:00z",
+      "2026-12-08T06:00:00-04"
+    ])
+      expect(read("today", { now, timeZone: ZONE })).toEqual(want);
+  });
+
+  it.each([
+    ["2026-12-08T10:00:00", "has no offset"],
+    ["2026-12-08 10:00", "has no offset"],
+    ["2026-12-08", "has no offset"],
+    ["Tue, 08 Dec 2026 10:00:00 GMT", "is not an ISO 8601"],
+    ["2026-02-30T10:00:00Z", "is not a valid date and time"],
+    ["2026-12-08T25:00:00Z", "is not a valid date and time"]
+  ])("refuses now %j, saying why", (now, why) =>
+    expect(() => read("today", { now, timeZone: ZONE })).toThrow(
+      expect.objectContaining({
+        name: "RangeError",
+        message: expect.stringContaining(why)
+      })
+    )
+  );
+
+  it("refuses a context string with no offset, naming it", () =>
+    expect(() =>
+      read("today", {
+        now: NOW,
+        timeZone: ZONE,
+        context: { start: "2026-12-01T00:00:00", end: NOW }
+      })
+    ).toThrow(/^context\.start .* has no offset/));
+
+  it("refuses a clock outside the years it reads", () => {
+    expect(() =>
+      read("today", { now: "1899-12-31T23:00:00Z", timeZone: ZONE })
+    ).toThrow(RangeError);
+    expect(() =>
+      read("today", { now: "2100-01-01T00:00:00Z", timeZone: ZONE })
+    ).toThrow(RangeError);
+  });
+
   it("refuses text over the length limit with a CalendoError, never a part of it", () => {
     const long = `${"x".repeat(DEFAULT_MAX_LENGTH - 17)} sales last month`;
     expect(long.length).toBe(DEFAULT_MAX_LENGTH);
