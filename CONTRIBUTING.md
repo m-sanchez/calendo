@@ -21,7 +21,7 @@ A wrong date weighs more than a missing answer. A change that turns ten question
 
 ## Development
 
-You need Node 20 or later.
+You need Node 22 or later.
 
 ```bash
 npm install          # installs and builds dist/
@@ -41,7 +41,7 @@ The demo page is static: open `docs/index.html` in a browser, or serve the `docs
 ## Pull requests
 
 - One rule or one fix per pull request, with its change to RULES.md and its tests.
-- `npm run typecheck` and `npm test` pass. `npm run test:quick` is the fast check while you work; CI runs the same on Node 20, 22, 24 and 26.
+- `npm run typecheck` and `npm test` pass. `npm run test:quick` is the fast check while you work; CI runs the same on Node 22, 24 and 26.
 - English only for now. Another language starts with rules of its own.
 - No code comments by default; one short sentence where an invariant is not clear from the code.
 
