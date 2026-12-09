@@ -28,6 +28,8 @@ export function unchanged(text: string): Rewritten {
   };
 }
 
+const GLOBAL = new WeakMap<RegExp, RegExp>();
+
 export function rewrite(
   source: Rewritten,
   pattern: RegExp,
@@ -42,10 +44,16 @@ export function rewrite(
     starts.push(...source.starts.slice(at, to));
     ends.push(...source.ends.slice(at, to));
   };
-  const flags = pattern.flags.includes("g")
-    ? pattern.flags
-    : pattern.flags + "g";
-  for (const match of source.text.matchAll(regExp(pattern.source, flags))) {
+  let global = GLOBAL.get(pattern);
+  if (!global)
+    GLOBAL.set(
+      pattern,
+      (global = regExp(
+        pattern.source,
+        pattern.global ? pattern.flags : `${pattern.flags}g`
+      ))
+    );
+  for (const match of source.text.matchAll(global)) {
     const replacement = replacer(match);
     if (replacement === undefined || replacement === match[0]) continue;
     const from = match.index;
@@ -482,6 +490,26 @@ const SOUND_ALIKE_RE = regExp(
   "gi"
 );
 
+const MONTH_BEFORE_RE = regExp(
+  `(?:^|\\b(?:on|since|until|till|by|from|before|after|of|through|thru|to|between|and|during|for|in)\\s+)${SOUND_MONTH}\\.?,?\\s+$`,
+  "i"
+);
+const SPOKEN_AFTER_RE = regExp(
+  `[\\s-]+(?:thousand|hundred|oh|zero|\\d|${[...UNIT_WORDS.slice(1), "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"].join("|")}|${PLURAL_UNIT}|(?:second|minute|hour|day|week|fortnight|month|year|quarter)s?)\\b`,
+  "iy"
+);
+
+/** The end of a text from the start of its third word from the end, or all of it. */
+function lastWords(text: string): string {
+  let at = text.length;
+  for (let word = 0; word < 3; word++) {
+    while (at > 0 && /\s/.test(text[at - 1])) at--;
+    while (at > 0 && !/\s/.test(text[at - 1])) at--;
+    if (at === 0) return text;
+  }
+  return text.slice(at);
+}
+
 /** A number said aloud and typed as a word that sounds the same: "April ate". */
 function soundAlikes(source: Rewritten, corrections: Correction[]): Rewritten {
   return rewrite(source, SOUND_ALIKE_RE, (match) => {
@@ -492,14 +520,11 @@ function soundAlikes(source: Rewritten, corrections: Correction[]): Rewritten {
     if (groups.meridiem) read = word.startsWith("p") ? "pm" : "am";
     else if (groups.day !== undefined || groups.ord !== undefined) {
       if (word in ORDINAL_WORDS) return undefined;
-      const lead = source.text.slice(0, match.index);
+      const lead = lastWords(source.text.slice(0, match.index));
       const dated =
         groups.ord !== undefined ||
         /\bthe\s+$/i.test(lead) ||
-        regExp(
-          `(?:^|\\b(?:on|since|until|till|by|from|before|after|of|through|thru|to|between|and|during|for|in)\\s+)${SOUND_MONTH}\\.?,?\\s+$`,
-          "i"
-        ).test(lead);
+        MONTH_BEFORE_RE.test(lead);
       const said = SOUND_ALIKES[word] ?? word;
       const cardinal = UNIT_WORDS.indexOf(said);
       const value =
@@ -515,10 +540,8 @@ function soundAlikes(source: Rewritten, corrections: Correction[]): Rewritten {
       const ordinal = Object.keys(ORDINAL_WORDS).find(
         (key) => ORDINAL_WORDS[key] === value
       );
-      const spoken = regExp(
-        `^[\\s-]+(?:thousand|hundred|oh|zero|\\d|${[...UNIT_WORDS.slice(1), "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"].join("|")}|${PLURAL_UNIT}|(?:second|minute|hour|day|week|fortnight|month|year|quarter)s?)\\b`,
-        "i"
-      ).test(source.text.slice(match.index + raw.length));
+      SPOKEN_AFTER_RE.lastIndex = match.index + raw.length;
+      const spoken = SPOKEN_AFTER_RE.test(source.text);
       if (ordinal && dated && !spoken && !/^(?:to|too|for|fore)$/.test(word))
         read = ordinal;
       else if (word.length >= 4 && cardinal < 0) {
@@ -759,7 +782,7 @@ export function normaliseDateWords(source: Rewritten): Rewritten {
     `(?<=\\b${GLUE_MONTH})(?=(?:\\d|\\d{4})\\b)`,
     "(?<=\\b(?:yesterday|today|tomorrow))(?=\\d)",
     "(?<=\\d)(?=(?:yesterday|today|tomorrow|tonight)\\b)",
-    `(?<=\\b[a-z]{3,})(?=\\d{1,4}\\s*(?:${UNIT}\\b|ago\\b))`,
+    `(?=\\d{1,4}\\s*(?:${UNIT}\\b|ago\\b))(?<=\\b[a-z]{3,})`,
     `(?<=\\d)(?=${UNIT}ago\\b)`,
     `(?<=\\b\\d{0,4}\\s?${UNIT})(?=ago\\b)`
   ])

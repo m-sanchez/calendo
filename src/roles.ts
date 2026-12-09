@@ -571,7 +571,7 @@ function people(text: string): string {
   }
   for (const match of text.matchAll(
     regExp(
-      `(?<first>\\p{Lu}[\\p{L}'’]+)\\s+(?:and|&|or)\\s+(?<name>${PAIRED_WORD})(?![\\w'’-])|(?<![\\w'’-])(?<lead>${PAIRED_WORD})\\s+(?:and|&|or)\\s+(?<second>\\p{Lu}[\\p{L}'’]+)`,
+      `(?<!\\p{Lu})(?<first>\\p{Lu}[\\p{L}'’]+)\\s+(?:and|&|or)\\s+(?<name>${PAIRED_WORD})(?![\\w'’-])|(?<![\\w'’-])(?<lead>${PAIRED_WORD})\\s+(?:and|&|or)\\s+(?<second>\\p{Lu}[\\p{L}'’]+)`,
       "giu"
     )
   )) {

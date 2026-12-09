@@ -66,7 +66,8 @@ import {
   type NamedDayForce,
   type NamedDayIssue
 } from "./named-days";
-import { regExp } from "./pattern";
+import { CalendoError } from "./errors";
+import { partOf, regExp } from "./pattern";
 
 export type Precision = "second" | "minute" | "day" | "week" | "month" | "year";
 
@@ -257,7 +258,7 @@ const NOT_DATES = [
   /\b(?:longer|shorter|more|less|greater|fewer|over|under)\s+(?:than\s+)?\d+(?:\.\d+)?\s*(?:seconds?|secs?|minutes?|mins?|hours?|hrs?)\b(?!\s*,?\s*(?:\d|and\b|ago\b|back\b|leading\b|ending\b|up\s+to\b|before\b|until\b|till\b))/gi,
   /(?<!\b(?:and|for|hours?|hrs?|last|past|next|first|final)\s+)\b\d+(?:\.\d+)?\s*(?:seconds?|secs?|minutes?|mins?|hours?|hrs?)\s+(?:long|calls?|or\s+(?:more|longer|less))\b/gi,
   /\b(?:lasting|lasted)\s+\d+(?:\.\d+)?\s*(?:seconds?|secs?|minutes?|mins?|hours?|hrs?)\b/gi,
-  /[^\s"']+\.(?:wav|mp3|m4a|mp4|mov|csv|pdf|xlsx?|docx?|txt|jpe?g|png|gif|apk|zip|json|log|html?)\b/gi,
+  /(?<![^\s"'])[^\s"']+\.(?:wav|mp3|m4a|mp4|mov|csv|pdf|xlsx?|docx?|txt|jpe?g|png|gif|apk|zip|json|log|html?)\b/gi,
   /\b(?:named|(?<=\b(?:file|contact|someone|somebody|person|thing|group|chat|folder|document|app|account|channel|one|is|was|alarm|note|reminder|event|playlist|album|song|tag|list|ringtone|shortcut|page)\s+)called|saved\s+as|label(?:led)?|labelled|file|ref(?:erence)?|case|part|version|alias|serial(?:s+(?:no.?|number))?|model|sku|ticket(?:\s+id)?|id|account|acct|parcel|imei|imsi|msisdn|number)\s*(?:is\s+)?[#:]?\s*(?:"[^"]*"|[+\w./-]*\d[+\w./-]*|[A-Z][\w-]*(?:\s+[A-Z0-9][\w-]*)*)/g,
   /\b(?:named|saved\s+as|alias|(?<=\b(?:file|contact|someone|somebody|person|thing|group|chat|folder|document|app|account|channel|one|is|was|alarm|note|reminder|event|playlist|album|song|tag|list|ringtone|shortcut|page)\s+)called)\s+[A-Za-z]+(?:\s+\d{2,4}\b)?/gi,
   /\b(?:duration|length|talk\s+time|longer\s+than|shorter\s+than|more\s+than|less\s+than)\s+(?:of\s+)?\d{1,2}:\d{2}(?::\d{2})?\b/gi,
@@ -304,7 +305,7 @@ const NOT_DATES = [
   /\b(?:daily|weekly|monthly|hourly|yearly|nightly)\b/gi,
   /\b(?:serial(?:\s+(?:no\.?|number))?|imei|imsi|model|sku)\s*[#:]?\s*[\w./-]*\d[\w./-]*/gi,
   /\b(?:named|titled|saved\s+as)\s+[A-Za-z][\w-]*(?:\s+\d{2,4}\b)?/gi,
-  /[\w/.-]*\d[\w/.-]*(?=\s+in\s+(?:its|the|his|her|their)\s+(?:alias|name|label|title)\b)/gi,
+  /(?<![\w/.-])(?=[\w/.-]*\d)[\w/.-]+(?=\s+in\s+(?:its|the|his|her|their)\s+(?:alias|name|label|title)\b)/gi,
   ...neverPatterns()
 ];
 
@@ -389,7 +390,7 @@ function neverPatterns(): RegExp[] {
       "gi"
     ),
     regExp(
-      `(?<=\\bthe\\s+(?:word|name|term|phrase)\\s+)["'“‘]?[\\p{L}\\d]+`,
+      `(?=["'“‘]?[\\p{L}\\d])(?<=\\bthe\\s+(?:word|name|term|phrase)\\s+)["'“‘]?[\\p{L}\\d]+`,
       "giu"
     ),
     regExp(
@@ -1171,7 +1172,7 @@ const offsetWords = (minutes: number): string => {
 function namedZones(source: Rewritten): Rewritten {
   const cities = rewrite(
     source,
-    /((?:\p{L}+[ _]+){0,2}\p{L}+)\s+time(?:\s*zone)?\b/u,
+    /(?<!\p{L})((?:\p{L}+[ _]+){0,2}\p{L}+)\s+time(?:\s*zone)?\b/u,
     (match) => {
       const words = match[1].split(/[ _]+/);
       for (let take = Math.min(3, words.length); take >= 1; take--) {
@@ -5869,6 +5870,43 @@ interface Respelled {
   readonly doubtful?: string;
 }
 
+const SPACE_RE = /\s/;
+
+interface NearWords {
+  readonly targets: readonly string[];
+  readonly month: boolean;
+}
+
+const NEAR_KEPT = 4096;
+const nearWords = new Map<string, NearWords>();
+
+function near(word: string): NearWords {
+  let found = nearWords.get(word);
+  if (!found) {
+    if (nearWords.size >= NEAR_KEPT) nearWords.clear();
+    found = {
+      targets: SPELLING_TARGETS.filter(
+        (target) => editDistance(word, target, 1) === 1
+      ),
+      month:
+        word.length <= 4 &&
+        [...SHORT_MONTHS, ...MONTHS].some(
+          (month) => editDistance(word, month, 1) === 1
+        )
+    };
+    nearWords.set(word, found);
+  }
+  return found;
+}
+
+function wordBefore(text: string, at: number): string {
+  let end = at;
+  while (end > 0 && SPACE_RE.test(text[end - 1])) end--;
+  let start = end;
+  while (start > 0 && !SPACE_RE.test(text[start - 1])) start--;
+  return text.slice(start, end);
+}
+
 /** One-letter slips in date words; a short word needs a date word beside it. */
 function respellDates(source: Rewritten): Respelled {
   const text = source.text;
@@ -5886,37 +5924,31 @@ function respellDates(source: Rewritten): Respelled {
       word.length < 3
     )
       return undefined;
-    const before = text.slice(0, match.index).match(/(\S+)\s*$/)?.[1] ?? "";
-    const after =
+    // Found only when needed: scanning past a long token is costly.
+    const before = (): string => wordBefore(text, match.index);
+    const after = (): string =>
       text.slice(match.index + raw.length).match(/^\s*(\S+)/)?.[1] ?? "";
-    const besideDate = [before, after].some(
-      (neighbour) =>
-        DATE_NEIGHBOUR.test(neighbour.replace(/[^\p{L}\p{N}]/gu, "")) ||
-        /^(?:\d|(?:a|an|one|per|every)$)/i.test(neighbour)
-    );
-    const targets = SPELLING_TARGETS.filter(
-      (target) => editDistance(word, target, 1) === 1
-    );
+    const besideDate = (): boolean =>
+      [before(), after()].some(
+        (neighbour) =>
+          DATE_NEIGHBOUR.test(neighbour.replace(/[^\p{L}\p{N}]/gu, "")) ||
+          /^(?:\d|(?:a|an|one|per|every)$)/i.test(neighbour)
+      );
+    const nearDigit = (): boolean => /\d/.test(before()) || /\d/.test(after());
+    const { targets, month } = near(word);
     const shortMonth =
       word.length <= 4 &&
       targets.length === 1 &&
       (MONTHS.includes(targets[0]) || WEEKDAYS.includes(targets[0]));
     if (
       targets.length === 1 &&
-      (!shortMonth || /\d/.test(before) || /\d/.test(after)) &&
-      (word.length >= 5 || besideDate)
+      (!shortMonth || nearDigit()) &&
+      (word.length >= 5 || besideDate())
     ) {
       corrections.push({ from: raw, to: targets[0] });
       return targets[0];
     }
-    if (
-      word.length <= 4 &&
-      (/\d/.test(before) || /\d/.test(after)) &&
-      [...SHORT_MONTHS, ...MONTHS].some(
-        (month) => editDistance(word, month, 1) === 1
-      )
-    )
-      doubtful ??= raw;
+    if (month && nearDigit()) doubtful ??= raw;
     return undefined;
   });
   return { rewritten, corrections, ...(doubtful ? { doubtful } : {}) };
@@ -6095,7 +6127,8 @@ function composeHost(ctx: Context, found: readonly Found[]): ComposeHost {
       scanPiece(text, inner(text))
         .found.filter((entry) => entry.reading.kind === "range")
         .map(({ start, end }) => ({ start, end })),
-    alone: (text, after) => wholePiece(text, inner(text, after))
+    alone: (text, after) => wholePiece(text, inner(text, after)),
+    spend
   };
 }
 
@@ -6153,6 +6186,9 @@ function withComposed(text: string, ctx: Context, found: Found[]): Found[] {
   return result;
 }
 
+/** More dates than any one question can list: reading stops with an error. */
+const FOUND_LIMIT = 32;
+
 function scan(text: string, asked: Context): Scanned {
   const ctx =
     asked.question === text
@@ -6177,7 +6213,13 @@ function scan(text: string, asked: Context): Scanned {
         text: text.slice(start, stop).trim(),
         reading
       });
+      if (found.length > FOUND_LIMIT)
+        throw new CalendoError(
+          "complexity-limit",
+          `the text names more than ${FOUND_LIMIT} dates and times, more than one reading can cover; read a shorter part`
+        );
       rest = rest.slice(0, start) + " ".repeat(stop - start) + rest.slice(stop);
+      partOf(rest, text);
     }
   }
   if ((ctx.depth ?? 0) < 2) {
@@ -6614,11 +6656,65 @@ const PRECISE_ASKS: readonly (readonly [RegExp, QuestionReason])[] = [
   [/\b\d{1,2}[:h]\d{2}(?::\d{2})?\b/i, "clock-day"]
 ];
 
-/** The dates a new question names, by the module's own patterns; undefined means it names none. */
+/** No pattern counts 64 blanks, so a run keeps only its ends and kinds of blank. */
+const LONG_BLANK_RE = /\s{65,}/g;
+const shortBlank = (run: string): string =>
+  run.slice(0, 32) + [...new Set(run.slice(32, -32))].join("") + run.slice(-32);
+const SHORTENED_RE = /(?<!\s)\s{64,}(?!\s)/g;
+
+/** The words read, as typed before long blanks in them were shortened. */
+function asTyped(
+  outcome: Outcome | undefined,
+  typed: string
+): Outcome | undefined {
+  if (!outcome) return outcome;
+  const words = outcome.status === "resolved" ? outcome.clause : outcome.span;
+  const source = words
+    .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+    .replace(SHORTENED_RE, (run) => `${run.slice(0, 32)}\\s*${run.slice(-32)}`);
+  const found = new RegExp(source).exec(typed)?.[0];
+  if (found === undefined || found === words) return outcome;
+  return outcome.status === "resolved"
+    ? { ...outcome, clause: found }
+    : { ...outcome, span: found };
+}
+
 const CONTRAST_RE =
   /^(.*?\S)\s*,\s*(?:but\s+)?not\s+([^,;.?!]+?)\s*([,;.?!].*)?$/s;
 
+/** Work composed forms may do in one read, many times what a sentence needs. */
+const ANCHOR_LIMIT = 1_500;
+let anchors = 0;
+let depth = 0;
+
+function spend(units = 1): void {
+  anchors += units;
+  if (anchors > ANCHOR_LIMIT)
+    throw new CalendoError(
+      "complexity-limit",
+      "the text joins more dates and lengths than one reading can check; read a shorter part"
+    );
+}
+
+/** The dates a new question names, by the module's own patterns; undefined means it names none. */
 export function readDates(
+  typedText: string,
+  zone: string,
+  referenceClock: Date,
+  inView?: ContextRange
+): Outcome | undefined {
+  if (depth === 0) anchors = 0;
+  depth++;
+  try {
+    const text = typedText.replace(LONG_BLANK_RE, shortBlank);
+    const outcome = readDatesOnce(text, zone, referenceClock, inView);
+    return text === typedText ? outcome : asTyped(outcome, typedText);
+  } finally {
+    depth--;
+  }
+}
+
+function readDatesOnce(
   original: string,
   zone: string,
   referenceClock: Date,
@@ -6943,12 +7039,16 @@ function readOutcome(
   let namedIssue: NamedDayIssue | undefined;
   const respelled = respellDates(
     correctDateWords(
-      unchanged(
-        namedSpans.reduce(
-          (text, [from, to]) =>
-            text.slice(0, from) + visible.slice(from, to) + text.slice(to),
-          maskNames(maskNonDates(visible))
-        )
+      rewrite(
+        unchanged(
+          namedSpans.reduce(
+            (text, [from, to]) =>
+              text.slice(0, from) + visible.slice(from, to) + text.slice(to),
+            maskNames(maskNonDates(visible))
+          )
+        ),
+        LONG_BLANK_RE,
+        (match) => shortBlank(match[0])
       ),
       corrected,
       (source) => {

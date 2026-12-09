@@ -10,7 +10,7 @@ import {
   WD,
   numberOf
 } from "./lexicon";
-import { regExp } from "./pattern";
+import { partOf, regExp } from "./pattern";
 
 export type Grain = "second" | "minute" | "day" | "week" | "month" | "year";
 
@@ -47,6 +47,8 @@ export interface ComposeHost {
   readonly viewStart?: string;
   /** One expression standing alone, read whole by the reader. */
   readonly alone: (text: string, after?: string) => Span | undefined;
+  /** Charges work done; throws a CalendoError once a read has done too much. */
+  readonly spend: (units?: number) => void;
 }
 
 type Unit =
@@ -108,6 +110,31 @@ const TIMED_RE = regExp(
   `\\d|\\b(?:${MONTH}|${WD}|now|today|yesterday|tomorrow|tonight|noon|midnight|morning|afternoon|evening|night|day|date|week|weekend|fortnight|month|quarter|year|hour|minute|second|moment|time|start|beginning|end|close|one|then|christmas|easter|eid|ramadan|eve)`,
   "i"
 );
+
+/** Each form's pattern, made once. */
+const PATTERNS = new Map<string, RegExp>();
+const CLAUSE_STOP_RE = /[;?!]|:(?=\s)|\.(?=\s|$)/g;
+const SPACE_RE = /\s/;
+const isSpace = (mark: string | undefined): boolean =>
+  mark !== undefined && SPACE_RE.test(mark);
+
+function wordEnds(text: string, count: number): number[] {
+  const ends: number[] = [];
+  const pattern = /\S(?=\s|$)/g;
+  for (let found = pattern.exec(text); found; found = pattern.exec(text)) {
+    ends.push(found.index + 1);
+    if (ends.length === count) break;
+  }
+  return ends;
+}
+
+function wordStarts(text: string, count: number): number[] {
+  const starts: number[] = [];
+  for (let at = text.length - 1; at >= 0 && starts.length < count; at--)
+    if (!isSpace(text[at]) && (at === 0 || isSpace(text[at - 1])))
+      starts.unshift(at);
+  return starts;
+}
 
 const UNIT_ORDER: readonly Unit[] = [
   "second",
@@ -267,8 +294,9 @@ class Composer {
   }
 
   private clauseEnd(from: number): number {
-    const stop = /[;?!]|:(?=\s)|\.(?=\s|$)/.exec(this.text.slice(from));
-    return stop ? from + stop.index : this.text.length;
+    CLAUSE_STOP_RE.lastIndex = from;
+    const stop = CLAUSE_STOP_RE.exec(this.text);
+    return stop ? stop.index : this.text.length;
   }
 
   private read(piece: string, after?: string): Span | undefined {
@@ -289,12 +317,13 @@ class Composer {
     to?: number
   ): Anchor | undefined {
     const region = this.text.slice(from, to ?? this.clauseEnd(from));
-    const word = [...region.matchAll(/\S(?=\s|$)/g)].map(
-      (match) => match.index + 1
-    );
+    partOf(region, this.text);
+    const word = wordEnds(region, 7);
     const hinted = this.host.hints
       .filter((hint) => hint.start >= from && hint.start - from <= 4)
       .map((hint) => hint.end - from);
+    if (!hinted.length && to === undefined)
+      this.host.spend(Math.ceil(region.length / 64));
     const local =
       hinted.length || to !== undefined
         ? []
@@ -344,17 +373,34 @@ class Composer {
 
   /** The longest run of words ending at a position that reads whole alone. */
   private readBefore(to: number): Anchor | undefined {
-    const cuts = [...this.text.slice(0, to).matchAll(/[;?!]|[:.](?=\s)/g)];
-    const floor = cuts.length ? cuts[cuts.length - 1].index + 1 : 0;
-    const region = this.text.slice(floor, to).replace(/[\s,]+$/, "");
+    let floor = 0;
+    for (let at = to - 1; at >= 0; at--) {
+      const mark = this.text[at];
+      if (
+        mark === ";" ||
+        mark === "?" ||
+        mark === "!" ||
+        ((mark === ":" || mark === ".") &&
+          at + 1 < to &&
+          isSpace(this.text[at + 1]))
+      ) {
+        floor = at + 1;
+        break;
+      }
+    }
+    let end = to;
+    while (
+      end > floor &&
+      (this.text[end - 1] === "," || isSpace(this.text[end - 1]))
+    )
+      end--;
+    const region = this.text.slice(floor, end);
     const hinted = this.host.hints
       .filter(
         (hint) => hint.start >= floor && hint.end <= floor + region.length + 1
       )
       .map((hint) => hint.start - floor);
-    const word = [...region.matchAll(/(?<=^|\s)\S/g)]
-      .map((match) => match.index)
-      .slice(-7);
+    const word = wordStarts(region, 7);
     for (const start of [...new Set([...hinted, ...word])].sort(
       (a, b) => a - b
     )) {
@@ -375,16 +421,16 @@ class Composer {
 
   /** A clock before a length, its day after: "20:00 for 90 minutes yesterday". */
   private readAround(to: number, from: number): Anchor | undefined {
-    const clock = /(?:^|\s)(\S+)\s*$/.exec(this.text.slice(0, to));
-    if (!clock) return undefined;
-    const start = to - clock[0].trimStart().length;
+    let last = to;
+    while (last > 0 && isSpace(this.text[last - 1])) last--;
+    let start = last;
+    while (start > 0 && !isSpace(this.text[start - 1])) start--;
+    if (start === last) return undefined;
+    const clock = this.text.slice(start, last);
     const region = this.text.slice(from, this.clauseEnd(from));
-    const ends = [...region.matchAll(/\S(?=\s|$)/g)]
-      .map((match) => match.index + 1)
-      .slice(0, 5)
-      .reverse();
+    const ends = wordEnds(region, 5).reverse();
     for (const end of ends) {
-      const found = this.read(`${clock[1]} ${region.slice(0, end).trim()}`);
+      const found = this.read(`${clock} ${region.slice(0, end).trim()}`);
       if (found)
         return {
           ...found,
@@ -403,6 +449,7 @@ class Composer {
     after?: string,
     to?: number
   ): Anchor | undefined {
+    this.host.spend();
     const lead = /^\s*(?:(?:at|on|exactly|precisely|just|right)\s+)*/i.exec(
       this.text.slice(from)
     );
@@ -493,7 +540,9 @@ class Composer {
     source: string,
     build: (match: RegExpExecArray, end: number) => Composed | undefined
   ): void {
-    for (const match of this.text.matchAll(regExp(source, "gi"))) {
+    let pattern = PATTERNS.get(source);
+    if (!pattern) PATTERNS.set(source, (pattern = regExp(source, "gi")));
+    for (const match of this.text.matchAll(pattern)) {
       const entry = build(match, match.index + match[0].length);
       if (entry) this.adopt(entry);
     }

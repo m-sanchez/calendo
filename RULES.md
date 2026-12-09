@@ -107,6 +107,20 @@ carries the rule it used in `rule`, so the reading can be shown and corrected.
   actually, make that, scratch that, correction. If the new words fit more than
   one earlier part, or are themselves unsure, the library asks.
 
+## Limits
+
+- Text longer than `maxLength` characters (10,000 by default) is not read:
+  `read` throws a `CalendoError` with the code `input-too-long`. The text is
+  never cut short.
+- A text that names more dates and times than one reading can cover, or chains
+  more relative days and lengths than one reading can check, stops with a
+  `CalendoError` with the code `complexity-limit`, never with part of a reading.
+  Questions people ask stay far below both limits.
+- A run of more than 64 blanks (spaces, tabs, line breaks) reads as its first
+  and last 32 characters with one of each kind of blank in it between them, so
+  its length past 64 never changes a reading. The words returned keep the run as
+  typed.
+
 ## Resolved exactly
 
 ### Days and ranges of days

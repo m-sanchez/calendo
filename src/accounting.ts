@@ -456,6 +456,8 @@ class Sentence {
   readonly kinds: Kind[];
   /** Words written with 's: an ordinal that owns the next noun cannot count it. */
   private readonly owning: boolean[];
+  private readonly anyUsed: boolean;
+  private clocks: number;
 
   constructor(
     private readonly text: string,
@@ -476,10 +478,16 @@ class Sentence {
       (token) => !rest.slice(token.start, token.end).trim()
     );
     this.kinds = this.tokens.map((_token, index) => this.rawKind(index));
-    const timed =
-      this.used.some(Boolean) || this.kinds.some((kind) => kind === "clock");
-    for (let index = this.tokens.length - 1; index >= 0; index--)
-      if (!this.used[index]) this.kinds[index] = this.settled(index, timed);
+    this.anyUsed = this.used.some(Boolean);
+    this.clocks = this.kinds.filter((kind) => kind === "clock").length;
+    const timed = this.anyUsed || this.clocks > 0;
+    for (let index = this.tokens.length - 1; index >= 0; index--) {
+      if (this.used[index]) continue;
+      const kind = this.settled(index, timed);
+      this.clocks +=
+        Number(kind === "clock") - Number(this.kinds[index] === "clock");
+      this.kinds[index] = kind;
+    }
   }
 
   word(index: number): string {
@@ -755,7 +763,7 @@ class Sentence {
         (other) => this.used[other] || this.kinds[other] === "clock"
       );
       const clocked =
-        this.kinds.some((other) => other === "clock") &&
+        this.clocks > 0 &&
         !/^(?:wet|amt|sgt|est|ist|ect|sst|ast|hst)$/.test(word);
       return word === word.toUpperCase() || beside || clocked
         ? "zone"
@@ -782,7 +790,7 @@ class Sentence {
         /^\d/.test(word) ||
         compound ||
         (ORDINAL_WORDS[word.toLowerCase()] ?? 0) >= 4;
-      const read = this.used.some(Boolean);
+      const read = this.anyUsed;
       const counted = this.skip(index, 1, /^(?:of|the)$/i);
       const monthBefore = this.skip(head, -1, /^the$/i);
       if (
@@ -995,7 +1003,7 @@ class Sentence {
       const tail = this.tail(run);
       if (tail) return tail;
     }
-    const open = this.used.some(Boolean)
+    const open = this.anyUsed
       ? this.tokens.findIndex(
           (token, at) => !this.used[at] && /^(?:until|till)$/i.test(token.word)
         )

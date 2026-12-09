@@ -1,12 +1,4 @@
-/**
- * Large patterns, compiled for the words of each text they read.
- *
- * A branch that needs a word the text does not contain cannot match it, so
- * it is left out before the pattern is compiled. The trimmed pattern finds
- * the same matches with the same groups, and compiles in a fraction of the
- * time, which keeps the first read of a process fast. A pattern that cannot
- * match a text at all is not run on it.
- */
+/** Large patterns trimmed to the words of each text: same matches, fast compiles. */
 
 type GroupKind =
   | "group"
@@ -139,10 +131,7 @@ function groupNames(
 const QUANTIFIER = /^\{(\d+)(?:,(\d*))?\}/;
 const printable = (code: number): boolean => code > 0x20 && code < 0x7f;
 
-/**
- * Parses `source` from `from` to `to` as alternatives. Throws on any syntax
- * it does not trim, and the pattern is then used whole.
- */
+/** Throws on syntax it does not trim, so the pattern is used whole. */
 function parse(source: string, mode: Mode, from: number, to: number): Node {
   const fold = mode === "i" || mode === "iu";
   const unicode = mode === "u" || mode === "iu";
@@ -391,6 +380,14 @@ function within(found: Words, mode: Mode): string {
     : (found.unicodeLower ??= found.lower.replace(/ſ/g, "s"));
 }
 
+/** A part of a text, or a copy with parts blanked, has no word the text lacks. */
+export function partOf(text: string, from: string): void {
+  if (text === from) return;
+  const source = wordsIn(from);
+  if (words.size >= WORDS_KEPT) words.delete(words.keys().next().value!);
+  words.set(text, source);
+}
+
 function wordsIn(text: string): Words {
   const known = words.get(text);
   if (known) return known;
@@ -550,6 +547,7 @@ interface Entry {
   compiled: number;
   lastText?: string;
   lastPattern?: RegExp | null;
+  untrimmed?: boolean;
 }
 
 const FITTED_KEPT = 256;
@@ -635,17 +633,22 @@ function fitted(entry: Entry, text: string): RegExp | null {
   return pattern;
 }
 
+/** The entry regExp has looked up, for the RegExp it makes next. */
+let made: Entry | undefined;
+
 /** A RegExp that matches through a copy of itself trimmed to each subject. */
 export class TrimmedRegExp extends RegExp {
   readonly #entry: Entry;
 
   constructor(pattern: string | TrimmedRegExp, flags?: string) {
     const entry =
-      pattern instanceof TrimmedRegExp
+      made ??
+      (pattern instanceof TrimmedRegExp
         ? flags === undefined || flags === pattern.flags
           ? pattern.#entry
           : entryFor(pattern.#entry.source, flags)
-        : entryFor(pattern, flags ?? "");
+        : entryFor(pattern, flags ?? ""));
+    made = undefined;
     super("(?:)", entry.flags);
     this.#entry = entry;
   }
@@ -669,12 +672,15 @@ export class TrimmedRegExp extends RegExp {
 }
 
 /** Shorter patterns compile quickly as they are. */
-const TRIM_FROM = 400;
+const TRIM_FROM = 160;
 const UNTRIMMED = /\\[1-9kc0]|\(\?[^:=!<]/;
 
 /** A RegExp, trimmed to each text it reads when it is large. */
 export function regExp(source: string, flags = ""): RegExp {
-  return source.length < TRIM_FROM || UNTRIMMED.test(source)
-    ? new RegExp(source, flags)
-    : new TrimmedRegExp(source, flags);
+  if (source.length < TRIM_FROM) return new RegExp(source, flags);
+  const entry = entryFor(source, flags);
+  entry.untrimmed ??= UNTRIMMED.test(source);
+  if (entry.untrimmed) return new RegExp(source, flags);
+  made = entry;
+  return new TrimmedRegExp(source, flags);
 }
