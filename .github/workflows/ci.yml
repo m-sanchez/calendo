@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: [18, 20, 22]
+        node: [20, 22, 24, 26]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -31,14 +31,16 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - name: Test every suite
-        if: matrix.node == 22
+        if: matrix.node == 24
         run: npm test
-      - name: Test without the generated suites, which run on Node 22
-        if: matrix.node != 22
+      - name: Test without the generated suites, which run on Node 24
+        if: matrix.node != 24
         run: npm run test:quick
       - name: Check that docs/ matches the library and the README chart
-        if: matrix.node == 22
+        if: matrix.node == 24
         run: node scripts/check-docs.js
+      - name: Check speed, at five times the budgets for a shared runner
+        run: node scripts/check-performance.js --slack 5
 
   package:
     name: Package on Node ${{ matrix.node }}
@@ -47,7 +49,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: [18, 20, 22]
+        node: [20, 22, 24, 26]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -56,3 +58,9 @@ jobs:
       - run: npm install
       - name: Pack the package, install it in a new project and use it
         run: npm run check:package
+      - name: Lint the package metadata
+        if: matrix.node == 24
+        run: npx --yes publint
+      - name: Check the types under each module resolution
+        if: matrix.node == 24
+        run: npx --yes @arethetypeswrong/cli --pack . --exclude-entrypoints ./schema
