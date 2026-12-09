@@ -29,12 +29,14 @@ read("the top 5 customers", { now: new Date(), timeZone: "Europe/Paris" });
 ## Why it asks
 
 A date that is almost right is worse than no date: the answer looks fine and is
-wrong. So the library never guesses. When an expression has two sensible
-readings ("03/04/2026", "next Friday", "at 5", "early March", "this weekend") it
-returns a question that names the doubted words, offers the readings as exact
-periods where the rules give them, and suggests a period for a date picker where
-the rules give one. When it cannot read every time word in the text, it asks
-rather than read part of it: "1 year and a week ago" is never "a week ago".
+wrong. So when a date could mean two things, the library asks rather than
+picking one. When an expression has two sensible readings ("03/04/2026", "next
+Friday", "at 5", "early March", "this weekend") it returns a question that names
+the doubted words, offers the readings as exact periods where the rules give
+them, and suggests a period for a date picker where the rules give one. When it
+cannot read every time word in the text, it asks rather than read part of it:
+"1 year and a week ago" is not read as "a week ago". The rules can still be
+wrong for a sentence they did not foresee; please report one.
 
 Asking instead of guessing is not configurable. The conventions that decide a
 reading when there is only one sensible answer are: see the table below.
@@ -47,10 +49,11 @@ The full rules, with examples for every form, are in [RULES.md](RULES.md).
 function read(text: string, options: ReadOptions): Reading;
 
 interface ReadOptions {
-  now: Date | string | number; // the request clock
+  now: Date | number | string; // the request clock
   timeZone: string; // IANA name, for example "Europe/Paris"
-  context?: { start: Date | string | number; end: Date | string | number };
+  context?: { start: Date | number | string; end: Date | number | string };
   conventions?: ConventionsInput; // any subset of the table below
+  maxLength?: number; // the longest text read, 10,000 characters by default
 }
 
 type Reading = Period | Question | { kind: "none" };
@@ -64,6 +67,21 @@ interface Period {
   label: string; // "6 May 2026", "1 May 2026 to 5 May 2026"
   text: string; // the words that were read
   rule: string; // the convention used, for example "weeks start on Monday"
+  holidays?: Holiday[]; // the named days it was read from, if any
+}
+
+interface Holiday {
+  name: string; // "Eid al-Fitr"
+  calendar:
+    | "gregorian"
+    | "julian"
+    | "islamic-umalqura"
+    | "hebrew"
+    | "chinese"
+    | "dangi";
+  basis: "fixed" | "rule" | "calendar"; // a fixed date, a rule such as days from Easter, or a day of another calendar
+  observance: "calculated"; // calendo calculates the date; where the day is kept, it can be another day
+  startsEvening?: true; // it begins at sunset the evening before; the period is the civil day
 }
 
 interface Question {
@@ -76,28 +94,68 @@ interface Question {
 }
 ```
 
-`ExactPeriod` has the same `start`, `end`, `local`, `precision` and `label` as a
-period. A `Suggestion` has `start` and `end` where known (an end with no usable
-start suggests only the end), `local` and `label`.
+`ExactPeriod` has the same `start`, `end`, `local`, `precision`, `label` and
+`holidays` as a period. A `Suggestion` has `start` and `end` where known (an end
+with no usable start suggests only the end), `local` and `label`. Local times
+carry milliseconds only when the instant has them.
+
+`now`, `context.start` and `context.end` take a `Date`, milliseconds since 1970,
+or an ISO 8601 string with `Z` or an offset, such as `"2026-12-07T12:00:00+01:00"`.
+A string without one, such as `"2026-12-07T12:00"`, names a different instant
+in each time zone, so `read` throws a `RangeError` that says so rather than pick
+one.
 
 `context` is the range the user is looking at, with an exclusive end. "Until 5
 May" starts at its start when it starts earlier; otherwise the library asks from
 when. A clock time with no day uses the context's day when the context is one
 day, and asks which day otherwise.
 
-`read` throws a `RangeError` for an unknown time zone, an invalid clock or an
-invalid convention. `DEFAULT_CONVENTIONS` and `DEFAULT_NAMED_DAYS` are exported.
+Dates are read for the years 1900 to 2099: a date outside them is asked about
+with the reason `invalid-date`, and `now` must fall in them. Time zones follow
+tzdb 2026f, so a change of the rules announced after it is not known.
+
+### Errors
+
+`read` throws a `TypeError` when `text` is not a string or a clock is not a
+`Date`, number or string, and a `RangeError` for an unknown time zone, an
+invalid or out-of-range clock, a clock string without an offset, or an invalid
+convention. It throws a `CalendoError`, which extends `RangeError`, when it
+stops reading a text, and never returns part of a reading:
+
+| `code`             | When                                                                                                     |
+| ------------------ | -------------------------------------------------------------------------------------------------------- |
+| `input-too-long`   | the text is longer than `maxLength` characters (10,000 by default). The text is never cut short          |
+| `complexity-limit` | the text names more dates and times than one reading can cover, or chains more of them than it can check |
+
+```ts
+import { CalendoError, read, type Reading } from "calendo";
+
+function readOrRefuse(text: string): Reading | undefined {
+  try {
+    return read(text, { now: new Date(), timeZone: "Europe/Paris" });
+  } catch (error) {
+    if (error instanceof CalendoError) return undefined; // ask for a shorter text
+    throw error;
+  }
+}
+```
+
+`DEFAULT_CONVENTIONS`, `DEFAULT_NAMED_DAYS` and `DEFAULT_MAX_LENGTH` are
+exported.
 
 Question reasons: `numeric-order`, `weekday-today`, `weekday-mismatch`,
 `next-weekday`, `vague-period`, `part-of-day`, `clock-day`, `bare-hour`,
 `event-relative`, `backwards`, `hijri`, `several-dates`, `from-when`,
 `rolling-or-calendar`, `exclusion`, `invalid-date`, `unread`, `weekend`,
 `named-period`, `month-week`, `part-of-period`, `alternatives`, `time-zone`,
-`name-or-day`, `country`.
+`name-or-day`, `country`, `observance`.
 
 `country` asks about a holiday name that means a different day in different
 countries ("Thanksgiving", "Independence Day"): the common countries' days
 are the options. Setting the `country` convention reads it instead.
+
+`observance` asks about an Islamic or Jewish holiday when `religiousHolidays` is
+`"ask"`: the day it is kept can differ from the calculated one, which is offered.
 
 The example a question gives is written from the question: its suggestion when
 there is one, as text that reads back to exactly that period, otherwise today.
@@ -117,6 +175,7 @@ Every convention has today's behaviour as its default.
 | `fiscalYear`               | not set                                                                                                                                 | `{ startMonth: 4, startDay: 1, named: "end-year" }`                                          | when set, "FY25", "this fiscal year", "fiscal Q1", "the last fiscal quarter", "tax year 2025" and "fiscal year to date" are read instead of asked about. `named` says whether FY25 is the year that ends (default) or starts in 2025 |
 | `namedDays`                | `DEFAULT_NAMED_DAYS`: 190 holidays and named days, each by its rule, and 25 names shared by several days. See [Named days](#named-days) | `[...DEFAULT_NAMED_DAYS, { names: ["Founders' Day"], month: 3, weekday: "friday", nth: 1 }]` | named days by rule; with no year, the most recent one not after today                                                                                                                                                                |
 | `country`                  | not set                                                                                                                                 | `"US"`                                                                                       | an ISO 3166-1 alpha-2 code (`"UK"` is read as `"GB"`): a holiday name that differs by country reads as that country's day instead of asking                                                                                          |
+| `religiousHolidays`        | `"read"`                                                                                                                                | `"ask"`                                                                                      | an Islamic or Jewish holiday asks, with the reason `observance` and the calculated period as its option, since the day it is kept can differ                                                                                         |
 | `suggestions.monthThirds`  | `[10, 20]`                                                                                                                              | `[7, 21]`                                                                                    | "early March" suggests 1 to 7 March                                                                                                                                                                                                  |
 | `suggestions.aroundDays`   | `2`                                                                                                                                     | `1`                                                                                          | "around 5 May" suggests 4 to 6 May                                                                                                                                                                                                   |
 | `suggestions.otherDayDays` | `7`                                                                                                                                     | `3`                                                                                          | "the other day" suggests the 3 days before today                                                                                                                                                                                     |
@@ -194,7 +253,7 @@ midnight, where calendars disagree. Named days are read for the years 1900 to 20
 ```
 calendo [options] <text>
 
-  --now <ISO>       the clock to read against (default: now)
+  --now <ISO>       the clock to read against, with Z or an offset (default: now)
   --zone <IANA>     the time zone (default: the system zone)
   --country <XX>    a two-letter country code
   --json            print the reading as JSON
@@ -206,9 +265,31 @@ or no date, and with 1 for bad options.
 
 ## Time zones
 
-Time zones come from `moment-timezone`, with the zone data pinned to tzdb 2026f
-in `src/data`. Importing the library loads that data into the `moment-timezone`
-instance it uses, so periods and labels come from the same data.
+The zone data is pinned to tzdb 2026f in `src/data`. calendo has no runtime
+dependencies: its build carries its own copy of `moment` and of the data-free
+`moment-timezone` entry, and loads each of its pinned zones into that copy the
+first time it is used. A `moment` or `moment-timezone` your app loads is never
+changed, in either load order.
+
+## Module formats
+
+The package has a CommonJS build for `require` and an ES module build for
+`import`, each with its own type declarations, and works with TypeScript's
+`node16`, `nodenext` and `bundler` module resolution.
+
+An app that loads calendo both ways gets two copies of it, a dual-package
+hazard: a `CalendoError` thrown by one copy is not an instance of the other
+copy's class. Load it one way, or check `error.name === "CalendoError"` and
+`error.code`. Readings are plain objects and do not depend on the copy.
+
+## JSON Schema
+
+`calendo/schema` is a JSON Schema (draft-07) of what `read` returns, for
+validating results that cross a process or a model:
+
+```ts
+const schema = require("calendo/schema");
+```
 
 ## Scope
 
@@ -223,9 +304,17 @@ npm test
 npm run typecheck
 npm run build
 npm run check:package
+npm run check:performance
+node scripts/check-docs.js
 ```
+
+`check:performance` reads each kind of long text up to the length limit, each
+in its own process, and fails when a read takes more than 100 ms warm, the
+first read more than 250 ms or loading more than 200 ms.
 
 ## Licence
 
 MIT, see [LICENSE](LICENSE). `src/spelling.ts` holds a short word list derived from
-SCOWL, under the notice it carries.
+SCOWL, under the notice it carries. The build bundles `moment` and
+`moment-timezone`, both MIT; `dist/THIRD-PARTY-LICENSES.txt` has their notices
+and the word list's.

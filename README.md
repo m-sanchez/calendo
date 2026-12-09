@@ -31,7 +31,7 @@
 
 Date parsers share one habit: **they guess**. *"Last month"* turns into a single day. *"At 5"* quietly becomes five in the morning. A colleague called *May* becomes the 1st of May. Nobody notices until the numbers are wrong.
 
-**calendo doesn't guess.** It is a natural language date parser for TypeScript and JavaScript: give it what a person typed and it returns exactly one of three things:
+**When a date could mean two things, calendo asks rather than picking one.** It is a natural language date parser for TypeScript and JavaScript: give it what a person typed and it returns exactly one of three things:
 
 | | You get | When |
 |---|---|---|
@@ -39,7 +39,7 @@ Date parsers share one habit: **they guess**. *"Last month"* turns into a single
 | ❓ | **a question** | it has more than one: the words in doubt, the options as exact periods, often a suggestion |
 | ⬜ | **no date** | there is no date in the text, even when it is full of numbers and names |
 
-Search boxes, chatbots, AI assistants, report filters, log queries: anywhere people type when they mean, calendo turns it into a range you can trust, or a question you can show.
+Search boxes, chatbots, AI assistants, report filters, log queries: anywhere people type when they mean, calendo turns it into an exact range, or a question you can show.
 
 ## Quick start
 
@@ -67,28 +67,50 @@ read("upgrade to version 4.2.1", options);
 
 Every period has an exclusive `end`, comes in UTC with the local times alongside, and carries a `rule` that says in plain words how it was read.
 
+`now` is a `Date`, milliseconds since 1970, or an ISO 8601 string with `Z` or an offset; a string without one throws a `RangeError`, since it names a different instant in each zone. Text longer than `maxLength` (10,000 characters by default) throws a `CalendoError` with the code `input-too-long`; it is never cut short. calendo has no runtime dependencies and ships CommonJS and ES module builds with their types.
+
 ## Using it with an AI model
 
-Language models don't know what day it is unless you tell them, and when a date could mean two things they tend to pick one without saying. Reading the dates before the model does avoids both:
+Language models don't know what day it is unless you tell them, and when a date could mean two things they tend to pick one without saying. Give the model calendo as a tool, and keep the clock, the time zone and the dates on your side:
 
 ```ts
 import { read } from "calendo";
 
-async function reply(message: string, timeZone: string) {
-  const found = read(message, { now: new Date(), timeZone });
+// What the model sees: it passes the user's words, and nothing else.
+const readDatesTool = {
+  name: "read_dates",
+  description:
+    "Reads the dates in the user's words. Returns a period, a question for the user, or no date.",
+  parameters: {
+    type: "object",
+    properties: {
+      text: { type: "string", description: "The user's words about dates, as typed" }
+    },
+    required: ["text"],
+    additionalProperties: false
+  }
+};
 
-  if (found.kind === "question") return askUser(found.text, found.options);
+// What your app runs when the model calls the tool.
+async function onReadDates(input: { text: string }, user: User) {
+  // The clock and the time zone come from your app, never from the model.
+  const found = read(input.text, { now: new Date(), timeZone: user.timeZone });
 
-  const dates =
-    found.kind === "period"
-      ? `Dates: ${found.label} (${found.start} to ${found.end}, UTC, end excluded).`
-      : "Dates: none mentioned.";
+  // A question goes to the user, and only the user picks an option.
+  const period =
+    found.kind === "question"
+      ? await askUser(found.text, found.options)
+      : found.kind === "period"
+        ? found
+        : undefined;
 
-  return model.generate(`${dates}\n\n${message}`);
+  // Your code applies the dates; the model is only told what was applied.
+  if (period) await applyDateFilter(period.start, period.end);
+  return period ? `Showing ${period.label}.` : "No dates mentioned.";
 }
 ```
 
-`askUser` and `model.generate` are placeholders for your own code. You can also hand `read` to the model as a tool. The result depends only on the text, the clock and the time zone, which makes it easy to test.
+`User`, `askUser` (it shows the question and returns the option the user picked, if any) and `applyDateFilter` are placeholders for your own code, and the tool takes the shape your model's API expects. The dates the user sees come from `read`, not from text the model wrote, so a model that copies a date wrong cannot change them. The result depends only on the text, the clock and the time zone, which makes it easy to test, and its JSON Schema ships in the package as `calendo/schema`.
 
 ## See it read
 
@@ -148,7 +170,7 @@ The full API, every option and every result field: [API.md](API.md).
 - **Voice dictation**: sound-alike numbers (`April ate`, `the forth of March`).
 - **Time zones**: UTC, GMT, offsets and city names, with daylight saving handled.
 - **Holidays**: 190 named days read as exact dates, from Good Friday and Thanksgiving to Eid al-Fitr, Hanukkah and Chinese New Year, each in its own calendar. See [Holidays](#holidays).
-- **A vocabulary of 400+ time words** with plurals, short forms and chat spellings: fortnight, trimester, semester, decade, weeknight, business day. A unit word it does not know makes it ask; it never drops it.
+- **A vocabulary of 400+ time words** with plurals, short forms and chat spellings: fortnight, trimester, semester, decade, weeknight, business day. A unit word it does not know makes it ask rather than drop it.
 - **What is not a date**: durations, versions, counts, ids, products and names stay untouched.
 
 ## Every convention is a setting
@@ -178,6 +200,7 @@ read("revenue in fiscal Q1", {
 | `fiscalYear` | not set: "fiscal Q1" is asked about |
 | `namedDays` | 190 holidays and named days, each by its rule, extendable |
 | `country` | not set: a holiday name that differs by country is asked about |
+| `religiousHolidays` | read: set `"ask"` to have Islamic and Jewish holidays ask |
 | `suggestions` | what a date picker is pre-filled with |
 
 Asking instead of guessing is not a setting. It is the point.
@@ -186,7 +209,17 @@ Asking instead of guessing is not a setting. It is the point.
 
 calendo reads holidays as exact dates, in every form it reads a day: with a year (`Good Friday 2025`), with no year (the most recent one not after today), `next`, `last` and `this`, `the week before`, `since`, ranges and the rest. Each period's `rule` says how it was read: `Eid al-Fitr: 1 Shawwal in the Umm al-Qura calendar; local moon sighting can move it by a day`.
 
-Days of other calendars come from the calendars built into `Intl` (Umm al-Qura, Hebrew, Chinese and Korean). Jewish days begin at sunset the evening before; the period is the civil day. A holiday is its own day, never the day off that replaces it on a weekend.
+Days of other calendars come from the calendars built into `Intl` (Umm al-Qura, Hebrew, Chinese and Korean). Jewish days begin at sunset the evening before; the period is the civil day. A holiday is its own day, not the day off that replaces it on a weekend.
+
+Each period read from a holiday lists it in `holidays`, so your app can see where the date comes from:
+
+```ts
+read("calls on Eid al-Fitr 2026", options);
+// { kind: "period", label: "20 Mar 2026", ...,
+//   holidays: [ { name: "Eid al-Fitr", calendar: "islamic-umalqura", basis: "calendar", observance: "calculated" } ] }
+```
+
+`observance: "calculated"` means calendo computed the date; where the day is kept by moon sighting, it can be a day apart. Set `religiousHolidays: "ask"` and Islamic and Jewish holidays ask instead, with the reason `observance` and the calculated period as the option.
 
 <details>
 <summary>🌍 Worldwide and Christian</summary>
@@ -437,11 +470,11 @@ words      last month
 rule       counted from now
 ```
 
-Options: `--now <ISO>` (default now), `--zone <IANA>` (default the system zone), `--country <XX>`, `--json`, `--help`, `--version`. A question prints its options; text with no date prints `no date`.
+Options: `--now <ISO>` with `Z` or an offset (default now), `--zone <IANA>` (default the system zone), `--country <XX>`, `--json`, `--help`, `--version`. A question prints its options; text with no date prints `no date`.
 
 ## Testing your own code
 
-Pass a fixed `now` and `timeZone`. The same text, clock and zone always give the same answer, so a test never depends on the day it runs.
+Pass a fixed `now` and `timeZone`. The same text, clock and zone always give the same answer, so a test does not depend on the day it runs.
 
 ```ts
 import { read } from "calendo";
@@ -518,7 +551,7 @@ English for now. More are planned.
 Whatever you pass. Results are reproducible: the same text, `now` and time zone always give the same answer.
 
 **Does it need a network or a model?**
-No. It is a plain TypeScript library with one dependency (`moment-timezone`).
+No. It is a plain TypeScript library with no runtime dependencies. It carries its own copy of `moment` and `moment-timezone` with pinned zone data, and never changes a copy your app loads.
 
 ## Roadmap
 

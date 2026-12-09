@@ -12,13 +12,30 @@ All notable changes to calendo are listed here. The format follows [Keep a Chang
 - The question reason `country`: without the setting, such a name asks, with the common countries' days as exact options.
 - Questions about a name with several days ("Eid", "Passover") offer each day.
 - The `calendo` command: `npx calendo "orders last month"`, with `--now`, `--zone`, `--country` and `--json`.
-- `npm run test:quick`, which skips the generated suites, and `npm run check:package`, which installs the packed package in a new project and checks `require`, `import`, the types and the command.
+- `holidays` on every period and option read from a named day: its name, the calendar its date comes from, the basis (a fixed date, a rule, or a day of another calendar), `observance: "calculated"`, and `startsEvening` for a day that begins at sunset.
+- The `religiousHolidays` convention: `"ask"` makes Islamic and Jewish holidays ask, with the new reason `observance` and the calculated period as the option. Reading stays the default.
+- The `maxLength` option and `CalendoError`, a `RangeError` with a `code`. Text longer than `maxLength` (10,000 characters by default) throws one with the code `input-too-long`, and a text that names more dates and times than one reading can cover throws one with the code `complexity-limit`. A text is never cut short or read in part.
+- An ES module build next to the CommonJS one, each with its own type declarations, for `import` and `require`.
+- A JSON Schema of what `read` returns, at `calendo/schema`.
+- A "Report a wrong reading" button on the demo page, which opens a GitHub issue with the text, clock, zone, version and result filled in.
+- `npm run test:quick`, which skips the generated suites; `npm run check:package`, which installs the packed package in a new project and checks both module formats, the types under `node16`, `nodenext` and `bundler`, the command and that an app's own `moment-timezone` is left alone; and `npm run check:performance`, which times loading, the first read and long texts, each in its own process.
 
 ### Changed
 
 - The example in a question fits the question: its suggestion written as text that reads back to it ("from 06:00 to 12:00 on 6 December 2026" for yesterday morning), or today. Before, every question showed fixed December 2026 dates.
-- "Good Friday", "Black Friday", "Ramadan", "Chinese New Year 2025" and other holidays that were asked about now read; "the week before Christmas Day" and "the day before Christmas Eve" read instead of being taken for a comparison.
+- "Good Friday", "Black Friday", "Ramadan", "Chinese New Year 2025" and other holidays that were asked about now read; "the week before Christmas Day" and "the day before Christmas Eve" read instead of being taken for a comparison. A holiday name inside a contact, group or other saved name ("saved under Christmas Eve Taxi") stays part of the name.
+- `now`, `context.start` and `context.end` take a `Date`, milliseconds since 1970, or an ISO 8601 string with `Z` or an offset. A string without one throws a `RangeError` that says why, where it was read in the computer's own time zone before, and `now` must fall between the years 1900 and 2099. The command's `--now` follows the same rule.
+- Faster: the first read in a new process takes about 0.2 s instead of several seconds, loading takes under 0.1 s, and any text up to 10,000 characters reads within 100 ms. Large patterns are compiled for the words each text contains, which finds the same matches.
+- No runtime dependencies: the build carries its own copy of `moment` and of the data-free `moment-timezone`, and loads its pinned zones into that copy as they are used, so a `moment-timezone` your app loads is never changed. Node 20 or later.
+- The browser bundle on the demo page no longer carries `moment-timezone`'s own zone data next to calendo's: 1,109 KB and 167 KB gzipped, down from 1,808 KB and 197 KB.
+- Local times keep milliseconds when the instant has them.
+- A picker suggestion across a change of the clock: an hour the clock skips starts where the clock jumps to, and a part of a day that starts or ends on a repeated hour, or lies inside a skipped one, gets no suggestion rather than a wrong one.
+- A run of more than 64 blanks reads as its first and last 32 characters with one of each kind of blank between them; the words returned keep the run as typed.
 - Installed from npm: `npm install calendo`.
+
+### Fixed
+
+- A reading no longer depends on what the same process read before: in a zone far ahead of UTC, such as Pacific/Kiritimati, a day such as "yesterday" could come out a day early after reads in other zones.
 
 ## 0.1.0 - 2026-12-09
 

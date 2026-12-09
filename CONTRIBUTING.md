@@ -7,11 +7,11 @@ Thank you for helping calendo read better. The most useful thing you can send is
 - **A date it read wrong**: a wrong period, a question where the text was clear, or a date read out of something that is not one. Open an issue with the "A date it read wrong" template.
 - **A word it does not know**: a time word or phrase that calendo asks about or misses, although it has one clear meaning. Open an issue with the "A word it does not know" template.
 
-Every report needs the exact text, `now` and the time zone, because the same text, `now` and time zone always give the same answer. The [live demo](https://m-sanchez.github.io/calendo/) shows the call and the JSON, ready to copy.
+Every report needs the exact text, `now` and the time zone, because the same text, `now` and time zone always give the same answer. The [live demo](https://m-sanchez.github.io/calendo/) shows the call and the JSON, ready to copy, and its "Report a wrong reading" button opens the issue with them filled in.
 
 ## The method
 
-calendo keeps one promise: it never returns a wrong date. Every change follows the same three steps, in this order.
+calendo aims to return a date only when it has one reading, and to ask otherwise. Every change follows the same three steps, in this order.
 
 1. **The rule first.** Write the rule in [RULES.md](RULES.md): the form, its examples, and the reading or the question it gets. If a sentence needs a rule that does not exist yet, the rule is the change. A fix for one sentence is not.
 2. **Tests in your own wording.** Generate the tests from the rule, not from the report: build sentences from parts, so the form is tested in every position and style (typed, short forms, typos, dictated, inside a longer sentence), each with its exact period, its question reason or no date. The suites in `test/` show the pattern.
@@ -21,16 +21,17 @@ A wrong date weighs more than a missing answer. A change that turns ten question
 
 ## Development
 
-You need Node 18 or later.
+You need Node 20 or later.
 
 ```bash
 npm install          # installs and builds dist/
 npm run typecheck    # TypeScript, strict
 npm run test:quick   # every suite but the generated ones, in a few minutes
 npm test             # the full suite; the generated suites take a while
-npm run build        # dist/ with type declarations
+npm run build        # dist/: CommonJS and ES module builds with their type declarations
 npm run build:docs   # docs/calendo.js, the browser bundle the demo page runs
 npm run check:package # builds, packs, installs in a new project, checks require, import, types and the command
+npm run check:performance # load, first read and long texts against their time budgets
 ```
 
 Run one suite with `npx jest test/configuration.spec.ts`, and format with `npm run format`.
@@ -40,7 +41,7 @@ The demo page is static: open `docs/index.html` in a browser, or serve the `docs
 ## Pull requests
 
 - One rule or one fix per pull request, with its change to RULES.md and its tests.
-- `npm run typecheck` and `npm test` pass. `npm run test:quick` is the fast check while you work; CI runs the same on Node 18 and 20.
+- `npm run typecheck` and `npm test` pass. `npm run test:quick` is the fast check while you work; CI runs the same on Node 20, 22, 24 and 26.
 - English only for now. Another language starts with rules of its own.
 - No code comments by default; one short sentence where an invariant is not clear from the code.
 
