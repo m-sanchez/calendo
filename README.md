@@ -10,11 +10,11 @@
   <img src="https://img.shields.io/badge/license-MIT-0d9488" alt="MIT licence">
   <img src="https://img.shields.io/badge/TypeScript-strict-3178c6" alt="TypeScript strict">
   <img src="https://img.shields.io/badge/tests-8%2C700%2B-0d9488" alt="8,700+ tests">
-  <img src="https://img.shields.io/badge/guesses-never-111827" alt="never guesses">
 </p>
 
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
+  <a href="#using-it-with-an-ai-model">With an AI model</a> ·
   <a href="#see-it-read">See it read</a> ·
   <a href="#it-asks-instead-of-guessing">Questions</a> ·
   <a href="#every-convention-is-a-setting">Settings</a> ·
@@ -36,7 +36,7 @@ Date parsers share one habit: **they guess**. *"Last month"* turns into a single
 | ❓ | **a question** | it has more than one: the words in doubt, the options as exact periods, often a suggestion |
 | ⬜ | **no date** | there is no date in the text, even when it is full of numbers and names |
 
-Search boxes, chatbots, report filters, log queries, spreadsheet assistants: anywhere people type when they mean, calendo turns it into a range you can trust, or a question you can show.
+Search boxes, chatbots, AI assistants, report filters, log queries: anywhere people type when they mean, calendo turns it into a range you can trust, or a question you can show.
 
 ## Quick start
 
@@ -63,6 +63,29 @@ read("upgrade to version 4.2.1", options);
 ```
 
 Every period has an exclusive `end`, comes in UTC with the local times alongside, and carries a `rule` that says in plain words how it was read.
+
+## Using it with an AI model
+
+A language model has no clock, time zone or calendar of its own, and when a date can be read two ways it usually picks one without saying so. You can read the dates first and give the model the result:
+
+```ts
+import { read } from "calendo";
+
+async function reply(message: string, timeZone: string) {
+  const found = read(message, { now: new Date(), timeZone });
+
+  if (found.kind === "question") return askUser(found.text, found.options);
+
+  const dates =
+    found.kind === "period"
+      ? `Dates: ${found.label} (${found.start} to ${found.end}, UTC, end excluded).`
+      : "Dates: none mentioned.";
+
+  return model.generate(`${dates}\n\n${message}`);
+}
+```
+
+`askUser` and `model.generate` stand for your own code. The same call also works as a tool the model can call with the words it wants read. The answer is always the same for the same text, clock and time zone, so it is easy to test.
 
 ## See it read
 
@@ -195,6 +218,9 @@ The rest of calendo's answers are questions where the key expected a direct answ
 
 **Why not just return the most likely date?**
 Because a confident wrong date is the most expensive bug a date feature can have. A question costs the user one click.
+
+**Why not let the AI model read the dates?**
+It can, but a model has no clock, time zone or calendar unless you give it one, and it rarely says when a date could mean two things. calendo gives the same answer for the same text, clock and time zone, and asks when there is a choice.
 
 **Which languages?**
 English for now. More are planned.

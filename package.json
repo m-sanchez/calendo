@@ -1,7 +1,7 @@
 {
   "name": "calendo",
   "version": "0.1.0",
-  "description": "Natural language date parser for TypeScript and JavaScript: reads plain English into exact date ranges, and asks when it is not sure.",
+  "description": "Natural language date parser for TypeScript: reads plain English into exact date ranges and asks when it is not sure. For apps and AI assistants.",
   "keywords": [
     "date",
     "dates",
@@ -19,7 +19,11 @@
     "parse-date",
     "human-dates",
     "typescript",
-    "javascript"
+    "javascript",
+    "llm",
+    "ai-assistant",
+    "chatbot",
+    "function-calling"
   ],
   "homepage": "https://m-sanchez.github.io/calendo/",
   "bugs": {

@@ -6,7 +6,7 @@
     <title>calendo: natural language date parser for TypeScript</title>
     <meta
       name="description"
-      content='Turn plain English like "sales last month" or "noon yesterday to now" into exact date ranges. When a date has two readings, calendo asks instead of guessing.'
+      content='Reads plain English dates like "last month" or "noon yesterday to now" into exact ranges, and asks when there are two readings. For apps and AI assistants.'
     />
     <link rel="canonical" href="https://m-sanchez.github.io/calendo/" />
     <meta name="author" content="Miguel Sanchez" />
@@ -31,7 +31,7 @@
     />
     <meta
       property="og:description"
-      content="A natural language date parser for TypeScript that asks instead of guessing. Type a sentence and see what it reads, with your own clock and time zone."
+      content="A small TypeScript library that reads dates in plain English and asks when it isn't sure, so neither your app nor your AI model has to guess."
     />
     <meta property="og:url" content="https://m-sanchez.github.io/calendo/" />
     <meta
@@ -54,7 +54,7 @@
         "@context": "https://schema.org",
         "@type": "SoftwareSourceCode",
         "name": "calendo",
-        "description": "Natural language date parser for TypeScript and JavaScript. Reads dates in plain English into exact periods, and asks when a date can be read two ways.",
+        "description": "Natural language date parser for TypeScript and JavaScript. Reads dates in plain English into exact periods, and asks when a date can be read two ways. For apps and AI assistants.",
         "url": "https://m-sanchez.github.io/calendo/",
         "codeRepository": "https://github.com/m-sanchez/calendo",
         "programmingLanguage": "TypeScript",
@@ -65,7 +65,7 @@
           "name": "Miguel Sanchez",
           "url": "https://github.com/m-sanchez"
         },
-        "keywords": "natural language date parser, date parsing, date range, TypeScript, JavaScript, time zones"
+        "keywords": "natural language date parser, date parsing, date range, TypeScript, JavaScript, time zones, LLM, AI assistants"
       }
     </script>
     <script>
@@ -727,7 +727,7 @@
         <p class="lead">
           Date parsers share one habit: <strong>they guess</strong>. "Last
           month" turns into a single day. "At 5" quietly becomes five in the
-          morning. <strong>calendo doesn't guess.</strong>
+          morning. AI models do it too. <strong>calendo doesn't guess.</strong>
           Give it what a person typed and it returns exactly one of three
           things:
         </p>
@@ -863,6 +863,15 @@ else keepTheCurrentRange();</code></pre>
           <a href="https://github.com/m-sanchez/calendo/blob/HEAD/RULES.md"
             >RULES.md</a
           >.
+        </p>
+        <p>
+          With an AI model, read the dates before the model does: put the period
+          in the prompt, or ask the user when calendo asks. The
+          <a
+            href="https://github.com/m-sanchez/calendo#using-it-with-an-ai-model"
+            >README</a
+          >
+          has an example.
         </p>
       </section>
     </main>
