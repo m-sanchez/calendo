@@ -6890,7 +6890,6 @@ function readOutcome(
   force?: NamedDayForce
 ): Outcome | undefined {
   if (
-    original.length > 4000 ||
     !calendarZones.zoneExists(zone) ||
     !Number.isFinite(referenceClock.getTime()) ||
     referenceClock.getUTCFullYear() < 1900 ||

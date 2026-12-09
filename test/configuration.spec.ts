@@ -1,6 +1,8 @@
 import { describe, expect, it } from "@jest/globals";
 import {
+  CalendoError,
   DEFAULT_CONVENTIONS,
+  DEFAULT_MAX_LENGTH,
   DEFAULT_NAMED_DAYS,
   read,
   type ConventionsInput,
@@ -101,6 +103,33 @@ describe("the result", () => {
     ).toThrow(RangeError);
     expect(() =>
       readWith("today", { fiscalYear: { startMonth: 2, startDay: 30 } })
+    ).toThrow(RangeError);
+  });
+
+  it("refuses text over the length limit with a CalendoError, never a part of it", () => {
+    const long = `${"x".repeat(DEFAULT_MAX_LENGTH - 17)} sales last month`;
+    expect(long.length).toBe(DEFAULT_MAX_LENGTH);
+    expect(read(long, { now: NOW, timeZone: ZONE }).kind).toBe("period");
+    let thrown: unknown;
+    try {
+      read(`${long}.`, { now: NOW, timeZone: ZONE });
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(CalendoError);
+    expect(thrown).toBeInstanceOf(RangeError);
+    expect(thrown).toMatchObject({
+      name: "CalendoError",
+      code: "input-too-long"
+    });
+    expect(
+      read(`${long}.`, { now: NOW, timeZone: ZONE, maxLength: 20_000 }).kind
+    ).toBe("period");
+    expect(() =>
+      read("sales last month", { now: NOW, timeZone: ZONE, maxLength: 10 })
+    ).toThrow(CalendoError);
+    expect(() =>
+      read("today", { now: NOW, timeZone: ZONE, maxLength: 0 })
     ).toThrow(RangeError);
   });
 

@@ -13,6 +13,7 @@ import {
   type Precision,
   type QuestionReason
 } from "./reader";
+import { CalendoError } from "./errors";
 import { localIso, zones } from "./zones";
 
 export {
@@ -38,6 +39,10 @@ export {
   type WeekdayNamedDay
 } from "./conventions";
 export type { Precision, QuestionReason } from "./reader";
+export { CalendoError, type CalendoErrorCode } from "./errors";
+
+/** The longest text read unless `maxLength` says otherwise. */
+export const DEFAULT_MAX_LENGTH = 10_000;
 
 export type Instant = Date | string | number;
 
@@ -47,6 +52,8 @@ export interface ReadOptions {
   /** The range the user is looking at; its end is exclusive. */
   readonly context?: { readonly start: Instant; readonly end: Instant };
   readonly conventions?: ConventionsInput;
+  /** Longer text throws a CalendoError with code "input-too-long". */
+  readonly maxLength?: number;
 }
 
 export interface LocalTimes {
@@ -148,6 +155,14 @@ function readingOf(
 /** Reads the dates in English text: one exact period, one question, or none. */
 export function read(text: string, options: ReadOptions): Reading {
   if (typeof text !== "string") throw new TypeError("text must be a string");
+  const maxLength = options.maxLength ?? DEFAULT_MAX_LENGTH;
+  if (!Number.isInteger(maxLength) || maxLength < 1)
+    throw new RangeError("maxLength must be a whole number of characters");
+  if (text.length > maxLength)
+    throw new CalendoError(
+      "input-too-long",
+      `text is ${text.length} characters long, over the limit of ${maxLength}; read a shorter part, or pass a larger maxLength`
+    );
   const now = instantOf(options.now, "now");
   const timeZone = options.timeZone;
   if (typeof timeZone !== "string" || !zones.zoneExists(timeZone))
