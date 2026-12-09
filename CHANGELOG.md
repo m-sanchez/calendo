@@ -22,6 +22,8 @@ All notable changes to calendo are listed here. The format follows [Keep a Chang
 
 ### Changed
 
+- The public name is Calendo.js; the npm package stays `calendo`. Calendo.js is an independent project, not affiliated with other products called Calendo.
+- The benchmark table in the README separates wrong dates from needless questions.
 - The example in a question fits the question: its suggestion written as text that reads back to it ("from 06:00 to 12:00 on 6 December 2026" for yesterday morning), or today. Before, every question showed fixed December 2026 dates.
 - "Good Friday", "Black Friday", "Ramadan", "Chinese New Year 2025" and other holidays that were asked about now read; "the week before Christmas Day" and "the day before Christmas Eve" read instead of being taken for a comparison. A holiday name inside a contact, group or other saved name ("saved under Christmas Eve Taxi") stays part of the name.
 - `now`, `context.start` and `context.end` take a `Date`, milliseconds since 1970, or an ISO 8601 string with `Z` or an offset. A string without one throws a `RangeError` that says why, where it was read in the computer's own time zone before, and `now` must fall between the years 1900 and 2099. The command's `--now` follows the same rule.

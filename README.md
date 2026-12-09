@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/banner-dark.svg">
-    <img src="assets/banner-light.svg" alt="calendo: plain English in, exact dates out. When it isn't sure, it asks." width="100%">
+    <img src="assets/banner-light.svg" alt="Calendo.js: plain English in, exact dates out. When it isn't sure, it asks." width="100%">
   </picture>
 </p>
 
@@ -10,7 +10,7 @@
   <a href="https://github.com/m-sanchez/calendo/actions/workflows/ci.yml"><img src="https://github.com/m-sanchez/calendo/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/license-MIT-0d9488" alt="MIT licence">
   <img src="https://img.shields.io/badge/TypeScript-strict-3178c6" alt="TypeScript strict">
-  <img src="https://img.shields.io/badge/tests-10%2C300%2B-0d9488" alt="10,300+ tests">
+  <img src="https://img.shields.io/badge/tests-11%2C500%2B-0d9488" alt="11,500+ tests">
 </p>
 
 <p align="center">
@@ -501,23 +501,23 @@ test("asks about a numeric date", () => {
 
 1,500 questions none of these ten libraries had seen, written in five styles (sloppy typing, combined forms, traps, voice dictation, rare time words) and checked against one hand-written answer key. Same text, same clock, same time zone for everyone.
 
-<p align="center"><img src="assets/benchmark.svg" alt="calendo gets 84% right with 3% wrong; the ten other libraries get between 14% and 30% right with 8% to 59% wrong" width="100%"></p>
+<p align="center"><img src="assets/benchmark.svg" alt="calendo gets 84% right with 2% wrong dates; the ten other libraries get between 14% and 30% right with 8% to 59% wrong" width="100%"></p>
 
-| Library | Right | Wrong or guessed | Silent |
-|---|---:|---:|---:|
-| **calendo** | **84%** | **3%** | **5%** |
-| Duckling 0.2.0.2 | 30% | 51% | 19% |
-| compromise-dates 3.12 | 30% | 41% | 29% |
-| Microsoft Recognizers-Text 1.3.2 | 30% | 48% | 23% |
-| chrono-node 2.10.3 | 24% | 48% | 27% |
-| sherlockjs 1.4.2 | 21% | 55% | 24% |
-| dateparser 1.5.1 (Python) | 20% | 57% | 23% |
-| sugar-date 2.0.6 | 20% | 8% | 72% |
-| parsedatetime 2.6 (Python) | 18% | 59% | 23% |
-| dateutil 4.0, fuzzy (Python) | 14% | 41% | 45% |
-| any-date-parser 2.2.4 | 14% | 52% | 34% |
+| Library | Right | Wrong date | Needless question | Silent |
+|---|---:|---:|---:|---:|
+| **Calendo.js 0.2.0** | **84%** | **2%** | **9%** | **5%** |
+| Duckling 0.2.0.2 | 30% | 50% | n/a | 19% |
+| compromise-dates 3.12 | 30% | 41% | n/a | 29% |
+| Microsoft Recognizers-Text 1.3.2 | 30% | 47% | n/a | 23% |
+| chrono-node 2.10.3 | 24% | 48% | n/a | 27% |
+| sherlockjs 1.4.2 | 21% | 55% | n/a | 24% |
+| dateparser 1.5.1 (Python) | 20% | 57% | n/a | 23% |
+| sugar-date 2.0.6 | 20% | 8% | n/a | 72% |
+| parsedatetime 2.6 (Python) | 18% | 59% | n/a | 23% |
+| dateutil 4.0, fuzzy (Python) | 14% | 41% | n/a | 45% |
+| any-date-parser 2.2.4 | 14% | 52% | n/a | 34% |
 
-The rest of calendo's answers are questions where the key expected a direct answer: not wrong, just one click more.
+A needless question is calendo asking where the key expected a direct answer: not wrong, just one click more. The other libraries cannot ask.
 
 <details>
 <summary>How this was measured</summary>
@@ -527,7 +527,10 @@ The rest of calendo's answers are questions where the key expected a direct answ
 - None of the other libraries can ask. Where the key says a person would have to ask, an answer counts as a guess.
 - Duckling and Microsoft Recognizers-Text read a bare weekday or time as the next one; the key, like calendo's default, reads it as the last one. Part of their gap is that convention.
 - calendo read this set first at 79% right. One round of fixes followed, aimed at the kinds of mistakes it made there and written without seeing the questions. The table shows calendo after that round; the other libraries ran as published.
-- These libraries are good at what they were built for: finding dates in text in many languages, or parsing date strings. calendo is English only for now and built for one job: never return a date it is not sure of.
+- Wrong date counts a wrong period, a date picked where the key says a person would have to ask, and a date read from text that has none.
+- Sixteen holiday sentences were written when calendo still asked about every holiday. They are scored by the 0.2.0 holiday rules, the same way for every library: an answer with the right date counts as right.
+- This set is now a development set, because calendo was tuned on it once. A fresh set, written independently and run once on a frozen release, comes next.
+- These libraries are good at what they were built for: finding dates in text in many languages, or parsing date strings. calendo is English only for now and built for one job: asking rather than returning a date it is not sure of.
 
 </details>
 
@@ -565,3 +568,5 @@ Issues are welcome, especially "it read this wrong" and "it does not know this w
 ## Licence
 
 MIT © 2026 Miguel Sanchez
+
+Calendo.js is an independent open-source library. It is not affiliated with other products or companies called Calendo.

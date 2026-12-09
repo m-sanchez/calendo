@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>calendo: natural language date parser for TypeScript</title>
+    <title>Calendo.js: natural language date parser for TypeScript</title>
     <meta
       name="description"
       content='Reads plain English dates like "last month" or "noon yesterday to now" into exact ranges, and asks when there are two readings. For apps and AI assistants.'
@@ -23,11 +23,11 @@
       content="#0d1117"
     />
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="calendo" />
+    <meta property="og:site_name" content="Calendo.js" />
     <meta property="og:locale" content="en_GB" />
     <meta
       property="og:title"
-      content="calendo: plain English in, exact dates out"
+      content="Calendo.js: plain English in, exact dates out"
     />
     <meta
       property="og:description"
@@ -43,7 +43,7 @@
     <meta property="og:image:height" content="630" />
     <meta
       property="og:image:alt"
-      content='calendo: plain English in, exact dates out. "last month" reads 1 to 30 November, "at 5" asks 05:00 or 17:00, "version 4.2.1" is no date.'
+      content='Calendo.js: plain English in, exact dates out. "last month" reads 1 to 30 November, "at 5" asks 05:00 or 17:00, "version 4.2.1" is no date.'
     />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
@@ -53,7 +53,7 @@
       {
         "@context": "https://schema.org",
         "@type": "SoftwareSourceCode",
-        "name": "calendo",
+        "name": "Calendo.js",
         "description": "Natural language date parser for TypeScript and JavaScript. Reads dates in plain English into exact periods, and asks when a date can be read two ways. For apps and AI assistants.",
         "url": "https://m-sanchez.github.io/calendo/",
         "codeRepository": "https://github.com/m-sanchez/calendo",
@@ -266,6 +266,9 @@
         font-size: clamp(2.6rem, 10vw, 4.2rem);
         line-height: 1;
         letter-spacing: -0.03em;
+      }
+      h1 .js {
+        color: var(--teal);
       }
       .tagline {
         margin: 10px 0 0;
@@ -669,7 +672,7 @@
             <circle class="dot" cx="96" cy="102" r="7" />
           </svg>
           <div>
-            <h1>calendo</h1>
+            <h1>calendo<span class="js">.js</span></h1>
             <p class="tagline">
               Plain English in, exact dates out.<br /><span
                 >When it isn't sure, it asks.</span
@@ -903,7 +906,10 @@ else keepTheCurrentRange();</code></pre>
     </main>
 
     <footer class="wrap">
-      <span>MIT © 2026 Miguel Sanchez</span>
+      <span
+        >MIT © 2026 Miguel Sanchez · an independent project, not affiliated
+        with other products called Calendo</span
+      >
       <a href="https://github.com/m-sanchez/calendo"
         >github.com/m-sanchez/calendo</a
       >
