@@ -66,7 +66,7 @@ Every period has an exclusive `end`, comes in UTC with the local times alongside
 
 ## Using it with an AI model
 
-A language model has no clock, time zone or calendar of its own, and when a date can be read two ways it usually picks one without saying so. You can read the dates first and give the model the result:
+Language models don't know what day it is unless you tell them, and when a date could mean two things they tend to pick one without saying. Reading the dates before the model does avoids both:
 
 ```ts
 import { read } from "calendo";
@@ -85,7 +85,7 @@ async function reply(message: string, timeZone: string) {
 }
 ```
 
-`askUser` and `model.generate` stand for your own code. The same call also works as a tool the model can call with the words it wants read. The answer is always the same for the same text, clock and time zone, so it is easy to test.
+`askUser` and `model.generate` are placeholders for your own code. You can also hand `read` to the model as a tool. The result depends only on the text, the clock and the time zone, which makes it easy to test.
 
 ## See it read
 
@@ -220,7 +220,7 @@ The rest of calendo's answers are questions where the key expected a direct answ
 Because a confident wrong date is the most expensive bug a date feature can have. A question costs the user one click.
 
 **Why not let the AI model read the dates?**
-It can, but a model has no clock, time zone or calendar unless you give it one, and it rarely says when a date could mean two things. calendo gives the same answer for the same text, clock and time zone, and asks when there is a choice.
+You can, but the model doesn't know what day it is unless you tell it, and it rarely mentions when a date could mean two things. calendo gives the same answer for the same input every time, and asks when there's a choice.
 
 **Which languages?**
 English for now. More are planned.
