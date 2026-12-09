@@ -1,0 +1,42 @@
+# Fresh test set, December 2026
+
+1,500 sentences that calendo had never seen, written by another AI model, and Calendo.js 0.2.0 run on them once. Nothing in calendo was changed after the run.
+
+## How it was made
+
+- The sentences and their expected readings were written by ChatGPT in a temporary chat with memory and custom instructions switched off, from the prompt in [prompt.md](prompt.md). The prompt gives the clock, four public conventions and five writing styles. It does not mention calendo, its rules, its tests or any known failure.
+- Clock: Monday 7 December 2026, 12:00, Europe/Paris. Conventions: weeks start on Monday; "last 7 days" includes today; "2 months ago" is that whole calendar month; a weekday on its own is the most recent one.
+- Each sentence expects a period (with an exact start and exclusive end), a question, or no date. 1,036 expect a period, 164 a question and 300 no date.
+- Calendo.js 0.2.0 read each sentence with `read(text, { now, timeZone })` and its defaults. A period counts as right only when its start and end match the key to the minute.
+
+## Result
+
+| Outcome | Count | Share |
+|---|---:|---:|
+| Right | 1,210 | 80.7% |
+| Wrong date | 21 | 1.4% |
+| Needless question | 253 | 16.9% |
+| Silent | 16 | 1.1% |
+| Error | 0 | 0% |
+
+A wrong date is a wrong period, a date picked where the key wanted a question (7), or a date read from text that has none (4). A needless question is calendo asking where the key expected a period or no date.
+
+### The 21 wrong dates
+
+- **Names read as dates (4):** a surname "Friday", a project called "Tomorrow", a folder called "Around the World in 80 Days", a document titled "The Last Seven Days".
+- **Misreadings (5):** "2023feb" read as all of 2023; "the Assumption holiday in France in 2026" read as all of 2026; "quarter to seven this morning" running until midnight; "the four-week accounting period starting 2 November" running until now; "the twelve-month fiscal year that began on 1 January 2024" read as one day.
+- **Clock ranges one minute long (5):** "13:15-14:15" ends at 14:16 instead of 14:15.
+- **Conventions the key disagreed with (7):** dotted dates such as "01.04.2026" read day-first, "NOV 26" read as 26 November, and a day number on its own ("on the fifteenth") read as the most recent one. The key wanted a question for each.
+
+### Needless questions
+
+118 of the 253 come from words calendo could not place, so it asked instead of answering. The rest are mostly several dates in one sentence (34), holidays it asks about (31), a week of a month (19) and weekends (11).
+
+## Run it yourself
+
+```bash
+npm install calendo
+node run.cjs
+```
+
+`results-0.2.0.jsonl` holds the verdict for every sentence from the run above.

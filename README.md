@@ -499,6 +499,10 @@ test("asks about a numeric date", () => {
 
 ## How it compares
 
+**A fresh, independent check.** 1,500 new sentences, written by another AI model in a clean chat that knew nothing about calendo, read once by 0.2.0 with no changes afterwards: **80.7% right, 1.4% wrong date, 16.9% needless question, 1.1% silent.** The sentences, the answer key, the prompt, the script and a list of the 21 wrong dates are in [benchmarks/fresh-2026-12](benchmarks/fresh-2026-12/).
+
+The comparison below uses the older development set. calendo was tuned on it once, so read it as a comparison with the other libraries rather than as calendo's own accuracy.
+
 1,500 questions none of these ten libraries had seen, written in five styles (sloppy typing, combined forms, traps, voice dictation, rare time words) and checked against one hand-written answer key. Same text, same clock, same time zone for everyone.
 
 <p align="center"><img src="assets/benchmark.svg" alt="calendo gets 84% right with 2% wrong dates; the ten other libraries get between 14% and 30% right with 8% to 59% wrong" width="100%"></p>
