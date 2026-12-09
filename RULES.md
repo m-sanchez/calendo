@@ -386,3 +386,10 @@ Suggestions (option `suggestions`):
 | An exclusion at the edge of a period ("this week excluding today", asked on a Monday) | the period without the part left out; none for a part inside                                                                                            |
 | An end with no usable start ("until 4 October 2024")                                  | the end only                                                                                                                                            |
 | Anything else                                                                         | none                                                                                                                                                    |
+
+The example a question gives fits that question. It is the suggestion when
+there is one, written as text that reads back to exactly that period: "errors
+yesterday morning" asked on Monday 7 December 2026 gives "from 06:00 to 12:00 on
+6 December 2026". With no suggestion it uses today: "on 7 December 2026", "from 1
+to 7 December 2026" or "at 14:30 on 7 December 2026". An example never names a
+fixed date.

@@ -135,7 +135,11 @@ function readingOf(
     kind: "question",
     reason: outcome.reason,
     words: outcome.span,
-    text: questionText(outcome),
+    text: questionText(outcome, {
+      zone: timeZone,
+      now,
+      ...(suggestion ? { suggestion } : {})
+    }),
     options: optionsFor(outcome, read),
     ...(suggestion ? { suggestion } : {})
   };

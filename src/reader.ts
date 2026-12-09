@@ -7329,55 +7329,120 @@ function rangeFromPeriod(
   };
 }
 
-const EXAMPLE =
-  'For example "on 2 December 2026" or "from 1 to 5 December 2026".';
+/** What an example in a question is written from. */
+export interface ExampleContext {
+  readonly zone: string;
+  readonly now: Date;
+  readonly suggestion?: { readonly start?: string; readonly end?: string };
+}
+
+const dateWords = (day: moment.Moment): string => day.format("D MMMM YYYY");
+
+/** A suggestion written as text that reads back to it. */
+function suggestionWords(
+  start: string,
+  end: string,
+  zone: string
+): string | undefined {
+  const first = moment.tz(start, zone);
+  const after = moment.tz(end, zone);
+  if (!first.isValid() || !after.isValid() || !after.isAfter(first))
+    return undefined;
+  if (first.format("HH:mm") !== "00:00" || after.format("HH:mm") !== "00:00") {
+    const last = after.clone().subtract(1, "minute");
+    if (last.isSame(first, "day"))
+      return after.format("HH:mm") === "00:00"
+        ? `between ${first.format("HH:mm")} and midnight on ${dateWords(first)}`
+        : `from ${first.format("HH:mm")} to ${after.format("HH:mm")} on ${dateWords(first)}`;
+    return `from ${first.format("HH:mm")} on ${dateWords(first)} to ${after.format("HH:mm")} on ${dateWords(after)}`;
+  }
+  const last = after.clone().subtract(1, "day");
+  if (last.isSame(first, "day")) return `on ${dateWords(first)}`;
+  if (last.isSame(first, "month"))
+    return `from ${first.format("D")} to ${dateWords(last)}`;
+  if (last.isSame(first, "year"))
+    return `from ${first.format("D MMMM")} to ${dateWords(last)}`;
+  return `from ${dateWords(first)} to ${dateWords(last)}`;
+}
+
+/** The examples of a question: its suggestion, or the days up to today. */
+function examples(context: ExampleContext): {
+  readonly dates: string;
+  readonly hours: string;
+  readonly today: string;
+} {
+  const today = moment.tz(context.now, context.zone);
+  const day = dateWords(today);
+  const week = suggestionWords(
+    today.clone().startOf("day").subtract(6, "days").toISOString(),
+    today.clone().startOf("day").add(1, "day").toISOString(),
+    context.zone
+  );
+  const suggested =
+    context.suggestion?.start && context.suggestion.end
+      ? suggestionWords(
+          context.suggestion.start,
+          context.suggestion.end,
+          context.zone
+        )
+      : undefined;
+  return {
+    dates: suggested
+      ? `For example "${suggested}".`
+      : `For example "on ${day}" or "${week}".`,
+    hours: `For example "${suggested ?? `from 09:00 to 12:00 on ${day}`}".`,
+    today: day
+  };
+}
 
 const offered = (choices: readonly string[] | undefined): string =>
   choices?.length ? choices.map((choice) => `"${choice}"`).join(" or ") : "";
 
 /** One question per reason, offering the readings where they are known. */
 export function questionText(
-  asked: Extract<Outcome, { status: "clarify" }>
+  asked: Extract<Outcome, { status: "clarify" }>,
+  context: ExampleContext
 ): string {
   const span = `"${asked.span}"`;
   const choices = offered(asked.choices);
+  const example = examples(context);
   switch (asked.reason) {
     case "numeric-order":
       return choices
         ? `${span} can be read two ways: ${choices}. Which day do you mean?`
-        : `${span} can be read with the day first or the month first. Which day do you mean? ${EXAMPLE}`;
+        : `${span} can be read with the day first or the month first. Which day do you mean? ${example.dates}`;
     case "weekday-today":
       return choices
         ? `${span} is today's weekday, so it can mean ${choices}. Which day do you mean?`
-        : `${span} is today's weekday, so it can mean today or a week ago. Which day do you mean? ${EXAMPLE}`;
+        : `${span} is today's weekday, so it can mean today or a week ago. Which day do you mean? ${example.dates}`;
     case "weekday-mismatch":
       return choices
         ? `In ${span} the weekday and the date are different days; the date is ${choices}. Which day do you mean?`
-        : `In ${span} the weekday and the date are different days. Which day do you mean? ${EXAMPLE}`;
+        : `In ${span} the weekday and the date are different days. Which day do you mean? ${example.dates}`;
     case "next-weekday":
       return choices
         ? `${span} can mean ${choices}. Which day do you mean?`
-        : `${span} can mean the one just past or the coming one. Which day do you mean? ${EXAMPLE}`;
+        : `${span} can mean the one just past or the coming one. Which day do you mean? ${example.dates}`;
     case "vague-period":
-      return `${span} does not name exact dates, so no period is assumed. Which period do you mean? ${EXAMPLE}`;
+      return `${span} does not name exact dates, so no period is assumed. Which period do you mean? ${example.dates}`;
     case "part-of-day":
-      return `${span} does not name exact hours, so no period is assumed. Which hours do you mean? For example "from 18:00 to 23:59 on 2 December 2026".`;
+      return `${span} does not name exact hours, so no period is assumed. Which hours do you mean? ${example.hours}`;
     case "clock-day":
-      return `${span} does not say which day, and the range in view covers more than one day. Which day do you mean? For example "on 2 December 2026 ${asked.span}".`;
+      return `${span} does not say which day, and the range in view covers more than one day. Which day do you mean? For example "on ${example.today} ${asked.span}".`;
     case "bare-hour":
       return choices
         ? `${span} can mean ${choices}. Which time do you mean?`
-        : `The time in ${span} could not be read exactly. Which time do you mean? For example "at 14:30 on 2 December 2026".`;
+        : `The time in ${span} could not be read exactly. Which time do you mean? For example "at 14:30 on ${example.today}".`;
     case "event-relative":
-      return `${span} depends on when something happened, which is not a date that can be read. Which dates do you mean? ${EXAMPLE}`;
+      return `${span} depends on when something happened, which is not a date that can be read. Which dates do you mean? ${example.dates}`;
     case "backwards":
       return choices
         ? `${span} is written from the later end to the earlier one. Did you mean ${choices}?`
-        : `${span} is written from the later end to the earlier one. Which dates do you mean? ${EXAMPLE}`;
+        : `${span} is written from the later end to the earlier one. Which dates do you mean? ${example.dates}`;
     case "hijri":
       return choices
         ? `${span} is a Hijri date, and the Hijri day can differ by one between countries. By the Umm al-Qura calendar it is ${choices}. Is that the day you mean, or which Gregorian date?`
-        : `${span} is a Hijri date, and the Hijri day can differ by one between countries. Which Gregorian dates do you mean? ${EXAMPLE}`;
+        : `${span} is a Hijri date, and the Hijri day can differ by one between countries. Which Gregorian dates do you mean? ${example.dates}`;
     case "several-dates":
       return `${span} names separate periods (${choices || "more than one"}), and one reading covers one period, never the days between. Ask about each period on its own.`;
     case "from-when":
@@ -7385,40 +7450,40 @@ export function questionText(
     case "rolling-or-calendar":
       return choices
         ? `${span} can mean ${choices}. Which period do you mean?`
-        : `${span} can be read as more than one period. Which period do you mean? ${EXAMPLE}`;
+        : `${span} can be read as more than one period. Which period do you mean? ${example.dates}`;
     case "exclusion":
-      return `${span} leaves part of a period out, and one reading covers one whole period, so no period is assumed. Which dates do you mean? ${EXAMPLE}`;
+      return `${span} leaves part of a period out, and one reading covers one whole period, so no period is assumed. Which dates do you mean? ${example.dates}`;
     case "invalid-date":
-      return `${span} does not name dates that exist in this time zone, so no period is assumed. Which dates do you mean? ${EXAMPLE}`;
+      return `${span} does not name dates that exist in this time zone, so no period is assumed. Which dates do you mean? ${example.dates}`;
     case "weekend":
       return choices
         ? `${span} can mean more than one weekend: ${choices}. Which weekend do you mean?`
-        : `${span} can mean the weekend just past or the coming one. Which weekend do you mean? ${EXAMPLE}`;
+        : `${span} can mean the weekend just past or the coming one. Which weekend do you mean? ${example.dates}`;
     case "named-period":
       return choices
         ? `${span} can mean ${choices}. Which do you mean?`
-        : `${span} names a holiday or season whose dates are not fixed here, so no period is assumed. Which dates do you mean? ${EXAMPLE}`;
+        : `${span} names a holiday or season whose dates are not fixed here, so no period is assumed. Which dates do you mean? ${example.dates}`;
     case "country":
       return choices
         ? `${span} falls on a different day in different countries: ${choices}. Which do you mean?`
-        : `${span} falls on a different day in different countries. Which dates do you mean? ${EXAMPLE}`;
+        : `${span} falls on a different day in different countries. Which dates do you mean? ${example.dates}`;
     case "month-week":
       return choices
         ? `${span} can mean the first seven days or a ${weekSpanText()} week: ${choices}. Which do you mean?`
-        : `${span} can mean seven days counted from the edge of the month or a ${weekSpanText()} week. Which do you mean? ${EXAMPLE}`;
+        : `${span} can mean seven days counted from the edge of the month or a ${weekSpanText()} week. Which do you mean? ${example.dates}`;
     case "part-of-period":
-      return `${span} does not say which days, so no period is assumed. Which days do you mean? ${EXAMPLE}`;
+      return `${span} does not say which days, so no period is assumed. Which days do you mean? ${example.dates}`;
     case "name-or-day":
       return choices
         ? `${span} can be a name or the day ${choices}. Which do you mean?`
-        : `${span} can be a name or a day. Which do you mean? ${EXAMPLE}`;
+        : `${span} can be a name or a day. Which do you mean? ${example.dates}`;
     case "alternatives":
-      return `${span} gives more than one possible time. Which one do you mean? ${EXAMPLE}`;
+      return `${span} gives more than one possible time. Which one do you mean? ${example.dates}`;
     case "time-zone":
       return choices
         ? `${span} names a time zone, and the period depends on it. It can mean ${choices}. Which do you mean?`
-        : `${span} does not say which time zone the time is in. Which zone should it be read in? For example "at 14:30 UTC on 2 December 2026".`;
+        : `${span} does not say which time zone the time is in. Which zone should it be read in? For example "at 14:30 UTC on ${example.today}".`;
     case "unread":
-      return `The date in ${span} could not be read exactly, so the range in view is not used in its place. Which dates do you mean? ${EXAMPLE}`;
+      return `The date in ${span} could not be read exactly, so the range in view is not used in its place. Which dates do you mean? ${example.dates}`;
   }
 }
