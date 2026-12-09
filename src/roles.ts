@@ -13,6 +13,7 @@ import {
   ZONE_ABBREVIATION
 } from "./lexicon";
 import { namedDayRanges } from "./named-days";
+import { regExp } from "./pattern";
 
 const blank = (found: string): string => " ".repeat(found.length);
 
@@ -298,20 +299,20 @@ function forms(): Forms {
   const run = `${one}(?:[\\s-]+${one})*`;
   const made: Forms = {
     time: word,
-    thingDirect: new RegExp(
+    thingDirect: regExp(
       `(?<![\\w'’/.:-])${RELATIVE_BEFORE}(?<lead>${DETERMINER}\\s+)?(?<time>(?:\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?)?${run})[\\s-]+${THING}(?![\\w'’-])`,
       "gi"
     ),
-    thingSpaced: new RegExp(
+    thingSpaced: regExp(
       `(?<![\\w'’/.:-])${RELATIVE_BEFORE}(?<lead>${DETERMINER}\\s+)(?<time>${run})\\s+(?!(?:${FUNCTION_WORD}|${one})\\b)[a-z]{3,}\\s+${THING}(?![\\w'’-])`,
       "gi"
     ),
-    capital: new RegExp(
+    capital: regExp(
       `(?<![\\w'’/.:-])(?<day>\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?)?(?<time>${run})(?=\\s+(?<name>\\p{L}[\\p{L}'’]+)(?![\\p{L}\\p{N}-]))`,
       "giu"
     ),
-    timeAt: new RegExp(`^${one}`, "i"),
-    readsAlone: new RegExp(
+    timeAt: regExp(`^${one}`, "i"),
+    readsAlone: regExp(
       `(?<![\\w'’-])(?:${names ? `${names}|` : ""}${WD}|${MONTH}|today|yesterday|tomorrow|yday|ydy|yest|ystd|tday|tdy|2day|tmrw|tmw|2moro|2morrow|tomoz|tmoz|now|q[1-4]|h[12]|(?:19|20)\\d0s|['’]\\d0s)(?![\\w'’])`,
       "i"
     )
@@ -360,7 +361,7 @@ function sentenceCase(text: string): boolean {
   return later.length < 2 || later.some((word) => /^\p{Ll}/u.test(word));
 }
 
-const NOT_A_NAME = new RegExp(
+const NOT_A_NAME = regExp(
   `^(?:${FUNCTION_WORD}|${ZONE_ABBREVIATION}|${[...UNIT_WORDS, ...TEN_WORDS.filter(Boolean), ...Object.keys(ORDINAL_WORDS)].join("|")}|hundred|thousand|ago|hence|plus|minus|ending|starting|onwards?|earlier|later|last|this|next|past|previous|every|each|coming|following|preceding|final|calls?|texts?|sms|messages?|records?|data|logs?|pings?|activity|show|list|find|give|get|pull|check|tell|search|map|count|display|export|please|pls|thanks|ok|okay|yes|no|local|time|times|zone|morning|afternoon|evening|night|day|eve)$`,
   "i"
 );
@@ -370,7 +371,7 @@ const TEMPORAL_BEFORE =
 function capitalNames(text: string): string {
   const titled = !sentenceCase(text);
   const { capital, timeAt, readsAlone } = forms();
-  const thing = new RegExp(`^${THING}$`, "i");
+  const thing = regExp(`^${THING}$`, "i");
   let masked = text;
   for (const match of text.matchAll(capital)) {
     const time = match.groups?.time ?? "";
@@ -405,7 +406,7 @@ function capitalNames(text: string): string {
 }
 
 const LEAD_WORDS = String.raw`contain(?:s|ed|ing)?|mentioning|(?<=\b(?:texts?|sms(?:es)?|msgs?|messages?|notes?|e-?mails?|chats?|posts?|comments?|captions?|replies|reply|status|voicemails?|records?|files?|documents?|reports?|anything|something|everything|ones?|that|which)\s+)mention(?:s|ed)?|quoting|matching|(?:that|which)\s+match(?:es)?|(?:that|which)\s+(?:literally\s+)?(?:say|says|said|read|reads)|literally\s+(?:say|says|said|saying|read|reads|reading)|(?:say|says|said|saying)\s+literally|(?<=\b(?:texts?|sms(?:es)?|msgs?|messages?|notes?|e-?mails?|chats?|posts?|comments?|captions?|replies|reply|status|voicemails?)\s+(?:(?:that|which)\s+(?:was|were|is|are)\s+)?)saying|(?:the|an?)\s+(?:exact\s+)?(?:words?|phrases?|keywords?|hashtags?|strings?|search\s+(?:terms?|strings?))|(?<!\b(?:during|in|of|for|over|throughout|this|that|whole|entire|end|start|beginning|middle)\s+)the\s+term|(?:with|including|using|having|has|have|had)\s+the\s+text|(?:with|having|has|had)\s+(?:the\s+)?(?:subject|title|caption|heading)(?:\s+line)?(?:\s+(?:of|is|was|reading))?|key\s*words?|search\s+(?:terms?|strings?)`;
-const SEARCH_LEAD = new RegExp(String.raw`\b(?:${LEAD_WORDS})\b\s*:?\s*`, "gi");
+const SEARCH_LEAD = regExp(String.raw`\b(?:${LEAD_WORDS})\b\s*:?\s*`, "gi");
 const SPAN_STOP =
   /[,;:?!()“”«»]|(?<!\b(?:st|mr|mrs|ms|dr|jr|sr|no|vs|ave|rd|approx))\.(?=\s|$)|\s(?=(?:literally|verbatim|word\s+for\s+word|exact(?:ly)?\s+match(?:es|ing)?|(?:as\s+an?\s+)?exact\s+(?:phrase|string)|in\s+quotes|case[\s-]sensitive)\b)|\s(?=(?:(?:that|which|and)\s+(?:were|was|are|is|had\s+been|have\s+been|got)\s+)?(?:sent|received|dated|logged|recorded|posted|exchanged|delivered|written|created|saved|stored)\b)/i;
 const RECORDS_AHEAD =
@@ -414,7 +415,7 @@ const TRAILING =
   /\b(?:literally|verbatim|word\s+for\s+word|exact(?:ly)?\s+match(?:es|ing)?|(?:as\s+an?\s+)?exact\s+(?:phrase|string)|case[\s-]sensitive)\b/gi;
 const TEXT_CUE =
   /\b(?:texts?|sms(?:es)?|msgs?|messages?|notes?|e-?mails?|chats?|posts?|comments?|captions?|subjects?|titles?|strings?|phrases?|words?|keywords?|search(?:ed|ing)?|find|grep|match(?:es|ing)?|filter|typed|query)\b/i;
-const BACK_STOP = new RegExp(
+const BACK_STOP = regExp(
   `[,;:?!()“”«»]|\\.(?=\\s)|\\b(?:texts?|sms(?:es)?|msgs?|messages?|notes?|e-?mails?|chats?|posts?|comments?|captions?|subjects?|titles?|strings?|phrases?|words?|keywords?|hashtags?|search(?:ed|ing)?|find|grep|match(?:es|ing)?|filter|typed|query|for|${LEAD_WORDS})\\b`,
   "gi"
 );
@@ -451,7 +452,7 @@ const DATE_PART_AHEAD =
   /^(?:\s*,?\s*(?:\d|['’]\d)|\s+(?:the\s+)?(?:\d|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|thirtieth|twenty|thirty)\b|\s+of\b|\s+(?:last|this|next)\s+year\b|\s*[-–/.]\s*\d)/i;
 const COMMUNICATION =
   /\b(?:send|sends|sent|sending|text|texts|texted|texting|txts?|txted|message|messages|messaged|messaging|msgs?|sms(?:es|ed)?|call|calls|called|calling|ring|rings|rang|phone|phones|phoned|e-?mails?|e-?mailed|mails?|mailed|write|writes|wrote|written|forward|forwards|forwarded|reply|replies|replied|talk|talks|talked|speak|speaks|spoke|chat|chats|chatted|transfers?|transferred|pay|pays|paid|payments?|dms?|voicemails?|letters?|notes?|whatsapps?)\b/i;
-const RANGE_WORD_BEFORE = new RegExp(
+const RANGE_WORD_BEFORE = regExp(
   `(?:^|\\s)(?:\\d[\\w:./]*|${MONTH}|${WD}|today|tonight|tomorrow|yesterday|now|noon|midnight|day|week|weekend|month|quarter|year|morning|afternoon|evening|night|ago|hours?|minutes?|[ap]\\.?m\\.?|o['’]?clock|up|prior|leading|close|next|back|right|through|thru|until|till|due|from)\\s+$`,
   "i"
 );
@@ -474,7 +475,7 @@ function people(text: string): string {
     masked = blankAt(masked, from, to);
   };
   for (const match of text.matchAll(
-    new RegExp(`\\bto\\s+(${PERSON_WORD})(?![\\w'’-])`, "gi")
+    regExp(`\\bto\\s+(${PERSON_WORD})(?![\\w'’-])`, "gi")
   )) {
     const end = match.index + match[0].length;
     const before = text.slice(0, match.index);
@@ -485,7 +486,7 @@ function people(text: string): string {
     mark(match.index, end);
   }
   for (const match of text.matchAll(
-    new RegExp(`\\bwith\\s+(${PERSON_WORD})(?![\\w'’-])`, "gi")
+    regExp(`\\bwith\\s+(${PERSON_WORD})(?![\\w'’-])`, "gi")
   )) {
     const end = match.index + match[0].length;
     if (!named(match[1])) continue;
@@ -499,7 +500,7 @@ function people(text: string): string {
     mark(match.index, end);
   }
   for (const match of text.matchAll(
-    new RegExp(
+    regExp(
       `\\bfrom\\s+(${PERSON_WORD})(?=\\s+(?:about|regarding|re|concerning|asking|saying|telling|who|that\\s+(?:says?|said|asks?|asked)|to\\s+(?:him|her|them|me|us|you|his|their)\\b|to\\s+\\p{Lu}))`,
       "giu"
     )
@@ -517,7 +518,7 @@ function people(text: string): string {
     mark(match.index, end);
   }
   for (const match of text.matchAll(
-    new RegExp(
+    regExp(
       `(?<first>\\p{Lu}[\\p{L}'’]+)\\s+(?:and|&|or)\\s+(?<name>${PAIRED_WORD})(?![\\w'’-])|(?<![\\w'’-])(?<lead>${PAIRED_WORD})\\s+(?:and|&|or)\\s+(?<second>\\p{Lu}[\\p{L}'’]+)`,
       "giu"
     )
@@ -553,7 +554,7 @@ function people(text: string): string {
         /\b(?:at|in|on|during|before|after|until|till|since|around|by|through|throughout|over|this|last|next|every|each|early|late|mid|of|the|that|same|towards?)\s+$/i.test(
           before
         ) ||
-        new RegExp(`\\b${forms().time}['’]?s?\\s+$`, "i").test(before)
+        regExp(`\\b${forms().time}['’]?s?\\s+$`, "i").test(before)
       )
         continue;
       const after = text.slice(match.index + match[0].length);
@@ -571,7 +572,7 @@ const GAME_PART =
   /(?:\b(?:at|in|during|before|after|until|till|since|by|around|through|throughout|from)\s+)?(?:\b(?:the|a)\s+)?\b(?:half[\s-]?time|full[\s-]time(?!\s+(?:job|work|staff|employee|role|position|contract)\b)|stoppage[\s-]time|injury[\s-]time|extra[\s-]time|added[\s-]time|overtime|intermission|interval(?!\s+(?:of|between|from)\b)|kick[\s-]?off|tip[\s-]?off|face[\s-]?off|(?:final|half[\s-]time|full[\s-]time|opening|first)\s+whistle|penalty\s+shoot[\s-]?out|(?:pre|post)[\s-]?(?:game|match|show|fight|race)|(?:commercial|ad|advert|advertising)\s+break|encore|curtain\s+call|(?:opening|closing)\s+(?:credits|titles|ceremony|act|scene)|(?:bottom|top)\s+of\s+the\s+(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|\d(?:st|nd|rd|th))|seventh[\s-]inning\s+stretch|(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|final|last|opening|closing|1st|2nd|3rd|4th|5th)\s+(?:over|overs|innings|inning|set|frame|round|act|scene|lap|leg|bout|heat|chukka))\b/gi;
 
 const LABEL_OWNER = `(?:${LABEL_NOUN}|${CODE_NOUN}|line|lines|track|platform|unit|block|plot|cell|stop|stand|table|desk|court|pitch|hole|level|stage|phase|item|question|part|volume|case|lot|route|routes)`;
-const LABEL = new RegExp(
+const LABEL = regExp(
   `\\b${LABEL_OWNER}\\s+(?:no\\.?\\s*|number\\s+|#\\s*)?(?!\\d{4}[-/.]\\d{1,2}[-/.]\\d{1,2}|\\d{1,2}[-/.]\\d{1,2}[-/.]\\d{4})(\\d+(?:\\s*[/.:-]\\s*\\d+)+[a-z]?)(?![\\w/:]|\\.\\d)`,
   "gi"
 );

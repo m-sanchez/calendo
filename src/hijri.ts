@@ -1,3 +1,4 @@
+import { regExp } from "./pattern";
 const HIJRI_MONTHS: readonly (readonly [RegExp, number])[] = [
   [/muharram/i, 1],
   [/safar/i, 2],
@@ -13,14 +14,15 @@ const HIJRI_MONTHS: readonly (readonly [RegExp, number])[] = [
   [/dhu[\s-]?al[\s-]?hijjah/i, 12]
 ];
 
-const umalqura = new Intl.DateTimeFormat("en-u-ca-islamic-umalqura-nu-latn", {
-  timeZone: "UTC",
-  day: "numeric",
-  month: "numeric",
-  year: "numeric"
-});
+let umalqura: Intl.DateTimeFormat | undefined;
 
 function hijriOf(stamp: number): { year: number; month: number; day: number } {
+  umalqura ??= new Intl.DateTimeFormat("en-u-ca-islamic-umalqura-nu-latn", {
+    timeZone: "UTC",
+    day: "numeric",
+    month: "numeric",
+    year: "numeric"
+  });
   const parts = Object.fromEntries(
     umalqura
       .formatToParts(new Date(stamp))
@@ -55,12 +57,20 @@ export interface HijriMention {
 }
 
 /** A Hijri date is always asked about; a complete one is offered as its Umm al-Qura day. */
+let mentions: readonly (readonly [RegExp, RegExp, number])[] | undefined;
+
 export function hijriMention(text: string): HijriMention | undefined {
-  for (const [pattern, month] of HIJRI_MONTHS) {
-    const named = new RegExp(
+  mentions ??= HIJRI_MONTHS.map(([pattern, month]) => [
+    new RegExp(pattern.source, "iu"),
+    regExp(
       `(?:(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?)?(?<!\\p{L})(?:${pattern.source})(?!\\p{L})(?:\\s*,?\\s*(\\d{3,4}))?(?:\\s*AH)?`,
       "iu"
-    ).exec(text);
+    ),
+    month
+  ]);
+  for (const [name, mention, month] of mentions) {
+    if (!name.test(text)) continue;
+    const named = mention.exec(text);
     if (!named) continue;
     if (month === 2 && !named[1] && !named[2] && !/safar/i.test(named[0]))
       continue;

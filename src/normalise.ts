@@ -11,6 +11,7 @@ import {
 } from "./lexicon";
 import { editDistance } from "./spelling";
 import { conventions, type DayPart } from "./conventions";
+import { regExp } from "./pattern";
 
 /** A rewritten question that knows which typed words each character came from. */
 export interface Rewritten {
@@ -44,7 +45,7 @@ export function rewrite(
   const flags = pattern.flags.includes("g")
     ? pattern.flags
     : pattern.flags + "g";
-  for (const match of source.text.matchAll(new RegExp(pattern.source, flags))) {
+  for (const match of source.text.matchAll(regExp(pattern.source, flags))) {
     const replacement = replacer(match);
     if (replacement === undefined || replacement === match[0]) continue;
     const from = match.index;
@@ -131,7 +132,7 @@ const MISSPELLINGS: readonly (readonly [RegExp, string])[] = [
   [/\b(?:decdes|decads)\b/i, "decades"],
   [/\b(?:thsi|tihs|htis)\b/i, "this"],
   [
-    new RegExp(
+    regExp(
       `\\b(?:lsat|lats|las|lst)\\b(?=\\s+(?:week|weekend|month|year|quarter|night|wk|wks|mth|yr|qtr|wkend|\\d|${WD}\\b|(?:${MONTH_WORDS})\\b))`,
       "i"
     ),
@@ -421,7 +422,7 @@ const WHOLE_WORDS = new Set(
     " "
   )
 );
-const SPLIT_WORD_RE = new RegExp(
+const SPLIT_WORD_RE = regExp(
   `\\b(?:${[
     ...MONTH_NAMES.split("|"),
     ..."monday tuesday wednesday thursday friday saturday sunday yesterday today tomorrow tonight midnight fortnight weekend".split(
@@ -464,7 +465,7 @@ const SOUND_ALIKES: Readonly<Record<string, string>> = {
 const PLURAL_UNIT =
   "(?:seconds|minutes|mins|hours|hrs|days|weeks|wks|fortnights|months|years|yrs|quarters)";
 const SOUND_MONTH = `(?:jan(?:uary)?|feb(?:ruary)?|march|apr(?:il)?|may|june|july|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)`;
-const SOUND_ALIKE_RE = new RegExp(
+const SOUND_ALIKE_RE = regExp(
   [
     `(?<=\\b${SOUND_MONTH}\\.?,?\\s+(?:the\\s+)?)(?<day>[a-z]{3,9})(?![\\w'’-])`,
     `(?<=\\bthe\\s+)(?<ord>[a-z]{3,9})(?=\\s+(?:of\\s+)?${SOUND_MONTH}\\b)`,
@@ -493,7 +494,7 @@ function soundAlikes(source: Rewritten, corrections: Correction[]): Rewritten {
       const dated =
         groups.ord !== undefined ||
         /\bthe\s+$/i.test(lead) ||
-        new RegExp(
+        regExp(
           `(?:^|\\b(?:on|since|until|till|by|from|before|after|of|through|thru|to|between|and|during|for|in)\\s+)${SOUND_MONTH}\\.?,?\\s+$`,
           "i"
         ).test(lead);
@@ -512,7 +513,7 @@ function soundAlikes(source: Rewritten, corrections: Correction[]): Rewritten {
       const ordinal = Object.keys(ORDINAL_WORDS).find(
         (key) => ORDINAL_WORDS[key] === value
       );
-      const spoken = new RegExp(
+      const spoken = regExp(
         `^[\\s-]+(?:thousand|hundred|oh|zero|\\d|${[...UNIT_WORDS.slice(1), "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"].join("|")}|${PLURAL_UNIT}|(?:second|minute|hour|day|week|fortnight|month|year|quarter)s?)\\b`,
         "i"
       ).test(source.text.slice(match.index + raw.length));
@@ -534,7 +535,7 @@ function soundAlikes(source: Rewritten, corrections: Correction[]): Rewritten {
 const LISTED_READINGS = [...TIME_WORDS].filter(
   ([word, decision]) => decision.kind === "read" && word !== decision.as
 );
-const LISTED_READING_RE = new RegExp(
+const LISTED_READING_RE = regExp(
   `(?<![\\w'’-])(?:${LISTED_READINGS.map(([word]) => word.replace(/[-]/g, "\\-")).join("|")})(?![\\w'’-])`,
   "gi"
 );
@@ -573,15 +574,15 @@ const COUNTED_THING_RE =
 
 /** A year said aloud is read whole: "two thousand and twenty-two" is 2022. */
 function spokenYears(source: Rewritten): Rewritten {
-  const context = new RegExp(
+  const context = regExp(
     `(?:\\b(?:${GLUE_MONTH})\\.?|\\d(?:st|nd|rd|th)?|\\b${ORDINAL_WORD}|\\b(?:of|in|since|during|for|from|until|till|to|through|throughout|across|over|year|and|between|before|after|by|following|preceding)),?\\s+$`,
     "i"
   );
-  const closing = new RegExp(
+  const closing = regExp(
     `\\b(?:${GLUE_MONTH})\\.?\\s+(?:the\\s+)?(?:\\d{1,2}(?:st|nd|rd|th)?|${ORDINAL_WORD})\\b|\\b(?:\\d{1,2}(?:st|nd|rd|th)?|${ORDINAL_WORD})\\s+(?:of\\s+)?(?:${GLUE_MONTH})\\b`,
     "i"
   );
-  return rewrite(source, new RegExp(`\\b${SPOKEN_YEAR}\\b`, "i"), (match) => {
+  return rewrite(source, regExp(`\\b${SPOKEN_YEAR}\\b`, "i"), (match) => {
     const year = spokenYear(match[0]);
     const after = source.text.slice(match.index + match[0].length);
     const dated =
@@ -600,24 +601,21 @@ function spokenYears(source: Rewritten): Rewritten {
 }
 
 /** After "first" or "second" these words make a phrase of their own, not a day. */
-const ORDINAL_IDIOM_RE = new RegExp(
+const ORDINAL_IDIOM_RE = regExp(
   `^\\s+(?:thing|time|half|quarter|part|party|parties|hand|place|name|class|weeks?|weekend|days?|months?|years?|hours?|minutes?|${WD})\\b`,
   "i"
 );
 
 /** "March third", "the fifteenth of May", "on the twelfth": the day as digits. */
 function spokenOrdinals(source: Rewritten): Rewritten {
-  const monthBefore = new RegExp(
-    `\\b(?:${GLUE_MONTH})\\.?\\s+(?:the\\s+)?$`,
-    "i"
-  );
-  const monthAfter = new RegExp(`^\\s+(?:of\\s+)?${GLUE_MONTH}\\b`, "i");
-  const countsNext = new RegExp(`^\\s+(?!${FUNCTION_WORD}\\b)\\p{L}`, "iu");
+  const monthBefore = regExp(`\\b(?:${GLUE_MONTH})\\.?\\s+(?:the\\s+)?$`, "i");
+  const monthAfter = regExp(`^\\s+(?:of\\s+)?${GLUE_MONTH}\\b`, "i");
+  const countsNext = regExp(`^\\s+(?!${FUNCTION_WORD}\\b)\\p{L}`, "iu");
   const follower =
     /^(?:\s+(?:of\b|(?:last|this|next)\s+month\b|(?:to|and|until|till|through|-)\s)|\s*$|\s*[.,;?!])/i;
   const dated = rewrite(
     source,
-    new RegExp(`\\b${ORDINAL_WORD}\\b`, "i"),
+    regExp(`\\b${ORDINAL_WORD}\\b`, "i"),
     (match) => {
       const before = source.text.slice(0, match.index);
       const after = source.text.slice(match.index + match[0].length);
@@ -643,7 +641,7 @@ function spokenOrdinals(source: Rewritten): Rewritten {
   );
   const alone = rewrite(
     dated,
-    new RegExp(
+    regExp(
       `(?<=\\bon\\s+the\\s+)${ORDINAL_WORD}\\b(?=\\s*(?:$|[,;?!()]|\\.(?:\\s|$)|\\d|(?!of\\b)${FUNCTION_WORD}\\b))`,
       "i"
     ),
@@ -654,7 +652,7 @@ function spokenOrdinals(source: Rewritten): Rewritten {
   );
   const sizeable = rewrite(
     alone,
-    new RegExp(
+    regExp(
       `(?<=\\bon\\s+the\\s+)${ORDINAL_WORD}\\b(?!\\s+(?:of\\b|${ORDINAL_THING}))`,
       "i"
     ),
@@ -747,7 +745,7 @@ export function normaliseDateWords(source: Rewritten): Rewritten {
   );
   result = rewrite(
     result,
-    new RegExp(`\\b(${RELATIVE})\\s*(\\d{1,4})\\s*(h|hrs?|mins?)\\b`, "i"),
+    regExp(`\\b(${RELATIVE})\\s*(\\d{1,4})\\s*(h|hrs?|mins?)\\b`, "i"),
     (match) =>
       `${match[1]} ${match[2]} ${/^h/i.test(match[3]) ? "hours" : "minutes"}`
   );
@@ -763,7 +761,7 @@ export function normaliseDateWords(source: Rewritten): Rewritten {
     `(?<=\\d)(?=${UNIT}ago\\b)`,
     `(?<=\\b\\d{0,4}\\s?${UNIT})(?=ago\\b)`
   ])
-    result = rewrite(result, new RegExp(gap, "i"), () => " ");
+    result = rewrite(result, regExp(gap, "i"), () => " ");
   result = wordForms(result);
   result = spokenOrdinals(wordForms(spokenYears(result), YEAR_FORMS));
   result = rewrite(result, /\b(\d{1,3})\.(\d)\s+(hours?|days?)\b/i, (match) => {
@@ -776,13 +774,13 @@ export function normaliseDateWords(source: Rewritten): Rewritten {
   });
   result = rewrite(
     result,
-    new RegExp(
+    regExp(
       `(?<=\\b(?:${WEEKDAY_WORD}|today|yesterday|tomorrow|night)\\s+)([01]\\d|2[0-3])([0-5]\\d)\\b(?!\\s*hrs?\\b)(?!\\s*(?:[-–]|to|until|till|through)\\s*\\d)|\\b([01]\\d|2[0-3])([0-5]\\d)(?=\\s+(?:thru|through|to|until|till|-|–)\\s+${WEEKDAY_WORD})`,
       "i"
     ),
     (match) =>
       match[3] &&
-      new RegExp(
+      regExp(
         `(?:\\b(?:${GLUE_MONTH})\\.?|\\b\\d{1,2}(?:st|nd|rd|th)?|\\b(?:in|of|since|during|year)),?\\s+$`,
         "i"
       ).test(result.text.slice(0, match.index))
@@ -881,7 +879,7 @@ export function normaliseDateWords(source: Rewritten): Rewritten {
   );
   return rewrite(
     result,
-    new RegExp(
+    regExp(
       `(?<=\\bat\\s+)${HOUR_WORD}\\b(?!\\s+(?:minutes?|mins?|hours?|days?|weeks?|of|people|calls?|times?|thirty|fifteen|forty|past|to)\\b)`,
       "i"
     ),
@@ -945,7 +943,7 @@ const MINUTE_WORD =
   "(?:\\d{1,2}(?=\\s+minutes?\\b|\\s+(?:past|after|to|before)\\s+(?:noon|midnight)\\b)|(?:(?:twenty|thirty|forty|fifty)(?:[\\s-](?:one|two|three|four|five|six|seven|eight|nine))?|one|two|three|four|six|seven|eight|nine|eleven|twelve|thirteen|fourteen|sixteen|seventeen|eighteen|nineteen)(?=\\s+minutes?\\b)|twenty[\\s-]five|forty[\\s-]five|five|ten|fifteen|twenty|thirty|fifty)";
 const HOUR_NAME =
   "(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty(?:[\\s-](?:one|two|three))?)";
-const HUNDRED_HOURS = new RegExp(
+const HUNDRED_HOURS = regExp(
   `(?<=\\b(?:at|from|to|until|till|by|since|before|after|between|and)\\s+)(?:(?:zero|oh)\\s+)?${HOUR_NAME}\\s+hundred(?:\\s+hours)?\\b(?!\\s+(?:and|people|calls?|messages?|texts?|times?|records?)\\b)|\\b(?:(?:zero|oh)\\s+)?${HOUR_NAME}\\s+hundred\\s+hours\\b`,
   "i"
 );
@@ -954,11 +952,11 @@ const OH_HOUR =
 const SPOKEN_MINUTE =
   "(?:(?:twenty|thirty|forty|fifty)(?:[\\s-](?:one|two|three|four|five|six|seven|eight|nine)(?![\\w-]))?|oh\\s+(?:one|two|three|four|five|six|seven|eight|nine)|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|ten|five)";
 /** "At twenty two forty", "oh three forty five": the 24-hour clock said in words. */
-const SPOKEN_24H = new RegExp(
+const SPOKEN_24H = regExp(
   `(?:(?<=\\bat\\s+)(?<h>${OH_HOUR}|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty(?:[\\s-](?:one|two|three))?)|\\b(?<h0>${OH_HOUR}))\\s+(?<m>${SPOKEN_MINUTE})(?![\\w-])(?!\\s*(?:minutes?|mins?|seconds?|secs?|hours?|days?|weeks?|months?|years?|people|calls?|messages?|texts?|times?|records?|percent)\\b)`,
   "i"
 );
-const CLOCK_WORDS = new RegExp(
+const CLOCK_WORDS = regExp(
   [
     `\\b(?:a\\s+)?(?<rel>half\\s+past|quarter\\s+(?:past|after|to|before)|(?<min>${MINUTE_WORD})\\s+(?:minutes?\\s+)?(?:past|to)|(?<min2>five|ten|twenty|twenty[\\s-]five)\\s+(?:after|before)(?=\\s+(?:${HOUR_WORD}|noon|midnight)\\b))\\s+(?<h1>${HOUR}|noon|midnight)(?<mer>\\s*[ap]\\.?m\\.?)?(?![\\w:.])(?!\\s+at\\s+the\\s+(?:start|end)\\s+of)`,
     `\\b(?<h2>${HOUR})\\s+o['’]?clock\\b`,
@@ -969,7 +967,7 @@ const CLOCK_WORDS = new RegExp(
   "i"
 );
 const SPOKEN_CLOCK = `(?:(?:(?:zero|oh)\\s+)?${HOUR_NAME}\\s+hundred(?:\\s+hours)?|(?:${HOUR}|\\d{1,2}(?:[:.]\\d{2})?)(?:\\s+(?:oh\\s+)?(?:twenty|thirty|forty|fifty|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|ten|five)(?:[\\s-](?:one|two|three|four|five|six|seven|eight|nine))?)?(?:\\s*[ap]\\.?m\\.?)?)`;
-const SAID_AGAIN = new RegExp(
+const SAID_AGAIN = regExp(
   `(?<=\\b(?:at|from|to|until|till|by)\\s+)(?<old>${SPOKEN_CLOCK}),?\\s+(?:no\\s+wait|wait|sorry|no|i\\s+mean|i\\s+meant|rather|actually|make\\s+that|scratch\\s+that|correction),?\\s+(?=(?<new>${SPOKEN_CLOCK})(?![\\w]))`,
   "i"
 );
@@ -977,7 +975,7 @@ const CORRECTION_WORD =
   "(?:no\\s+sorry|no\\s+wait|wait|sorry|no|i\\s+mean|i\\s+meant|rather|actually|make\\s+that|scratch\\s+that|correction)";
 const AGO_SAID =
   "[\\w-]+\\s+(?:minutes?|hours?|days?|weeks?|months?|years?)\\s+ago";
-const SAID_AGAIN_AGO = new RegExp(
+const SAID_AGAIN_AGO = regExp(
   `\\b(?<old>${AGO_SAID}),?\\s+${CORRECTION_WORD},?\\s+(?=(?<new>${AGO_SAID})\\b)`,
   "i"
 );
@@ -986,11 +984,11 @@ const CLOCK_PREPOSITION =
 
 const WEEKDAY_WORD =
   "(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tues?|wed|thu(?:rs?)?|fri|sat|sun)";
-const PART_RE = new RegExp(
+const PART_RE = regExp(
   `\\b(?:(?:in|during|on)\\s+the\\s+|at\\s+(?=night\\b))?(?:(?<lead>this|last|yesterday|tomorrow|today|that\\s+same|that|the\\s+following|the\\s+next|(?:(?:last|this|next)\\s+)?${WEEKDAY_WORD})\\s+)?(?<part>morning|afternoon|evening|night)(?<tail>,?\\s+(?:of\\s+)?(?:last|this|next)\\s+week)?\\b|\\b(?<tonight>tonight)\\b`,
   "gi"
 );
-const CLOCK_TOKEN = new RegExp(
+const CLOCK_TOKEN = regExp(
   `(?<![\\w:.])(?:(?<hour>\\d{1,2})(?:[:.](?<minute>\\d{2})(?::(?<second>\\d{2}))?)?(?<mer>\\s*[ap]\\.?m\\.?)?(?![\\w:.]|\\s*(?:%|hours?|hrs?|mins?|minutes?|days?|weeks?)\\b)|(?<word>${HOUR_WORD})(?![\\w]))`,
   "gi"
 );
@@ -1101,7 +1099,7 @@ function dayParts(source: Rewritten): Rewritten {
         if (
           !g.mer &&
           !g.minute &&
-          new RegExp(
+          regExp(
             `^(?:st|nd|rd|th)?\\s*(?:of\\s+)?(?:${MONTH_WORDS})\\b`,
             "i"
           ).test(text.slice(end))

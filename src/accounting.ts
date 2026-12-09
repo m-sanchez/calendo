@@ -13,12 +13,13 @@ import {
   WD,
   ZONE_ABBREVIATION
 } from "./lexicon";
+import { regExp } from "./pattern";
 
 const WEEKDAY = `(?:${WD}|(?:mon|tues|wednes|thurs|fri|satur|sun)days|weds)`;
 const CARDINALS = `(?:${[...UNIT_WORDS.slice(1), ...TEN_WORDS.filter(Boolean)].join("|")}|hundred|half|couple|several|few)`;
 
-const MONTH_RE = new RegExp(`^${MONTH}$`, "i");
-const WEEKDAY_RE = new RegExp(`^${WEEKDAY}$`, "i");
+const MONTH_RE = regExp(`^${MONTH}$`, "i");
+const WEEKDAY_RE = regExp(`^${WEEKDAY}$`, "i");
 const DAY_WORD_RE =
   /^(?:today|yesterday|tomorrow|tonight|now|noon|midnight|ago|hence|morning|afternoon|evening|night|lunchtime|overnight|weekends?|fortnights?|q[1-4]|h[12]|ytd|mtd|qtd|wtd|\d{1,2}(?:st|nd|rd|th))$/i;
 const CLOCK_RE =
@@ -27,7 +28,7 @@ const YEAR_RE = /^(?:['’]\d{2}|(?:19|20)\d{2}s?)$/;
 const CALENDAR_UNIT_RE =
   /^(?:days?|weeks?|months?|quarters?|years?|decades?|weekends?|fortnights?)$/i;
 const DURATION_UNIT_RE = /^(?:hours?|minutes?|mins?|seconds?|secs?)$/i;
-const NUMBER_RE = new RegExp(`^(?:\\d{1,4}|${CARDINALS}|an?)$`, "i");
+const NUMBER_RE = regExp(`^(?:\\d{1,4}|${CARDINALS}|an?)$`, "i");
 const SHY = /^(?:may|mar|march|sat|sun|wed|dec|jan|june|april|august|now)$/i;
 const LEFT_DIRECTION =
   /^(?:before|after|since|until|till|through|thru|by|starting|ending|except|excluding|including|minus|every|each|around|about|early|late|mid|earlier|later|following|prior|between|as)$/i;
@@ -335,7 +336,7 @@ const LINKING: ReadonlySet<Kind> = new Set<Kind>([
   "preposition"
 ]);
 
-const SENTENCE_TOKEN = new RegExp(
+const SENTENCE_TOKEN = regExp(
   [
     DAY_PART_PHRASE,
     "(?<![\\d.:/])\\d{1,2}[:.h]\\d{2}(?:[:.]\\d{2})?(?![.:/]?\\d)(?:\\s?[ap]\\.?m\\b\\.?)?",
@@ -348,24 +349,24 @@ const SENTENCE_TOKEN = new RegExp(
   ].join("|"),
   "giu"
 );
-const ORDINAL_WORD_RE = new RegExp(
+const ORDINAL_WORD_RE = regExp(
   `^(?:\\d{1,2}(?:st|nd|rd|th)|${Object.keys(ORDINAL_WORDS).join("|")})$`,
   "i"
 );
 const UNIT_WORD_RE =
   /^(?:seconds?|secs?|minutes?|mins?|hours?|hrs?|days?|weeks?|fortnights?|weekends?|months?|quarters?|years?|decades?)$/i;
 const SMALL_UNIT_RE = /^(?:seconds?|secs?|minutes?|mins?|hours?|hrs?)$/i;
-const NUMBER_WORD_RE = new RegExp(`^(?:${CARDINALS}|thousand|dozen)$`, "i");
+const NUMBER_WORD_RE = regExp(`^(?:${CARDINALS}|thousand|dozen)$`, "i");
 const RELATION_WORD_RE =
   /^(?:before|after|since|until|till|following|preceding|first|last|final|next|starting|ending|minus|previous|prior|past|coming|this|early|late|mid|start|end|beginning|middle|earlier|later|onwards?|between|from|by|except|excluding|every|each|either)$/i;
 const CROSSES_PREPOSITION_RE =
   /^(?:early|late|mid|earlier|later|except|excluding|minus|until|till|since|before|after)$/i;
 const POINTS_RIGHT_HEDGE_RE =
   /^(?:about|around|roughly|approximately|approx|circa)$/i;
-const FUNCTION_WORD_RE = new RegExp(`^${FUNCTION_WORD}$`, "i");
+const FUNCTION_WORD_RE = regExp(`^${FUNCTION_WORD}$`, "i");
 const ATTACHES_LEFT_RE =
   /^(?:until|till|since|before|after|following|preceding|prior|earlier|later|early|late|mid|onwards?|minus|except|excluding)$/i;
-const ZONE_REMARK_FILLER_RE = new RegExp(
+const ZONE_REMARK_FILLER_RE = regExp(
   `^(?:${ZONE_ABBREVIATION}|local|times?|timestamps?|hours?|timezone|zone|in|at|as|is|are|was|were|all|both|each|every|everything|and|or|not|sure|i|think|guess|maybe|probably|please|pls|it|they|this|that|that's|thats|it's|its|by|the|way|btw|clocks?|these|those|read|shown|given|use|using|assume|assuming|hers|his|theirs|ours|mine|our|my|her|their)$`,
   "i"
 );
@@ -376,10 +377,10 @@ const FILLER_WORD_RE =
   /^(?:the|a|an|of|very|whole|full|complete|calendar|entire|same|that|exactly|precisely|just|only|both|all|not|,|-|–|\.\.)$/i;
 const PREPOSITION_WORD_RE =
   /^(?:on|in|at|for|during|over|within|throughout|across)$/i;
-const PART_PHRASE_RE = new RegExp(`^${DAY_PART_PHRASE}$`, "i");
-const PART_WORD_RE = new RegExp(`^(?:${DAY_PART_WORD}|lunchtime|midday)$`, "i");
-const MEAL_RE = new RegExp(`^${MEAL_WORD}$`, "i");
-const ZONE_WORD_RE = new RegExp(`^${ZONE_ABBREVIATION}$`, "i");
+const PART_PHRASE_RE = regExp(`^${DAY_PART_PHRASE}$`, "i");
+const PART_WORD_RE = regExp(`^(?:${DAY_PART_WORD}|lunchtime|midday)$`, "i");
+const MEAL_RE = regExp(`^${MEAL_WORD}$`, "i");
+const ZONE_WORD_RE = regExp(`^${ZONE_ABBREVIATION}$`, "i");
 const SURE_ZONE_RE = /^(?:utc|gmt|zulu)$/i;
 const SHY_WORD_RE =
   /^(?:may|mar|march|sat|sun|wed|dec|jan|june|april|august)$/i;
@@ -403,9 +404,9 @@ const SIZE_RE =
   /^(?:mb|gb|kb|tb|%|percent|km|kg|aed|usd|eur|dollars?|euros?|dirhams?)$/i;
 const WINDOW_NOUN_RE =
   /^(?:span|window|period|block|interval|stretch|slot|range|gap)$/i;
-const CLAUSE_START_RE = new RegExp(`^\\s*,?\\s*${CLAUSE_START}\\b`, "i");
-const HEDGE_TAIL_RE = new RegExp(`^\\s*,?\\s*(?:${HEDGE_TAIL})(?![\\w-])`, "i");
-const HEDGE_HEAD_RE = new RegExp(
+const CLAUSE_START_RE = regExp(`^\\s*,?\\s*${CLAUSE_START}\\b`, "i");
+const HEDGE_TAIL_RE = regExp(`^\\s*,?\\s*(?:${HEDGE_TAIL})(?![\\w-])`, "i");
+const HEDGE_HEAD_RE = regExp(
   `(?<![\\w-])(?:${HEDGE_TAIL})\\s*,?\\s*(?:(?:on|in|at|for|during|over|within|throughout|across|the|an?)\\s+)*$`,
   "i"
 );
@@ -417,12 +418,12 @@ const SHIFT_WORD_RE = /^(?:ago|back|hence|earlier|later)$/i;
 const SHIFT_NEXT_PHRASE_RE = /^(?:this|last|today|yesterday|than)$/i;
 const QUANTIFIER_RE = /^(?:all|both|either)$/i;
 /** After "to": a clause, an event or a time, so not the one who receives. */
-const NOT_A_RECEIVER_RE = new RegExp(
+const NOT_A_RECEIVER_RE = regExp(
   `^\\s*(?:when(?:ever)?|whatever|whichever|while|once|where(?:ver)?|(?:he|she|they|it|we|i|you|someone|somebody|anyone|everybody|everyone)\\s+\\p{L}|(?:(?:the|his|her|their|its|our|my|that|this)\\s+)?(?:${MEAL_WORD}|${DAY_PART_WORD}|arrest|arrival|departure|return|release|death|wedding|birthday|funeral|trip|flight|journey|meeting|interview|hearing|trial|appointment|shift|holidays?|vacation|party|surgery|operation|accident|incident|crash|move|visit|handover|check-?in|boarding|landing|end|start|beginning|close|present|moment|date|day|time|point|weekend)\\b)`,
   "iu"
 );
 
-const ZONE_REMARK_TIME_RE = new RegExp(
+const ZONE_REMARK_TIME_RE = regExp(
   `\\d{1,2}:\\d{2}|\\d\\s?[ap]\\.?m\\b|\\b(?:noon|midnight|today|yesterday|tomorrow|ago|${WEEKDAY}|(?:19|20)\\d{2})\\b`,
   "i"
 );

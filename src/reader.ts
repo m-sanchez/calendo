@@ -1,6 +1,11 @@
-import moment from "moment-timezone";
+import moment from "moment-timezone/moment-timezone";
 import { hijriMention } from "./hijri";
-import { fixedOffsetInstant, zoneNames, zones as calendarZones } from "./zones";
+import {
+  fixedOffsetInstant,
+  inZone,
+  zoneNames,
+  zones as calendarZones
+} from "./zones";
 import { KNOWN_WORDS, editDistance } from "./spelling";
 import {
   correctDateWords,
@@ -56,6 +61,7 @@ import {
   type NamedDayForce,
   type NamedDayIssue
 } from "./named-days";
+import { regExp } from "./pattern";
 
 export type Precision = "second" | "minute" | "day" | "week" | "month" | "year";
 
@@ -196,7 +202,7 @@ const EXTRA_DAY = [
   `(?:the\\s+)?\\d{1,2}(?:st|nd|rd|th)\\s+(?:of\\s+)?(?:(?:${COUNT_WORD})\\s+months?\\s+(?:ago|back)|the\\s+month\\s+before\\s+last)`
 ].join("|");
 const DAY = BASE_DAY;
-const RELATIVE_DAY_PHRASE = new RegExp(
+const RELATIVE_DAY_PHRASE = regExp(
   `(?<![\\w/.:-])(?<!\\b(?:second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|\\d{1,2}(?:st|nd|rd|th))\\s+)(?:${OFFSET_DAY}|${EXTRA_DAY})(?![\\w/]|:\\S)`,
   "i"
 );
@@ -223,7 +229,7 @@ const COUNTED_NOUN =
 const NOT_SHIFTED = `(?!\\s+(?:ago|back|hence|(?:earlier|later)(?!\\s+(?:this|last|that|today|yesterday|than)\\b|\\s+(?:in|on)\\s+(?:the\\s+)?(?:\\d|${WD}\\b|${MONTH}(?![\\w]))))\\b)`;
 
 const NOT_DATES = [
-  new RegExp(
+  regExp(
     `(?<![\\w'’-])(?:${[...TIME_WORDS]
       .filter(
         ([word, decision]) =>
@@ -275,7 +281,7 @@ const NOT_DATES = [
   /\b(?:12|24)\s*h(?:our|r)?\s+(?:toggle|setting|format|clock|mode)\b/gi,
   /\b(?:sticker\s+pack|pack)\s+called\s+[A-Z][\w'’]*(?:\s+[A-Z][\w'’]*)*/g,
   /\b(?:[QH][1-4]|(?:week|wk)\s*(?:no\.?\s*|number\s+|#\s*)?\d{1,2})\s+(?:report|summary|review|file|folder|deck|plan|results|notes|presentation|budget|roster|rota|schedule|sheet|timesheet|newsletter|digest)\b/gi,
-  new RegExp(
+  regExp(
     `\\b(?:tagged|marked|flagged|labell?ed)\\s+(?:as\\s+)?(?:["'][^"']*["']|[a-z][\\w-]*(?:\\s+(?!(?:${FUNCTION_WORD}|plus|minus|last|next|yesterday|today|tomorrow|tonight|${WD}|${MONTH})\\b)[a-z][\\w-]*){0,2}(?=\\s*(?:$|[?.!,])))|\\b(?:tagged|marked|flagged)\\s+(?:as\\s+)?[a-z][\\w-]*`,
     "gi"
   ),
@@ -315,110 +321,110 @@ function neverPatterns(): RegExp[] {
   const notDatePart = `(?!\\s*(?:st|nd|rd|th|days?|weeks?|months?|years?|hours?|hrs?|minutes?|mins?|seconds?|secs?|[ap]\\.?m|${MONTH})\\b|\\s*[:/.-]\\s*\\d)`;
   const tokenEnd = "(?=\\s|$|[?!,;)\\]]|\\.(?:\\s|$))";
   return [
-    new RegExp(
+    regExp(
       `\\b(?:once|twice|thrice|${count}\\s+times?)\\s+(?:an?|per|each|every)\\s+${unit}\\b${NOT_SHIFTED}`,
       "gi"
     ),
-    new RegExp(
+    regExp(
       `\\b(?:longer|shorter|more|less|greater|fewer|over|under|above|below|exceeding|at\\s+least|at\\s+most)\\s+(?:than\\s+)?${count}\\s*${small}\\b${notCounted}`,
       "gi"
     ),
-    new RegExp(
+    regExp(
       `(?<!\\b(?:and|for|hours?|hrs?|last|past|next|first|final)\\s+)\\b${count}\\s*${small}\\s+(?:long|calls?|or\\s+(?:more|longer|less|shorter)|each|apiece|in\\s+(?:length|duration|total))\\b`,
       "gi"
     ),
-    new RegExp(
+    regExp(
       `\\b(?:lasting|lasted|lasts|took|takes|taking|went\\s+on|ran|spoke|talked|chatted|stayed|waited|rang|on\\s+(?:the\\s+)?(?:phone|line|call|hold)|online|offline|connected|idle)\\s+(?:for\\s+)?(?:(?:about|around|roughly|nearly|almost|over|under|at\\s+least)\\s+)?${count}\\s*${small}\\b${notCounted}`,
       "gi"
     ),
-    new RegExp(
+    regExp(
       `\\bin\\s+(?:seconds|secs|minutes|mins|hours|hrs)\\b(?!\\s+(?:ago|before|after|since|of|to|from\\s+(?:now|then|today|that|the\\s+(?:start|end)))\\b)|\\b(?:total|sum|duration|length|average|avg|count|expressed|measured|converted)\\b[^.?!,]{0,30}?\\bin\\s+(?:days|weeks|months|years)\\b`,
       "gi"
     ),
-    new RegExp(
+    regExp(
       `\\b(?<!:\\d{0,2})(?:[2-9]|\\d{2,}|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|sixty|ninety)[\\s-](?:second|minute|hour|day|week|month|year)\\s+(?!(?:ago|back|before|after|from|later|earlier|prior|hence|todate|span|window|period|block|interval|stretch|slot|slice|chunk|range|gap|and|or|to|of|in|on|at|the|ending|starting|beginning|up|until|till|last|this|next|since|during|within|over|for|is|was|that|which|either|centred|centered|immediately|right|leading)\\b)[a-z]+`,
       "gi"
     ),
     /\bgood\s+(?:morning|afternoon|evening|night|day)\b/gi,
     /\b(?:night|day|dark|sleep|weekend|holiday)[\s-]mode\b/gi,
     /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec|mon|tue|wed|thu|fri|sat|sun)[-_/](?:\d{3}|\d{5,})(?![\w/-])/gi,
-    new RegExp(
+    regExp(
       `\\b(?:${LABEL_NOUN}|order)\\s+(?:no\\.?\\s*|number\\s+|#\\s*)?(?=[a-z0-9-]*[a-z])(?=[a-z0-9-]*\\d)(?!\\d{1,2}(?:st|nd|rd|th|[ap]m?)\\b)(?!\\d{0,2}(?:${MONTH})(?:\\d|\\b))(?!\\d{4}-\\d{2})[a-z0-9]+(?:-[a-z0-9]+)*${tokenEnd}`,
       "gi"
     ),
-    new RegExp(
+    regExp(
       `\\b${LABEL_NOUN}\\s+(?:no\\.?\\s*|number\\s+|#\\s*)?(?:19|20)\\d{2}${tokenEnd}${notDatePart}`,
       "gi"
     ),
-    new RegExp(
+    regExp(
       `\\b${labelled}\\s+(?:no\\.?\\s*|number\\s+|#\\s*)?\\d{1,4}[a-z]?${tokenEnd}${notDatePart}`,
       "gi"
     ),
-    new RegExp(
+    regExp(
       `\\b${naming}\\s+(?:is\\s+|was\\s+|of\\s+|as\\s+|:\\s*)?${dateWord}(?![\\w])`,
       "gi"
     ),
-    new RegExp(
+    regExp(
       `\\b${SHOWING_VERB}\\s+${dateWord}(?![\\w])(?![^]*?\\b(?:(?:for|on|from|during|about)\\s+that\\b(?!\\s+(?:call|number|contact|phone|device|sim|message|text|chat|screen|screenshot|one))|that\\s+(?:day|date|week|month|time)\\b))`,
       "gi"
     ),
-    new RegExp(
+    regExp(
       `(?<=\\b(?:is|was|isn['’]?t|wasn['’]?t)\\s+)${dateWord}(?=\\s+(?:the|an?|his|her|their|its|your|my)\\s+(?:[a-z-]+\\s+){0,2}${NAMING_NOUN}\\b)`,
       "gi"
     ),
-    new RegExp(
+    regExp(
       `\\b${dateWord}(?=\\s+as\\s+(?:(?:the|an?|his|her|their|its|your|my)\\s+)?(?:[a-z-]+\\s+){0,2}${NAMING_NOUN}\\b)`,
       "gi"
     ),
-    new RegExp(
+    regExp(
       `(?<=\\b(?:saved?|stored?|listed|filed|entered|kept|renamed)\\b[^.?!,]{0,40}?\\b(?:as|under)\\s+)${dateWord}(?![\\w])`,
       "gi"
     ),
-    new RegExp(
+    regExp(
       `(?<=\\bthe\\s+(?:word|name|term|phrase)\\s+)["'“‘]?[\\p{L}\\d]+`,
       "giu"
     ),
-    new RegExp(
+    regExp(
       `\\b${person}(?=\\s+(?:(?:does\\s+not|doesn['’]?t|did\\s+not|didn['’]?t|still|also|even|ever|really|now)\\s+)*(?:has|have|had|got|with|without)\\s+${some}${CONTACT_FIELD}\\b)`,
       "gi"
     ),
-    new RegExp(
+    regExp(
       `(?<=\\b(?:is|was|isn['’]?t|wasn['’]?t)\\s+)${person}(?=\\s+(?:(?:still|also|not|even)\\s+)*(?:listed|saved|stored|registered|entered|blocked|starred|pinned)\\b)|\\b${person}(?=\\s+(?:is|was|isn['’]?t|wasn['’]?t)\\s+(?:(?:still|also|not|even)\\s+)*(?:listed|saved|stored|registered|entered|blocked|starred|pinned)\\b)`,
       "gi"
     ),
-    new RegExp(
+    regExp(
       `(?<=\\b(?:there\\s+(?:is|was)|there['’]s|is|was)\\s+(?:an?\\s+|one\\s+)?)${person}(?=\\s+(?:in|on|under|among)\\s+(?:his|her|their|the|my|our)\\s+${CONTACT_BOOK}\\b)`,
       "gi"
     ),
-    new RegExp(
+    regExp(
       `(?<=\\b${CONTACT_BOOK}\\b[^.?!]{0,30}?\\b(?:has|have|had|shows?|lists?|contains?|includes?|there\\s+(?:is|was)|there['’]s)\\s+(?:an?\\s+|one\\s+)?)${person}(?![\\w])`,
       "gi"
     ),
-    new RegExp(
+    regExp(
       `\\b${person}(?=\\s+(?:sent|texted|messaged|emailed|rang|phoned|replied|wrote|forwarded|answered|picked\\s+up|hung\\s+up)\\b)|(?<=\\b(?:did|does|has|had|will|would|could|can)\\s+)${person}(?=\\s+(?:send|text|message|email|ring|phone|reply|write|forward|answer|pick\\s+up|hang\\s+up|call\\s+(?:him|her|them|back|me|us))\\b)`,
       "gi"
     ),
-    new RegExp(`\\b${CODE_NOUN}\\s+${CODE_LINK}${code}`, "gi"),
-    new RegExp(
+    regExp(`\\b${CODE_NOUN}\\s+${CODE_LINK}${code}`, "gi"),
+    regExp(
       `\\b${PAIR_NOUN}\\s+(?:(?:${PAIR_NOUN}|is|was|of|in|with|ending|starting|reads?|shows?)\\s+){0,3}[0-9a-f]{2}(?::[0-9a-f]{2})+\\b`,
       "gi"
     ),
-    new RegExp(
+    regExp(
       `\\b${FRACTION_NOUN}\\s+(?:(?!(?:on|at|from|since|until|till|for|in|of|by|to|dated)\\b)[a-z]+\\s+)?\\d{1,3}\\s*/\\s*\\d{1,3}(?:-[A-Za-z0-9]+)?(?![/\\d])`,
       "gi"
     )
   ];
 }
 const PERIOD_WORDS = `(?:(?:last|past|previous|next|first|second|third|fourth|final|whole|entire|same|current)\\s+)?(?:(?:\\d+|${NUMBER_WORD})\\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december|days?|weeks?|weekends?|months?|years?|quarters?|half|halves|fortnights?|hours?|hrs?|minutes?|mins?|seconds?|decades?|mornings?|afternoons?|evenings?|nights?|period|dates?|time|start|beginning|middle|end|case|range|window|selected)\\b`;
-const EVENT_RE = new RegExp(
+const EVENT_RE = regExp(
   `\\b(?:after|before|since|until|till|following|prior\\s+to|ahead\\s+of|during)\\s+(?:(?:the|his|her|their|its|this|that|our|my|a|an)\\s+(?!${PERIOD_WORDS})(?:(?:last|first|next|previous|final|same)\\s+)?(?!${FUNCTION_WORD}\\b)[a-z][a-z'’]*|(?:he|she|they|we|i|you)\\s+[a-z]+|it\\s+(?:was|is|went|got|came|had|has|did|does|lost|died|broke|fell|left|rang|[a-z]+ed)\\b)`,
   "i"
 );
-const EVENT_WINDOW_RE = new RegExp(
+const EVENT_WINDOW_RE = regExp(
   `\\b(?:within|for)\\s+(?:the\\s+)?${COUNT}\\s+(?:days?|weeks?|months?|years?|hours?)\\s+(?:of|after|before|since|following)\\s+(?:the|his|her|their|its|this|that|our|my|a|an)\\s+[a-z]+`,
   "i"
 );
-const VAGUE_RE = new RegExp(
+const VAGUE_RE = regExp(
   [
     "\\b(?:recently|lately|a\\s+while\\s+ago|some\\s+time\\s+ago|the\\s+other\\s+day|a\\s+few\\s+days\\s+ago|for\\s+(?:a\\s+while|some\\s+time|ages|a\\s+long\\s+time))\\b",
     "\\b(?:the\\s+(?:recent|not\\s+too\\s+distant|distant)\\s+past|(?:in|over|during|for)\\s+recent\\s+(?:days|weeks|months|years|times)|(?:a|the\\s+(?:last|past))\\s+(?:little|short|long)\\s+while(?:\\s+(?:back|ago))?|not\\s+(?:so\\s+|too\\s+|that\\s+)?long\\s+ago|of\\s+late|the\\s+other\\s+(?:night|week|evening|morning|afternoon))\\b",
@@ -431,30 +437,30 @@ const VAGUE_RE = new RegExp(
 );
 const NAMED_RE =
   /\b(?:(?:on|during|at|over|around|for|in|since|before|after|until|through|throughout)\s+(?:the\s+)?(?:summer|winter|spring|autumn|fall|holidays?|festive\s+season|school\s+(?:holidays?|break))|(?:christmas(?:\s+(?:day|eve))?|new\s+year['’]?s?(?:\s+(?:day|eve))?|easter(?:\s+(?:sunday|monday))?|eid(?:\s+al[-\s]?(?:fitr|adha))?|diwali|thanksgiving|halloween|valentine['’]?s\s+day|national\s+day))\b/i;
-const PART_OF_PERIOD_RE = new RegExp(
+const PART_OF_PERIOD_RE = regExp(
   `\\b(?:(?:at|in|around|during)\\s+)?(?:the\\s+)?(?:middle\\s+of\\s+(?:the\\s+)?(?:${MONTH}(?:,?\\s+${YEAR})?|${YEAR}|(?:this|last|next|previous|current)\\s+(?:month|year|quarter|week)|(?:month|year|quarter|week))|(?<!\\b(?:since|from|before|after|until|till|through|thru|to|by|of|as\\s+of|up\\s+to|starting)\\s+(?:the\\s+)?)(?:start|beginning|end)\\s+of\\s+(?:the\\s+)?(?:${MONTH}(?:,?\\s+${YEAR})?|${YEAR}|(?:this|last|next|previous|current)\\s+(?:month|year|quarter|week)|(?:month|year|quarter|week))|mid[\\s-]*(?:${MONTH}|${YEAR})|(?:latter|former|earlier|later|early|late)\\s+part\\s+of\\b)`,
   "i"
 );
-const MONTH_THEN_WORD_RE = new RegExp(
+const MONTH_THEN_WORD_RE = regExp(
   `\\b(?:on|since|until|till|by|from|before|after|through|thru)\\s+${MONTH}\\s+the\\s+(?!(?:${MONTH}|${WD}|${FUNCTION_WORD}|too|only|again|then|already|yet|please|pls|both|instead|itself|inclusive|onwards?|last|this|next|year|month|week|day|same|whole|entire|period|morning|afternoon|evening|night)\\b)[a-z]{2,}(?:(?=\\s*(?:$|[,;:?!]|\\.(?:\\s|$)))|(?=\\s+(?:please|pls|on|in|at|for)\\b))|\\b${MONTH}\\s+the\\s+(?!(?:${MONTH}|${WD}|${FUNCTION_WORD}|too|only|again|then|already|yet|please|pls|both|instead|itself|inclusive|onwards?|last|this|next|year|month|week|day|same|whole|entire|period|morning|afternoon|evening|night)\\b)[a-z]{2,}(?=\\s*(?:$|[,;:?!]|\\.(?:\\s|$)))`,
   "i"
 );
 const NAMED_DAY_RE =
   /\b(?:good|black|holy|maundy|easter|cyber|shrove|ash|palm|whit|plough|blue)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|\bmay\s+day\b/i;
-const MORE_VAGUE_RE = new RegExp(
+const MORE_VAGUE_RE = regExp(
   `\\bsome\\s*time\\s+(?:(?:last|this|next|in|during|around)\\s+)?(?:week|month|year|quarter|${MONTH}|${WD}|(?:19|20)\\d{2})\\b|\\b(?:around|back|about|since|before|after|until|from)\\s+then\\b|(?<!\\b(?:than|as)\\s+)\\bin\\s+the\\s+past\\b(?!\\s+(?:\\d|${NUMBER_WORD}\\b|few|couple|several|week|month|year|day|hour|minute|fortnight|quarter|decade))|(?<!\\b(?:the|an?|his|her|their|its|my|our|your|any|no|much|bit|little|slightly|even|ever|twice|once|days?|weeks?|months?|years?|hours?|minutes?|seconds?|fortnights?|quarters?|decades?|day|week|month|year|\\d+|${NUMBER_WORD})\\s+)\\bearlier\\b(?!\\s+(?:today|tonight|this|that|than|on|in|last|yesterday|the|at|from|calls?|messages?|texts?|one|ones)\\b)(?!\\s*,?\\s*(?:\\d|${WD}|${MONTH}))`,
   "i"
 );
-const MORE_EVENT_RE = new RegExp(
+const MORE_EVENT_RE = regExp(
   `\\bonce\\s+(?:he|she|they|we|i|you)\\s+(?:had\\s+)?[a-z]+(?:ed|got|went|left|came|arrived|landed|ran|met|saw|took|made|did)?\\b|\\b(?:as\\s+soon\\s+as|the\\s+moment|by\\s+the\\s+time|whenever|right\\s+after|soon\\s+after|shortly\\s+after)\\s+(?:he|she|they|we|i|you|it|his|her|their|the\\s+[a-z]+)\\s+[a-z]+|\\bbetween\\s+(?:the|his|her|their)\\s+(?:two|both|three)\\s+[a-z]+s\\b|\\bthe\\s+(?:night|day|morning|evening|week|weekend)\\s+of\\s+(?:the|his|her|their)\\s+(?!(?:\\d|first|last|second|third|fourth|week|month|year|${MONTH})\\b)[a-z]+|\\b(?:the|this|last|next)\\s+(?:school|academic|summer|autumn|spring|winter)\\s+(?:term|semester|holidays?|break)\\b`,
   "i"
 );
-const EDGE_OF_PERIOD_RE = new RegExp(
+const EDGE_OF_PERIOD_RE = regExp(
   `\\b(?:early|late|mid)[\\s-]+(?:(?:last|this|next|the|previous)\\s+)?(?:week|month|year|quarter|fortnight)\\b`,
   "i"
 );
-const DAY_THEN_DOT_RE = new RegExp(`${DAY},?\\s+${DOT_CLOCK}`, "i");
-const CLOCKISH_RE = new RegExp(
+const DAY_THEN_DOT_RE = regExp(`${DAY},?\\s+${DOT_CLOCK}`, "i");
+const CLOCKISH_RE = regExp(
   `\\b(?:at|from|to|until|between|by)\\s+${DOT_CLOCK}|\\b\\d{3,4}\\s*hrs?\\b`,
   "i"
 );
@@ -466,21 +472,21 @@ const DAY_PART_RE =
   /\b(?:(?:this|last|yesterday|tomorrow|today)\s+(?:morning|afternoon|evening|night|eve)|(?:after|before|during)\s+work|lunch\s*time|lunch\s+break|(?:at|after|over|during|around|before)\s+(?:lunch|dinner|breakfast|supper|brunch)|tea\s*time|(?:dinner|supper|breakfast)\s*time|(?:business|office|working)\s+hours|(?:shortly|just|soon|right)\s+(?:after|before)\s+(?:midnight|noon|\d{1,2}(?::\d{2})?\s*[ap]\.?m\.?|\d{1,2}:\d{2}))\b/i;
 const SAME_HOUR_PART_RE =
   /\b(?:morning|afternoon|evening|night)\s+(\d{1,2})\s*[-–]\s*\1(?![\d:])/i;
-const RECURRING_RE = new RegExp(
+const RECURRING_RE = regExp(
   `\\b(?:every|each)\\s+(?:other\\s+|single\\s+)?(?:\\d{1,2}(?:st|nd|rd|th)\\s+|second\\s+|third\\s+)?(?:${WD}|day|week|weekend|month|year|morning|afternoon|evening|night|hour)\\b|\\bon\\s+weekends\\b|\\b(?:weekdays|weeknights)\\b|\\b(?:the\\s+odd|the\\s+occasional|an?\\s+occasional|most|some|certain|alternate|random)\\s+${WD}s?\\b|\\b(?:${WD}|day|night|morning|evening|weekend)s?\\b[^.?!]{0,30}?\\b(?:here\\s+and\\s+there|now\\s+and\\s+(?:then|again)|every\\s+so\\s+often|once\\s+in\\s+a\\s+while|from\\s+time\\s+to\\s+time|on\\s+and\\s+off)\\b`,
   "i"
 );
 const EXCLUDED_TIME = `(?:(?:(?:the|any|all|on|in|for|during|this|last|next|that|those)\\s+)*(?:(?:public|bank|school|national)\\s+)?(?:holidays?|weekends?|weekdays?|nights?|mornings?|evenings?|afternoons?|today|yesterday|tomorrow|tonight|days?|weeks?|months?|quarters?|years?|\\d{1,2}(?:st|nd|rd|th)|(?:19|20)\\d{2}|${WD}s?|${MONTH})(?![\\w]))`;
-const EXCLUSION_RE = new RegExp(
+const EXCLUSION_RE = regExp(
   `\\b(?:except(?:\\s+for)?|excluding|apart\\s+from|minus|not\\s+including|but\\s+not|leaving\\s+out|(?:other\\s+than|besides|without|omitting|aside\\s+from|barring|bar|save\\s+for|skipping|ignoring|not\\s+counting)(?=\\s+${EXCLUDED_TIME}))\\b`,
   "i"
 );
 /** "Any day but today": a quantified unit with an exclusion. */
-const QUANTIFIED_EXCLUSION_RE = new RegExp(
+const QUANTIFIED_EXCLUSION_RE = regExp(
   `\\b(?:any|every|all|each)\\s+(?:(?:other|single|of|the|these|those|this|his|her)\\s+)*(?:(?:days?|nights?|weeks?|weekends?|months?|quarters?|years?|times?|weekdays?|mornings?|evenings?|afternoons?|${WD}s?|${MONTH})(?![\\w]))[^.?!,;]{0,30}?\\b(?:but(?:\\s+not)?|bar|save(?:\\s+for)?|besides|other\\s+than|except(?:\\s+for)?|excluding|apart\\s+from|aside\\s+from)\\s+(?:${EXCLUDED_TIME}|(?:this|that|the\\s+(?:last|first|current))\\s+one\\b)`,
   "i"
 );
-const ALTERNATIVE_RE = new RegExp(
+const ALTERNATIVE_RE = regExp(
   `(?:${DAY}|ago|${MONTH}|${WD})[^.?!]{0,40}?\\bor\\b(?:,?\\s*(?:maybe|perhaps|possibly|was\\s+it))?[^.?!]{0,20}?(?:${DAY}|ago|${MONTH}|${WD}|\\bone\\s+after)`,
   "i"
 );
@@ -488,27 +494,27 @@ const MORE_EVENTS_RE =
   /\bthe\s+(?:day|night|morning|evening|week|time|moment)\s+(?:he|she|they|we|i|you|it|his|her|their)\b|\bbetween\s+(?:his|her|their|the)\s+[a-z]+\s+and\s+(?:his|her|their|the)\b|\b(?:before|after|at|by|around|until|till)\s+(?:sunrise|sunset|dawn|dusk|daybreak|nightfall)\b|\b(?:billing|payment|renewal|due)\s+dates?\b|\bthe\s+one\s+(?:i|we|you)\s+(?:mentioned|said|told\s+you|meant)\b|\bstarting\s+(?:with|from|at)\s+(?:his|her|their)\s+[a-z]+|^(?:(?!\b(?:after|before|from|since)\b).)*\b(?:\d+|a|an|one|two|three|four|five|six|seven|ten)\s+(?:days?|weeks?|months?|hours?)\s+later\b(?!\s+than)/i;
 const MORE_NAMED_RE =
   /\bFY\s*['’]?\d{2,4}\b|\b(?:fiscal|financial|tax)\s+(?:(?:first|second|third|fourth|1st|2nd|3rd|4th|last|this|next|current|previous)\s+)?(?:q[1-4]|h[12]|years?|yrs?|quarters?|qtrs?|halves|half|months?|weeks?|periods?)\b|\bfiscal\s+(?:year|quarter|half)\b|\b(?:reporting|financial|fiscal|business|tax|academic|school)\s+(?:year|quarter)\b|\b(?:ramadan|eid(?:\s+al[-\s]?(?:fitr|adha))?|hajj|muharram)\b|(?<!\b(?:apart\s+from|aside\s+from|except(?:\s+for)?|excluding|besides|other\s+than|minus|not\s+including|not\s+counting|but\s+not|without|bar|barring|save\s+for|skipping|ignoring|omitting|leaving\s+out)\s+(?:(?:the|any|all)\s+)?)\b(?:(?:bank|public|national|school|half[\s-]term|easter|summer|winter|christmas|xmas|new\s+year)\s+(?:holidays?|break|vacation|recess)|long\s+weekends?|half[\s-]term|(?:summer|winter)\s+solstice|(?:spring|autumn|vernal)\s+equinox|(?:billing|pay|payroll)\s+(?:month|cycle|period|week))\b/i;
-const ALTERNATIVE_AMOUNT_RE = new RegExp(
+const ALTERNATIVE_AMOUNT_RE = regExp(
   `\\b${COUNT_WORD}\\s+or\\s+${COUNT_WORD}\\s+(?:minutes?|hours?|days?|weeks?|months?|years?)\\s+ago\\b|\\b(?:at|around)\\s+(?:\\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\\s+or\\s+(?:\\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\\b|\\b(?:ago|week|month|year|day)\\s*,?\\s+(?:maybe|perhaps|possibly)\\s+(?:\\d{1,2}|two|three|four|five|six)\\b`,
   "i"
 );
-const ZONE_CHOICE_RE = new RegExp(
+const ZONE_CHOICE_RE = regExp(
   `(?<![\\w@])(?:(?:utc|gmt|zulu|local(?:\\s+time)?|${ZONE_ABBREVIATION})\\b|@[A-Za-z_/+-]+)\\s*,?\\s*or\\s+(?:maybe\\s+|perhaps\\s+)?(?:(?:utc|gmt|zulu|local|${ZONE_ABBREVIATION})\\b|@[A-Za-z_/+-]+)`,
   "i"
 );
 const TIME_ZONE_RE =
   /\b(?:our|my|local)\s+time\s+or\s+(?:hers|his|theirs|their(?:s|\s+time)|(?:his|her)\s+time|local)\b|\b(?:his|her|their)\s+time\s+or\s+(?:ours|mine|our\s+time|local)\b/i;
-const UNTIL_WEEKDAY_RE = new RegExp(
+const UNTIL_WEEKDAY_RE = regExp(
   `(?<!\\b(?:from|since|between|starting)\\b[^.?!]{0,30})\\b(?:until|till|by|up\\s+to)\\s+(?:${WD})\\b(?![\\s,]*(?:the\\s+)?\\d|\\s+(?:last|next|this|week|of|at|after|before|morning|afternoon|evening|night|\\d))`,
   "i"
 );
 const RECORDS_START_RE =
   /\b(?:as\s+far\s+(?:back\s+)?as\s+(?:the\s+)?records?\s+go|since\s+records\s+began|all\s+the\s+way\s+back)\b/i;
-const SHARE_OF_DATA_RE = new RegExp(
+const SHARE_OF_DATA_RE = regExp(
   `\\b(?:the\\s+)?(?:last|first|final)\\s+(?:quarter|half)\\s+of\\s+(?:her|his|their|its|the)\\s+(?!${PERIOD_WORDS})[a-z]+`,
   "i"
 );
-const EDGE_WEEKS_RE = new RegExp(
+const EDGE_WEEKS_RE = regExp(
   `\\b(?:the\\s+)?(?:first|1st|last|final)\\s+(?:\\d{1,2}|${NUMBER_WORD})\\s+(?:(?:full|whole|complete|calendar)\\s+)?weeks\\s+(?:(?:of|in)\\s+)?(?:the\\s+)?(?:${MONTH}(?:,?\\s+(?:19|20)\\d{2})?|(?:19|20)\\d{2}|(?:last|this|next|previous)\\s+(?:year|month|quarter)|q[1-4](?:\\s+(?:19|20)\\d{2})?)(?![\\w-])`,
   "i"
 );
@@ -518,7 +524,7 @@ const CLAUSE_END_RE =
   /(?<!\bas\s)\b(?:to|through|thru|till|until|up\s+to)\s+(?:when(?:ever)?|whatever\s+time|whichever)\b/i;
 const WORKING_DAY_RE =
   /\b(?:business|working|work)[\s-]*days?\b|\bworkdays?\b/i;
-const NAME_OR_DAY_RE = new RegExp(
+const NAME_OR_DAY_RE = regExp(
   `\\b${WD}['’]s\\s+(?:(?:new|old|other|second|work|home|main|spare|burner)\\s+)?(?:device|devices|phone|phones|number|numbers|handset|handsets|sim|sims|mobile|address|addresses|e-?mail|account|accounts|profile|car|house|flat|wife|husband|partner|brother|sister|mother|father|son|daughter|friend|friends|boss|family|password|nickname|photo|photos|picture|pictures)\\b`,
   "i"
 );
@@ -565,21 +571,21 @@ const EARLY_ASKS: readonly (readonly [RegExp, QuestionReason])[] = [
   [EVENT_RE, "event-relative"]
 ];
 /** The baseline of a comparison is the period before the one in view, not a date. */
-const COMPARISON_RE = new RegExp(
+const COMPARISON_RE = regExp(
   `\\b(?:(?:compared\\s+(?:with|to)|in\\s+comparison\\s+(?:with|to)|versus|vs\\.?|relative\\s+to|change[sd]?\\s+from)(?=\\s+(?:(?:the|an?|that|this|what|how|it|in|on|during|for|his|her|their|\\d{1,2}(?:st|nd|rd|th)?|to|and|-)\\s+)*(?:previous|prior|preceding|earlier|last|same|usual|normal|typical|average|before|then|now|today|yesterday|tomorrow|weeks?|months?|years?|quarters?|periods?|days?|weekends?|one\\s+before|${MONTH}(?![\\w])|${WD}(?![\\w])|(?:19|20)\\d{2}\\b|\\d{1,2}[/.-]\\d))|(?<!\\b(?:other|rather)\\s+)(?:than|against)\\s+(?:in\\s+|during\\s+|on\\s+)?(?:the\\s+)?(?:previous|prior|preceding|earlier|last|same|one\\s+before|(?:week|month|year|quarter|period|day)\\s+before|${DAY}|${MONTH}|${WD}))(?![\\w])`,
   "i"
 );
-const BASELINE_RE = new RegExp(
+const BASELINE_RE = regExp(
   `(?<!\\b(?:yesterday|today|tomorrow|${WD})\\s+and\\s+)\\bthe\\s+(?:week|month|day|year|fortnight|period|quarter)\\s+before(?:\\s+that|\\s+it)?\\b(?!\\s+(?:l\\w*st\\b|las\\b|y\\w*|t\\w*day|tom\\w*|tmr?w|2mor\\w*|this|next|the\\s+(?:last|\\d)|\\d|${MONTH}|${WD}))`,
   "i"
 );
 
-const CHAINED_BEFORE_RE = new RegExp(
+const CHAINED_BEFORE_RE = regExp(
   `\\b(?:today|yesterday|tomorrow|weeks?|months?|years?|quarters?|weekend|${WD}|${MONTH}|(?:19|20)\\d{2}|\\d{1,2}(?:st|nd|rd|th))\\s*(?:,|,?\\s*(?:and|or|plus|&|then|but))\\s*(?:also\\s+|then\\s+|maybe\\s+|perhaps\\s+)?$`,
   "i"
 );
 
-const TIME_AFTER_RE = new RegExp(
+const TIME_AFTER_RE = regExp(
   `^\\s+(?:(?:the|an?)\\s+)?(?:(?:first|second|third|fourth|fifth|final|very|${NUMBER_WORD})\\s+)*${TIME_AHEAD}`,
   "i"
 );
@@ -605,11 +611,11 @@ export function leavesAlone(
     ? "never"
     : undefined;
 }
-const NAME_AFTER_WORD_RE = new RegExp(
+const NAME_AFTER_WORD_RE = regExp(
   `\\b(?:called|named|saved\\s+as|contact|user|subscriber|mr\\.?|mrs\\.?|ms\\.?|dr\\.?)\\s+(?:${WD}|${MONTH})(?![\\w])`,
   "gi"
 );
-const NAME_WORD_RE = new RegExp(
+const NAME_WORD_RE = regExp(
   `(?<!\\b(?:on|in|during|around|about|throughout|early|late|mid|last|this|next|every|since|until|till|by|before|after|of)\\s+)(?<!\\b\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?)\\b(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|January|February|March|April|May|June|July|August|September|October|November|December|Jan)(?=\\s+[A-Z][A-Za-z'’]+\\b)`,
   "gi"
 );
@@ -620,11 +626,8 @@ const NAME_STOP = new Set([
   ...Object.keys(ZONE_OFFSETS),
   ...AMBIGUOUS_ZONES
 ]);
-const BRAND_RE = new RegExp(
-  `\\b${WD}(?:day)?\\.(?:com|net|org|io|ae|fr)\\b`,
-  "gi"
-);
-const DATE_TITLE_RE = new RegExp(
+const BRAND_RE = regExp(`\\b${WD}(?:day)?\\.(?:com|net|org|io|ae|fr)\\b`, "gi");
+const DATE_TITLE_RE = regExp(
   `^(?:${MONTH}|${WD}|last|this|next|at|on|in|from|to|until|and|or|morning|afternoon|evening|night|week|weekend|the|between|before|after|since)$`,
   "i"
 );
@@ -659,7 +662,7 @@ function maskNames(text: string): string {
         : " ".repeat(found.length);
     });
 }
-const RESIDUE_RE = new RegExp(
+const RESIDUE_RE = regExp(
   [
     `${B}${ORD}\\s+(?:of\\s+)?${MONTH}${E}`,
     `${B}${MONTH}\\s+${ORD}`,
@@ -716,7 +719,7 @@ interface Context {
 
 const SURE_HOUR_RE = /(?:^|[^\d:.])(?:0\d|1[3-9]|2[0-3])[:h]\d{2}/;
 
-const BARE_WEEKDAY_RE = new RegExp(`^\\s*(?:the\\s+)?${WD}\\s*$`, "i");
+const BARE_WEEKDAY_RE = regExp(`^\\s*(?:the\\s+)?${WD}\\s*$`, "i");
 
 /** A weekday that ends a range is the first such day after the start. */
 const endAfter = (ctx: Context, startRaw: string, start: Civil): Context =>
@@ -937,7 +940,7 @@ const NTH_INDEX: Readonly<Record<string, number>> = {
 
 const asDay = (reading: Reading, ctx: Context): DayRead | Reading => {
   if (reading.kind !== "range") return reading;
-  const first = moment.tz(reading.value.lower, ctx.zone);
+  const first = inZone(reading.value.lower, ctx.zone);
   return {
     civil: { year: first.year(), month: first.month() + 1, day: first.date() },
     relative: true,
@@ -958,7 +961,7 @@ const stepTo = (from: Civil, weekday: number, direction: 1 | -1): Civil => {
 function offsetDay(text: string, ctx: Context): DayRead | Reading | undefined {
   const today = ctx.today;
   const anchored = (raw: string): DayRead | Reading => {
-    const unit = new RegExp(
+    const unit = regExp(
       `^(?:the )?(start|beginning|end) of (?:the )?(this|last|next|previous) (week|month|quarter|year)$`,
       "i"
     ).exec(raw);
@@ -971,7 +974,7 @@ function offsetDay(text: string, ctx: Context): DayRead | Reading | undefined {
       );
       return { civil: /^end$/i.test(unit[1]) ? last : first, relative: true };
     }
-    const dated = new RegExp(
+    const dated = regExp(
       `^(?:the )?date (${COUNT_WORD}) (day|week|month|year)s? ago$`,
       "i"
     ).exec(raw);
@@ -990,7 +993,7 @@ function offsetDay(text: string, ctx: Context): DayRead | Reading | undefined {
     }
     return readDay(raw, ctx);
   };
-  const moved = new RegExp(
+  const moved = regExp(
     `^(?:(?:(first|next) )?(day|${WD})|(?:day )?(?:exactly )?(${COUNT_WORD}) (days?|weeks?)) (?:(?:immediately|right|directly|exactly) )?(before|after|following|preceding|prior to) (?:the )?(.+)$`,
     "i"
   ).exec(text);
@@ -1009,7 +1012,7 @@ function offsetDay(text: string, ctx: Context): DayRead | Reading | undefined {
     if (!(days >= 1)) return ask("unread");
     return { civil: shiftDays(base.civil, forward * days), relative: true };
   }
-  const agoFrom = new RegExp(
+  const agoFrom = regExp(
     `^(an?|${COUNT_WORD}) (day|week|month|year)s? (?:ago|back from) (yesterday|today|tomorrow)$`,
     "i"
   ).exec(text);
@@ -1028,7 +1031,7 @@ function offsetDay(text: string, ctx: Context): DayRead | Reading | undefined {
       relative: true
     };
   }
-  const yearsAgo = new RegExp(
+  const yearsAgo = regExp(
     `^this (?:very )?(?:day|date) (${COUNT_WORD}) years? ago$`,
     "i"
   ).exec(text);
@@ -1043,9 +1046,7 @@ function offsetDay(text: string, ctx: Context): DayRead | Reading | undefined {
     if (!isDay(base)) return base;
     return { civil: shiftDays(base.civil, -1), relative: base.relative };
   }
-  const weekdaysAgo = new RegExp(`^(${COUNT_WORD}) (${WD})s ago$`, "i").exec(
-    text
-  );
+  const weekdaysAgo = regExp(`^(${COUNT_WORD}) (${WD})s ago$`, "i").exec(text);
   if (weekdaysAgo)
     return {
       civil: shiftDays(
@@ -1054,7 +1055,7 @@ function offsetDay(text: string, ctx: Context): DayRead | Reading | undefined {
       ),
       relative: true
     };
-  const weeksFrom = new RegExp(
+  const weeksFrom = regExp(
     `^(?:the )?(${WD}) (${COUNT_WORD}) weeks? (before|after) (.+)$`,
     "i"
   ).exec(text);
@@ -1069,7 +1070,7 @@ function offsetDay(text: string, ctx: Context): DayRead | Reading | undefined {
       relative: true
     };
   }
-  const monthDayEdge = new RegExp(
+  const monthDayEdge = regExp(
     `^(?:the )?(second[ -]to[ -]last|middle) day of (?:(${MONTH})(?:,? (\\d{4})| (?:of )?(last|this|next) year)?|(last|this|next|the previous) month)$`,
     "i"
   ).exec(text);
@@ -1099,7 +1100,7 @@ function offsetDay(text: string, ctx: Context): DayRead | Reading | undefined {
       `that day of ${monthTitle(month)} ${year}`
     );
   }
-  const dayMonthsAgo = new RegExp(
+  const dayMonthsAgo = regExp(
     `^(?:the )?(\\d{1,2})(?:st|nd|rd|th) (?:of )?(?:(${COUNT_WORD}) months? (?:ago|back)|the month before last)$`,
     "i"
   ).exec(text);
@@ -1181,7 +1182,7 @@ function namedZones(source: Rewritten): Rewritten {
   );
   const abbreviated = rewrite(
     cities,
-    new RegExp(`\\b(${READ_ZONE})\\b(?!\\s*[+-]\\s*\\d)`, "i"),
+    regExp(`\\b(${READ_ZONE})\\b(?!\\s*[+-]\\s*\\d)`, "i"),
     (match) => {
       const word = match[1];
       if (/^(?:utc|gmt)$/i.test(word)) return undefined;
@@ -1204,7 +1205,7 @@ function spreadZones(source: Rewritten): {
   readonly moved?: { readonly from: number; readonly to: number };
 } {
   const text = source.text;
-  const floating = [...text.matchAll(new RegExp(ZONE_TOKEN, "gi"))].filter(
+  const floating = [...text.matchAll(regExp(ZONE_TOKEN, "gi"))].filter(
     (zone) =>
       !CLOCK_BEFORE_RE.test(text.slice(0, zone.index)) &&
       !zoneRemark(text, zone.index)
@@ -1220,7 +1221,7 @@ function spreadZones(source: Rewritten): {
   const to = source.ends[last.index + last[0].length - 1] ?? from;
   const freed = rewrite(
     source,
-    new RegExp(
+    regExp(
       `(?:,?\\s*\\b(?:both|all|each|every|everything|times?|that['’]?s|it['’]?s|is|are|in|at|as)\\b)*,?\\s*(?<zone>${ZONE_TOKEN})(?:\\s+(?:both|all|each))?`,
       "i"
     ),
@@ -1280,13 +1281,13 @@ function composedDay(
   const today = ctx.today;
   const offset = offsetDay(text, ctx);
   if (offset) return offset;
-  const inYear = new RegExp(
+  const inYear = regExp(
     `^(.+?),? (?:of )?(?:(last|this|next) year|(${COUNT_WORD}) years? ago|the year before last)$`,
     "i"
   ).exec(text);
   if (
     inYear &&
-    new RegExp(
+    regExp(
       `^(?:${DMY}|${MDY}|(?:the )?(?:first|1st|last|final) day of ${MONTH})$`,
       "i"
     ).test(inYear[1])
@@ -1301,7 +1302,7 @@ function composedDay(
       ? dayOf(civil, `${dayText(civil)}`)
       : ask("invalid-date");
   }
-  const weekdayOnly = new RegExp(
+  const weekdayOnly = regExp(
     `^(?:(last|this|next|coming|previous) )?(${WD})$`,
     "i"
   ).exec(text);
@@ -1324,14 +1325,14 @@ function composedDay(
       ),
       ctx
     );
-  const beforeLast = new RegExp(`^(${WD}) before last$`, "i").exec(text);
+  const beforeLast = regExp(`^(${WD}) before last$`, "i").exec(text);
   if (beforeLast) {
     const recent = asDay(weekdayDay("last", beforeLast[1], text, ctx), ctx);
     return isDay(recent)
       ? dayOf(shiftDays(recent.civil, -7), "the one before the most recent")
       : recent;
   }
-  const inWeek = new RegExp(
+  const inWeek = regExp(
     `^(?:(${WD}) (?:of )?(?:the )?(?:(last|this|next|previous) week|week before last|(${COUNT_WORD}) weeks? ago)|(?:(last|this|next|previous) week|(${COUNT_WORD}) weeks? ago),? (?:on )?(?:the )?(${WD}))$`,
     "i"
   ).exec(text);
@@ -1350,7 +1351,7 @@ function composedDay(
       `that day of the ${weekSpanText()} week named`
     );
   }
-  const monthDay = new RegExp(
+  const monthDay = regExp(
     `^(?:(\\d{1,2})(?:st|nd|rd|th) (?:of )?(?:the )?(?:(last|this|next|previous|current) )?month|(last|this|next) month,? on the (\\d{1,2})(?:st|nd|rd|th))$`,
     "i"
   ).exec(text);
@@ -1363,7 +1364,7 @@ function composedDay(
       `that day of ${which === "current" ? "this" : which} month`
     );
   }
-  const nthYear = new RegExp(
+  const nthYear = regExp(
     `^(${NTH}) (${WD}) (?:of|in) (?:(?:the )?(last|previous|this|next) year|(\\d{4}))$`,
     "i"
   ).exec(text);
@@ -1390,7 +1391,7 @@ function composedDay(
         )
       : ask("invalid-date");
   }
-  const nth = new RegExp(
+  const nth = regExp(
     `^(${NTH}) (${WD}) (?:of|in) (?:(${MONTH})(?:,? (\\d{4}))?(?: (?:of )?(last|this|next) year| (${COUNT_WORD}) years? ago| (the year before last))?|(last|this|next) month|(the month before last))$`,
     "i"
   ).exec(text);
@@ -1431,7 +1432,7 @@ function composedDay(
         )
       : ask("invalid-date");
   }
-  const yearEdge = new RegExp(
+  const yearEdge = regExp(
     `^(first|1st|last|final|second[ -]to[ -]last) day of (?:(\\d{4})|(?:the )?(last|this|next|previous|current) (year|week|quarter)|the (year|week|quarter))(?:,? (${WD}))?$`,
     "i"
   ).exec(text);
@@ -1456,7 +1457,7 @@ function composedDay(
       return ask("weekday-mismatch", [weekdayText(civil)]);
     return dayOf(civil, `the ${edge} day of that ${unit}`);
   }
-  const unitEdge = new RegExp(
+  const unitEdge = regExp(
     `^(start|beginning|end) of (?:(?:the )?(?:(last|this|next|previous|current) )?(week|month|quarter|year)|(.+))$`,
     "i"
   ).exec(text);
@@ -1517,7 +1518,7 @@ function readDay(raw: string, ctx: Context): DayRead | Reading {
   const text = raw
     .trim()
     .replace(/(\d)-(?=[a-z])|([a-z])-(?=\d)/gi, "$1$2 ")
-    .replace(new RegExp(`^(${WD})[.,]\\s*`, "i"), "$1 ")
+    .replace(regExp(`^(${WD})[.,]\\s*`, "i"), "$1 ")
     .replace(/([a-z])\.(?=\s*\d)/gi, "$1 ")
     .replace(/,(?=\d)/g, ", ")
     .replace(/\s+/g, " ")
@@ -1534,7 +1535,7 @@ function readDay(raw: string, ctx: Context): DayRead | Reading {
     return { civil: shiftDays(today, 2), relative: true };
   const composed = composedDay(text, ctx);
   if (composed) return composed;
-  const edge = new RegExp(
+  const edge = regExp(
     `^(first|1st|last|final) day of (?:the month of )?(?:(${MONTH})(?:,? (\\d{4}))?|(this|last|next|previous|the previous|the current|the) month)$`,
     "i"
   ).exec(text);
@@ -1591,7 +1592,7 @@ function readDay(raw: string, ctx: Context): DayRead | Reading {
       ? { civil: readings[0], relative: false }
       : ask("numeric-order", readings.map(dayText));
   }
-  const words = new RegExp(
+  const words = regExp(
     `^(?:(${WD}),? )?(?:the )?(?:(\\d{1,2})(?:st|nd|rd|th)?(?: of)? (${MONTH})|(${MONTH}) (?:the )?(\\d{1,2})(?:st|nd|rd|th)?)(?:,? (\\d{4})|,? ?['’](\\d{2})|,? (\\d{2}))?$`,
     "i"
   ).exec(text);
@@ -1798,8 +1799,8 @@ const dayRule = (day: DayRead): string | undefined =>
 /** The range in view is a single local day, so a time without a day belongs to it. */
 function dayInView(ctx: Context): Civil | undefined {
   if (!ctx.inView) return undefined;
-  const first = moment.tz(ctx.inView.start, ctx.zone);
-  const last = moment.tz(ctx.inView.end, ctx.zone);
+  const first = inZone(ctx.inView.start, ctx.zone);
+  const last = inZone(ctx.inView.end, ctx.zone);
   if (!first.isValid() || !last.isValid()) return undefined;
   return first.format("YYYY-MM-DD") === last.format("YYYY-MM-DD")
     ? { year: first.year(), month: first.month() + 1, day: first.date() }
@@ -1991,11 +1992,11 @@ function weekdayDay(
 }
 
 function dayOrWeekday(raw: string, ctx: Context): DayRead | Reading {
-  const weekday = new RegExp(`^(?:(last)\\s+)?(${WD})$`, "i").exec(raw.trim());
+  const weekday = regExp(`^(?:(last)\\s+)?(${WD})$`, "i").exec(raw.trim());
   if (!weekday) return readDay(raw, ctx);
   const reading = weekdayDay(weekday[1], weekday[2], raw, ctx);
   if (reading.kind !== "range") return reading;
-  const first = moment.tz(reading.value.lower, ctx.zone);
+  const first = inZone(reading.value.lower, ctx.zone);
   return {
     civil: { year: first.year(), month: first.month() + 1, day: first.date() },
     relative: true,
@@ -2086,7 +2087,7 @@ function fromPeriod(
 ): Reading {
   if (reading.kind !== "range" || role === "records") return reading;
   const value = reading.value;
-  const start = moment.tz(value.lower, ctx.zone);
+  const start = inZone(value.lower, ctx.zone);
   const first = {
     year: start.year(),
     month: start.month() + 1,
@@ -2210,7 +2211,7 @@ function pointOnDay(
   );
 }
 
-const g = (source: string): RegExp => new RegExp(source, "gi");
+const g = (source: string): RegExp => regExp(source, "gi");
 
 /** "9-11am": a bare start hour takes the end's am or pm. */
 function clockPair(
@@ -2342,11 +2343,11 @@ const AGO_UNIT = "(?:days?|weeks?|months?|quarters?|years?|decades?)";
 const ANY_UNIT = `(?:${AGO_UNIT}|hours?|hrs?|minutes?|mins?)`;
 const AMOUNT = `(?:\\d{1,4}|${NUMBER_WORD}|half)`;
 const DATE_WORDS = `(?:\\d{1,4}|${MONTH}|${WD}|today|yesterday|tomorrow|${ANY_UNIT})`;
-const LEFT_PART_RE = new RegExp(
+const LEFT_PART_RE = regExp(
   `(?:${AMOUNT}\\s+${ANY_UNIT}(?:\\s*,?\\s*(?:and|or|plus))?|${DATE_WORDS}\\s*,?\\s*(?:and|or|plus)|\\b(?:half|first|second|third|fourth|fifth|every|each)|(?<!\\btop\\s)(?<![\\w.:,/-])\\d{1,4}|\\b${MONTH}|\\b${WD})\\s*$`,
   "i"
 );
-const RIGHT_PART_RE = new RegExp(
+const RIGHT_PART_RE = regExp(
   `^\\s*(?:,?\\s*(?:and|or|plus)\\s+(?:${AMOUNT}\\s+${ANY_UNIT}|a\\s+half|\\d|${MONTH}|${WD}|today|yesterday|tomorrow)|${ANY_UNIT}\\b|(?:ago|before|after|later|earlier|hence|from\\s+now)\\b|(?:of|in)\\s+(?:${MONTH}|\\d{4})(?!\\w)|${AMOUNT}\\s+${ANY_UNIT}\\b|${MONTH}(?=\\s*(?:\\d|$|[.,?!]))|${WD}\\b|(?:at\\s+)?\\d{1,2}[:.]\\d{2}|\\d{4}(?!\\w))`,
   "i"
 );
@@ -2386,7 +2387,7 @@ interface AgoPart {
 
 function agoParts(text: string): AgoPart[] | undefined {
   const parts: AgoPart[] = [];
-  const pattern = new RegExp(
+  const pattern = regExp(
     `(half\\s+an?|\\d{1,4}|${NUMBER_WORD})\\s+(day|week|month|quarter|year|decade|hour|minute|second)s?\\b|\\band\\s+a\\s+half\\b`,
     "gi"
   );
@@ -2722,14 +2723,14 @@ function lengthOf(raw: string): { ms: number; unit: string } | undefined {
   const text = raw
     .toLowerCase()
     .replace(
-      new RegExp(`(${COUNT_WORD})\\s+and\\s+a\\s+half\\s+(${LEN_UNIT})`, "i"),
+      regExp(`(${COUNT_WORD})\\s+and\\s+a\\s+half\\s+(${LEN_UNIT})`, "i"),
       "$1 $2 and a half"
     );
   let ms = 0;
   let last = "";
   let smallest = "week";
   const order = ["second", "minute", "hour", "day", "week"];
-  const pattern = new RegExp(
+  const pattern = regExp(
     `(?:(half\\s+an?|a\\s+quarter\\s+of\\s+an?|${COUNT_WORD})(?:\\s+|-)(?:(?:complete|full|whole|calendar|entire|straight|consecutive)\\s+){0,2})?(hour|minute|second|day|week)s?\\b|\\band\\s+a\\s+(half|quarter)\\b`,
     "gi"
   );
@@ -2874,15 +2875,12 @@ function readPoint(
     return { instant, precision: "minute", day: day.civil };
   }
   const clocked =
-    new RegExp(
-      `^(${CLOCK})(?:,?\\s+(?:on\\s+)?(?:the\\s+)?(${DAY}))?$`,
-      "i"
-    ).exec(text) ??
-    new RegExp(`^(?:the\\s+)?(${DAY}),?\\s+(?:at\\s+)?(${CLOCK})$`, "i").exec(
+    regExp(`^(${CLOCK})(?:,?\\s+(?:on\\s+)?(?:the\\s+)?(${DAY}))?$`, "i").exec(
       text
-    );
+    ) ??
+    regExp(`^(?:the\\s+)?(${DAY}),?\\s+(?:at\\s+)?(${CLOCK})$`, "i").exec(text);
   if (clocked) {
-    const clockFirst = new RegExp(`^${CLOCK}`, "i").test(text);
+    const clockFirst = regExp(`^${CLOCK}`, "i").test(text);
     const clockRaw = clockFirst ? clocked[1] : clocked[2];
     const dayRaw = clockFirst ? clocked[2] : clocked[1];
     const clock = readClock(clockRaw, ctx.sureClock);
@@ -2930,7 +2928,7 @@ function readOffsetPoint(
   ctx: Context,
   fallbackDay?: Civil
 ): Point | Reading {
-  const match = new RegExp(
+  const match = regExp(
     `^(${LENGTH})\\s+(before|after)\\s+(${POINT})$`,
     "i"
   ).exec(raw.trim());
@@ -3082,7 +3080,7 @@ const UNIT_END: Readonly<Record<string, (day: Civil) => Civil>> = {
   },
   year: (day) => ({ year: day.year, month: 12, day: 31 })
 };
-const TIME_WORD_BETWEEN_RE = new RegExp(
+const TIME_WORD_BETWEEN_RE = regExp(
   `\\d|\\b(?:${MONTH}|${WD}|today|yesterday|tomorrow|days?|weeks?|months?|years?|hours?|minutes?|except|excluding|but|not|or|until|till|through|since|before|after)\\b`,
   "i"
 );
@@ -3527,8 +3525,7 @@ function composedRules(): Rule[] {
           );
         const bareStart = groups.a ?? groups.a2 ?? "";
         const startRaw =
-          zoneTail &&
-          new RegExp(`^\\s*${COLON_CLOCK}\\s*$`, "i").test(bareStart)
+          zoneTail && regExp(`^\\s*${COLON_CLOCK}\\s*$`, "i").test(bareStart)
             ? `${bareStart.trim()}${zoneTail[1]}`
             : bareStart;
         const nowEnd = /^(?:right\s+)?now(?:\s+today)?$/i.test(endRaw);
@@ -3771,7 +3768,7 @@ const COVERAGE_RULES: readonly Rule[] = [
       if (groups.same) {
         const day = readDay(groups.same, ctx);
         if (!isDay(day)) return day;
-        const local = moment.tz(ctx.clock, ctx.zone);
+        const local = inZone(ctx.clock, ctx.zone);
         const at = localInstant(
           day.civil,
           { hour: local.hour(), minute: local.minute() },
@@ -3835,7 +3832,7 @@ const COVERAGE_RULES: readonly Rule[] = [
           ? asDay(agoReading(groups.ago, clause, ctx, true), ctx)
           : readDay(groups.same ?? "", ctx);
       if (!isDay(day)) return day;
-      const local = moment.tz(ctx.clock, ctx.zone);
+      const local = inZone(ctx.clock, ctx.zone);
       const at = localInstant(
         day.civil,
         { hour: local.hour(), minute: local.minute() },
@@ -5851,12 +5848,12 @@ const SHORT_FORMS = new Set(
     " "
   )
 );
-const DATE_NEIGHBOUR = new RegExp(
+const DATE_NEIGHBOUR = regExp(
   `^(?:${SPELLING_TARGETS.join("|")}|${SHORT_MONTHS.join("|")})$`,
   "i"
 );
 
-const ZONE_NAME_RE = new RegExp(`^${ZONE_ABBREVIATION}$`, "i");
+const ZONE_NAME_RE = regExp(`^${ZONE_ABBREVIATION}$`, "i");
 
 interface Respelled {
   readonly rewritten: Rewritten;
@@ -5945,7 +5942,7 @@ function maskNonDates(text: string): string {
 /** "That 4:40 call": with no day in the question, a length or a label. */
 const CLOCK_LABEL_RE =
   /(?<!\b(?:at|around|about|by|from|until|till|to|since|before|after|between|and)\s+)(?<![\w:.]|[-–]\s*)\d{1,2}:\d{2}(?=\s+(?:call|voicemail|voice\s+(?:note|memo|message)|message|recording|clip|video|audio|track|conversation|chat|session)\b)/gi;
-const DAY_WORD_RE = new RegExp(
+const DAY_WORD_RE = regExp(
   `\\b(?:today|yesterday|tomorrow|tonight|ago|noon|midnight|(?:last|this|next|that)\\s+(?:day|week|month|year|night|morning|evening|afternoon|weekend)|(?:in|at|during)\\s+the\\s+(?:morning|afternoon|evening|night)|\\d{1,2}(?:st|nd|rd|th)|(?:19|20)\\d{2}|\\d{1,2}\\s?[ap]\\.?m|${WD}|${MONTH})(?![\\w])`,
   "i"
 );
@@ -6000,7 +5997,7 @@ const blanked = (text: string, start: number, end: number): string =>
 const EARLY_ASKS_EACH = EARLY_ASKS.map(
   ([pattern, reason]) =>
     [
-      new RegExp(pattern.source, `${pattern.flags.replace("g", "")}g`),
+      regExp(pattern.source, `${pattern.flags.replace("g", "")}g`),
       reason
     ] as const
 );
@@ -6211,7 +6208,7 @@ function scan(text: string, asked: Context): Scanned {
   return { found: found.sort((a, b) => a.start - b.start), rest };
 }
 
-const FOR_LENGTH_RE = new RegExp(
+const FOR_LENGTH_RE = regExp(
   `\\bfor\\s+(?:the\\s+next\\s+|exactly\\s+)?(?<len>${LENGTH})(?![\\w-])(?!\\s+(?:ago|before|after|earlier|later|back)\\b)`,
   "i"
 );
@@ -6285,7 +6282,7 @@ function plainFrame(
   part: string,
   zone: string
 ): string[] {
-  const first = moment.tz(frame.lower, zone);
+  const first = inZone(frame.lower, zone);
   const one = (unit: "year" | "month" | "day"): boolean =>
     first.clone().startOf(unit).isSame(first) &&
     first.clone().add(1, unit).toISOString() === frame.upper;
@@ -6379,7 +6376,7 @@ function frameAndPart(
     }
   }
   const partText = tidy(part.text);
-  const zone = new RegExp(ZONE_TOKEN, "i").exec(partText)?.[0];
+  const zone = regExp(ZONE_TOKEN, "i").exec(partText)?.[0];
   const whole = partInFrame(
     frame,
     frameText,
@@ -6391,7 +6388,7 @@ function frameAndPart(
     return whole && { ...span, ...whole };
   // A zone removes no question: the clock must fit its day as that zone counts it.
   const outer = frame.reading.value;
-  const opens = moment.tz(outer.lower, ctx.zone);
+  const opens = inZone(outer.lower, ctx.zone);
   const day =
     opens.clone().startOf("day").isSame(opens) &&
     opens.clone().add(1, "day").toISOString() === outer.upper
@@ -6421,8 +6418,8 @@ function civilDayIn(
             (Number(fixed[2] ?? 0) * 60 + Number(fixed[3] ?? 0)),
           "minutes"
         )
-    : named && moment.tz.zone(named[1])
-      ? moment.tz(date, named[1])
+    : named && calendarZones.zoneExists(named[1])
+      ? inZone(date, named[1])
       : undefined;
   return start
     ? { lower: start.valueOf(), upper: start.clone().add(1, "day").valueOf() }
@@ -6432,7 +6429,7 @@ function civilDayIn(
 const LEAD_BEFORE_RE =
   /(?<!\b(?:came|come|comes|coming|went|go|goes|going|gone|got|get|gets|put|been|look|looked|read|ran|run))(?:^|\s)((?:right\s+)?(?:through|thru|until|till|up\s+to|up\s+until|since|as\s+of)\s+(?:and\s+including\s+)?(?:the\s+(?:very\s+)?(?:end|start|beginning|close)\s+of\s+)?)$/i;
 
-const LEAD_YEAR_RE = new RegExp(
+const LEAD_YEAR_RE = regExp(
   `${LEAD_BEFORE_RE.source.replace(/\$$/, "")}((?:19|20)\\d{2})(?![\\w:/.-])`,
   "i"
 );
@@ -6446,7 +6443,7 @@ function leadApplied(scanned: Scanned, text: string, ctx: Context): Scanned {
     if (!year) return scanned;
     const from = year.index + year[0].indexOf(year[1]);
     const to = year.index + year[0].length;
-    const first = moment.tz(`${year[2]}-01-01`, ctx.zone);
+    const first = inZone(`${year[2]}-01-01`, ctx.zone);
     const said = text.slice(from, to).trim();
     const read = ledReading(
       year[1],
@@ -6514,7 +6511,7 @@ function plainPeriod(
   period: { readonly lower: string; readonly upper: string },
   zone: string
 ): string | undefined {
-  const first = moment.tz(period.lower, zone);
+  const first = inZone(period.lower, zone);
   const one = (unit: "year" | "month" | "day"): boolean =>
     first.clone().startOf(unit).isSame(first) &&
     first.clone().add(1, unit).toISOString() === period.upper;
@@ -6662,14 +6659,14 @@ function earlyChoices(
   ctx: Pick<Context, "today">
 ): readonly string[] | undefined {
   if (reason === "next-weekday") {
-    const named = new RegExp(`\\b(${WD})\\b`, "i").exec(span);
+    const named = regExp(`\\b(${WD})\\b`, "i").exec(span);
     if (!named) return undefined;
     const ahead = (weekdayIndex(named[1]) - weekdayOf(ctx.today) + 7) % 7;
     const coming = shiftDays(ctx.today, ahead);
     return [weekdayText(shiftDays(coming, -7)), weekdayText(coming)];
   }
   if (reason === "name-or-day") {
-    const named = new RegExp(`\\b(${WD})`, "i").exec(span);
+    const named = regExp(`\\b(${WD})`, "i").exec(span);
     if (!named) return undefined;
     const index = weekdayIndex(named[1]);
     const coming = conventions().weekdayAlone === "coming";
@@ -6687,7 +6684,7 @@ function earlyChoices(
   return undefined;
 }
 
-const ZONE_WORDS_RE = new RegExp(
+const ZONE_WORDS_RE = regExp(
   `@[A-Za-z_]+(?:\\/[A-Za-z_+-]+)+|\\b(?:${ZONE_ABBREVIATION}|times?|zone|local)\\b|[+-]\\s*\\d{1,2}(?::?\\d{2})?`,
   "gi"
 );
@@ -6695,23 +6692,23 @@ const FAR_ZONES = ["Pacific/Kiritimati", "Pacific/Pago_Pago"] as const;
 
 /** A zone whose clock never agrees with the user's. */
 const farZone = (zone: string, clock: Date): string => {
-  const offset = (name: string): number => moment.tz(clock, name).utcOffset();
+  const offset = (name: string): number => inZone(clock, name).utcOffset();
   return offset(FAR_ZONES[0]) === offset(zone) ? FAR_ZONES[1] : FAR_ZONES[0];
 };
 
-const LISTED_RE = new RegExp(`(?<![\\w'’-])${LISTED_WORD}(?![\\w'’-])`, "gi");
+const LISTED_RE = regExp(`(?<![\\w'’-])${LISTED_WORD}(?![\\w'’-])`, "gi");
 const FRAME_WORDS = `(?:last|this|next|past|previous|preceding|prior|coming|current|same|whole|entire|full|first|second|third|fourth|fifth|final|1st|2nd|3rd|4th|5th|\\d{1,4}|${NUMBER_WORD}|every|each|during|throughout|over|in|for)`;
-const FRAME_BEFORE_RE = new RegExp(
+const FRAME_BEFORE_RE = regExp(
   `(?<![\\w'’-])${FRAME_WORDS}\\s+(?:(?:the|a|an)\\s+)?$`,
   "i"
 );
-const FRAME_AFTER_RE = new RegExp(
+const FRAME_AFTER_RE = regExp(
   `^\\s+(?:(?:of|in)\\s+(?:the\\s+)?)?(?:(?:19|20)\\d{2}(?!\\d)|(?:last|this|next)\\s+year\\b)|^\\s+(?:ago|before\\s+last)\\b`,
   "i"
 );
 const NOT_THEN_RE =
   /^\s+(?:[a-z]+ed|saved|blocked|deleted|known|used|unknown|seen|sent|stored|listed|called|named)\b/i;
-const NOW_END_RE = new RegExp(
+const NOW_END_RE = regExp(
   `^\\s*(?:$|[?.!,;:]|(?:please|pls|plz|thanks)\\b|(?:to|for)\\s+(?:(?:his|her|their|the|my|our|your|a|an)\\s+)?(?!(?:${MONTH}|${WD}|when|whenever|while|once|then|now|today|tomorrow|yesterday|tonight|noon|midnight|next|last|this|end|start|beginning|close|present|moment|date|time|day|week|month|year|\\d)(?!\\p{L}))\\p{L})`,
   "iu"
 );
@@ -6721,7 +6718,7 @@ const NOW_LEADS_RE =
   /^\s*(?:,|(?:let'?s|show|list|give|tell|find|check|look|pull|get|what|who|whom|where|which|when|how|why|can|could|would|will|should|is|are|was|were|did|does|do|i|we|you|he|she|they|it|please|ok|okay|so)\b)/i;
 const NOW_IDIOM_RE =
   /^\s*(?:that|and\s+(?:then|again)|on(?:\s?$|\s*[,.;:?!])|onwards?\b|or\s+never|then\b)/i;
-const UNIT_FRAME_RE = new RegExp(
+const UNIT_FRAME_RE = regExp(
   `(?<![\\w'’-])(?:last|this|next|past|previous|preceding|coming|current)\\s+(?:(?:\\d{1,4}|${NUMBER_WORD})\\s+)?$`,
   "i"
 );
@@ -6802,24 +6799,24 @@ function listedLeftover(
   return undefined;
 }
 
-const KNOWN_AFTER_FRAME = new RegExp(
+const KNOWN_AFTER_FRAME = regExp(
   `^(?:${MONTH}|${WD}|${ORDINAL_THING}|${CONTACT_FIELD}|${CONTACT_BOOK}|${FUNCTION_WORD}|one|ones|time|times|thing|things|person|people|number|numbers|call|calls|text|texts|message|messages|record|records|sim|sims|phone|phones|device|devices|week|weekend|day|month|quarter|year|night|minute|hour|second|half|fortnight|decade|moment|while|bit|lot|few|couple|several|some|many|more|most|least|other|others|same|whole|entire|known|seen|used|location|locations|cell|cells|tower|towers|ping|pings|address|place|places|login|logins|session|sessions|page|pages|item|items|entry|entries|result|results|row|rows|chance|option|step|steps|update|updates|version|order|orders|payment|payments|transaction|transactions|trip|trips|visit|visits|meeting|meetings|contact|contacts|caller|callers|name|names|report|reports|case|cases)$`,
   "i"
 );
 const UNKNOWN_FRAMES: readonly RegExp[] = [
-  new RegExp(
+  regExp(
     `\\b(?:the\\s+)?(?:first|second|third|fourth|fifth|last|final|1st|2nd|3rd|4th|5th)\\s+(?<word>[a-z]{4,})\\s+(?:of|in)\\s+(?:(?:19|20)\\d{2}(?!\\d)|(?:last|this|next)\\s+year\\b)`,
     "gi"
   ),
-  new RegExp(
+  regExp(
     `\\b(?:\\d{1,3}|${NUMBER_WORD})\\s+(?<word>[a-z]{4,})\\s+ago\\b`,
     "gi"
   ),
-  new RegExp(
+  regExp(
     `\\b(?:in|during|over|throughout|for|within|since)\\s+the\\s+(?:last|this|next|past|previous|current|coming)\\s+(?<word>[a-z]{4,})(?=\\s*(?:$|[,.;:?!]))`,
     "gi"
   ),
-  new RegExp(
+  regExp(
     `\\b(?:calls?|texts?|messages?|sms|records?|activity|pings?|data|logs?|usage)\\s+(?:last|this|next)\\s+(?<word>[a-z]{4,})(?=\\s*(?:$|[,.;:?!]))`,
     "gi"
   )
@@ -7092,10 +7089,7 @@ function readOutcome(
   if (leftover?.reason === "now") {
     const said = text.slice(leftover.from, leftover.to);
     const atNow = original.search(
-      new RegExp(
-        `(?<![\\w'’-])${said.replace(/\s+/g, "\\s+")}(?![\\w'’-])`,
-        "i"
-      )
+      regExp(`(?<![\\w'’-])${said.replace(/\s+/g, "\\s+")}(?![\\w'’-])`, "i")
     );
     if (atNow >= 0 && !probeZone) {
       const reread = readOutcome(
@@ -7237,7 +7231,7 @@ function readOutcome(
     return clarifyOf(clause, only.reading.reason, only.reading.choices);
   const zoneWord = probeZone
     ? undefined
-    : [...text.matchAll(new RegExp(ZONE_TOKEN, "gi"))].find(
+    : [...text.matchAll(regExp(ZONE_TOKEN, "gi"))].find(
         (token) => !zoneRemark(text, token.index)
       );
   if (zoneWord) {
@@ -7296,8 +7290,8 @@ function rangeFromPeriod(
   referenceClock: Date
 ): CalendarRange {
   const end = new Date(Date.parse(reading.upper) - 1).toISOString();
-  const startDay = moment.tz(reading.lower, zone).format("YYYY-MM-DD");
-  const endDay = moment.tz(end, zone).format("YYYY-MM-DD");
+  const startDay = inZone(reading.lower, zone).format("YYYY-MM-DD");
+  const endDay = inZone(end, zone).format("YYYY-MM-DD");
   const clocked =
     reading.precision === "minute" || reading.precision === "second";
   const format =
@@ -7306,8 +7300,8 @@ function rangeFromPeriod(
       : clocked
         ? "D MMM YYYY HH:mm"
         : "D MMM YYYY";
-  const first = moment.tz(reading.lower, zone).format(format);
-  const last = moment.tz(clocked ? reading.upper : end, zone).format(format);
+  const first = inZone(reading.lower, zone).format(format);
+  const last = inZone(clocked ? reading.upper : end, zone).format(format);
   return {
     start: reading.lower,
     end,
@@ -7344,8 +7338,8 @@ function suggestionWords(
   end: string,
   zone: string
 ): string | undefined {
-  const first = moment.tz(start, zone);
-  const after = moment.tz(end, zone);
+  const first = inZone(start, zone);
+  const after = inZone(end, zone);
   if (!first.isValid() || !after.isValid() || !after.isAfter(first))
     return undefined;
   if (first.format("HH:mm") !== "00:00" || after.format("HH:mm") !== "00:00") {
@@ -7371,7 +7365,7 @@ function examples(context: ExampleContext): {
   readonly hours: string;
   readonly today: string;
 } {
-  const today = moment.tz(context.now, context.zone);
+  const today = inZone(context.now, context.zone);
   const day = dateWords(today);
   const week = suggestionWords(
     today.clone().startOf("day").subtract(6, "days").toISOString(),

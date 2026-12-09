@@ -1,10 +1,26 @@
-import moment from "moment-timezone";
+import moment from "moment-timezone/moment-timezone";
 import timezoneData from "./data/tzdata-2026f.json";
 import type { Civil, ClockResult, Constraint, PeriodUnit } from "./civil";
 import { weekStartIndex } from "./conventions";
 
-// Labels are made with moment.tz, so it must use the same pinned data as the periods.
-moment.tz.load(timezoneData);
+const momentZones = new Set<string>();
+
+/**
+ * A moment in a zone. Labels are made with moment.tz, so it uses the same
+ * pinned data as the periods, each zone loaded the first time it is used.
+ */
+export function inZone(input: moment.MomentInput, zone: string): moment.Moment {
+  if (!momentZones.has(zone)) {
+    momentZones.add(zone);
+    const packed = zones.packedZone(zone);
+    if (packed) {
+      const name = packed.slice(0, packed.indexOf("|"));
+      moment.tz.add(packed);
+      if (name !== zone) moment.tz.link(`${name}|${zone}`);
+    }
+  }
+  return moment.tz(input, zone);
+}
 
 /** The start of a calendar unit; weeks start on the configured weekday. */
 export function startOfUnit(
@@ -59,32 +75,46 @@ export function civilStamp(civil: Civil): number | null {
 }
 export class TimezoneAuthority {
   readonly tzdbVersion: string;
+  /** Each name's packed rules; a zone is unpacked the first time it is used. */
+  private readonly packed = new Map<string, string>();
   private readonly zones = new Map<string, moment.MomentZone>();
   constructor(data: PackedZones) {
-    for (const packed of data.zones) {
-      const zone = new library.tz.Zone(packed);
-      this.zones.set(zone.name, zone);
-    }
+    for (const packed of data.zones)
+      this.packed.set(packed.slice(0, packed.indexOf("|")), packed);
     for (let pass = 0; pass < 3; pass++)
       for (const pair of data.links) {
         const [left, right] = pair.split("|");
         if (!left || !right) throw new Error("invalid-timezone-link");
-        const zone = this.zones.get(left) ?? this.zones.get(right);
-        if (zone) {
-          this.zones.set(left, zone);
-          this.zones.set(right, zone);
+        const packed = this.packed.get(left) ?? this.packed.get(right);
+        if (packed) {
+          this.packed.set(left, packed);
+          this.packed.set(right, packed);
         }
       }
     for (const pair of data.links)
       for (const name of pair.split("|"))
-        if (!this.zones.has(name)) throw new Error("unresolved-timezone-link");
+        if (!this.packed.has(name)) throw new Error("unresolved-timezone-link");
     this.tzdbVersion = data.version;
   }
+  /** The packed rules of a zone or link name, as moment-timezone loads them. */
+  packedZone(name: string): string | undefined {
+    return this.packed.get(name);
+  }
+  private zone(name: string): moment.MomentZone | undefined {
+    let zone = this.zones.get(name);
+    if (!zone) {
+      const packed = this.packed.get(name);
+      if (!packed) return undefined;
+      zone = new library.tz.Zone(packed);
+      this.zones.set(name, zone);
+    }
+    return zone;
+  }
   zoneExists(name: string): boolean {
-    return this.zones.has(name);
+    return this.packed.has(name);
   }
   offsetAt(instant: string, name: string): number {
-    const zone = this.zones.get(name);
+    const zone = this.zone(name);
     const stamp = Date.parse(instant);
     if (!zone || !Number.isFinite(stamp))
       throw new Error("invalid-instant-or-zone");
@@ -110,7 +140,7 @@ export class TimezoneAuthority {
     options: { offsetMinutes?: number; fold?: "earlier" | "later" } = {}
   ): ClockResult {
     const wall = civilStamp(civil);
-    const zone = this.zones.get(timeZone);
+    const zone = this.zone(timeZone);
     if (wall === null)
       return {
         status: "invalid",
@@ -154,7 +184,7 @@ export class TimezoneAuthority {
       month: civil.month,
       day: civil.day
     });
-    const zone = this.zones.get(name);
+    const zone = this.zone(name);
     if (start === null || !zone) throw new Error("invalid-day-or-zone");
     const pieces: { start: number; end: number }[] = [];
     for (let index = 0; index < zone.offsets.length; index++) {

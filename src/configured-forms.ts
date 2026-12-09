@@ -7,6 +7,7 @@ import {
 } from "./conventions";
 import { NUMBER_WORD, numberOf } from "./lexicon";
 import { rewrite, type Correction, type Rewritten } from "./normalise";
+import { regExp } from "./pattern";
 
 const MONTH_NAMES = [
   "January",
@@ -74,7 +75,7 @@ function workingDayForms(
     (match: RegExpExecArray) => string | undefined
   ])[] = [
     [
-      new RegExp(
+      regExp(
         `\\b(?:(?:in|over|for|during)\\s+)?(?:the\\s+)?(?:last|past|previous)\\s+${COUNT}\\s+(?:${WORKING})\\b`,
         "gi"
       ),
@@ -89,7 +90,7 @@ function workingDayForms(
       }
     ],
     [
-      new RegExp(
+      regExp(
         `\\b(?:(?:in|over|for|during)\\s+)?(?:the\\s+)?next\\s+${COUNT}\\s+(?:${WORKING})\\b`,
         "gi"
       ),
@@ -100,7 +101,7 @@ function workingDayForms(
       }
     ],
     [
-      new RegExp(`\\b${COUNT}\\s+(?:${WORKING})\\s+ago\\b`, "gi"),
+      regExp(`\\b${COUNT}\\s+(?:${WORKING})\\s+ago\\b`, "gi"),
       (match) => {
         const count = countOf(match[1]);
         return count >= 1 && count <= 400
@@ -109,7 +110,7 @@ function workingDayForms(
       }
     ],
     [
-      new RegExp(
+      regExp(
         `\\b(?:in\\s+${COUNT}\\s+(?:${WORKING})|${COUNT}\\s+(?:${WORKING})\\s+from\\s+(?:now|today))\\b`,
         "gi"
       ),
@@ -121,7 +122,7 @@ function workingDayForms(
       }
     ],
     [
-      new RegExp(
+      regExp(
         `\\b(?:the\\s+)?(last|previous|prior|next|following)\\s+(?:${WORKING})\\b`,
         "gi"
       ),
@@ -247,7 +248,7 @@ function fiscalForms(
     (match: RegExpExecArray) => string | undefined
   ])[] = [
     [
-      new RegExp(`\\b(?:Q([1-4])\\s+${FY}|${FY}\\s+Q([1-4]))\\b`, "gi"),
+      regExp(`\\b(?:Q([1-4])\\s+${FY}|${FY}\\s+Q([1-4]))\\b`, "gi"),
       (match) =>
         quarterText(
           beginOfNamed(yearOf(match[2] ?? match[3])),
@@ -255,7 +256,7 @@ function fiscalForms(
         )
     ],
     [
-      new RegExp(`\\b${KIND}\\s+Q([1-4])(?:\\s+(?:of\\s+)?${FY})?\\b`, "gi"),
+      regExp(`\\b${KIND}\\s+Q([1-4])(?:\\s+(?:of\\s+)?${FY})?\\b`, "gi"),
       (match) =>
         quarterText(
           match[2] ? beginOfNamed(yearOf(match[2])) : currentBegin,
@@ -263,7 +264,7 @@ function fiscalForms(
         )
     ],
     [
-      new RegExp(
+      regExp(
         `\\b(?:the\\s+)?(first|second|third|fourth|1st|2nd|3rd|4th)\\s+${KIND}\\s+quarter(?:\\s+of\\s+${FY})?\\b`,
         "gi"
       ),
@@ -274,28 +275,28 @@ function fiscalForms(
         )
     ],
     [
-      new RegExp(
+      regExp(
         `\\b(?:the\\s+)?(this|current|last|previous|prior|next)\\s+${KIND}\\s+quarter\\b`,
         "gi"
       ),
       (match) => quarterText(currentBegin, currentQuarter + relative(match[1]))
     ],
     [
-      new RegExp(
+      regExp(
         `\\b(?:${KIND}\\s+year|FY)\\s*(?:to\\s+date|-?TD)\\b|\\bFYTD\\b`,
         "gi"
       ),
       () => `from ${dayText(fiscalStart(fiscal, currentBegin))} to now`
     ],
     [
-      new RegExp(
+      regExp(
         `\\b(?:the\\s+)?(this|current|last|previous|prior|next)\\s+${KIND}\\s+year\\b`,
         "gi"
       ),
       (match) => yearText(currentBegin + relative(match[1]))
     ],
     [
-      new RegExp(`\\b${FY}\\b`, "gi"),
+      regExp(`\\b${FY}\\b`, "gi"),
       (match) => yearText(beginOfNamed(yearOf(match[1])))
     ]
   ];

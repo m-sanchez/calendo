@@ -21,6 +21,7 @@ import {
 import { NUMBER_WORD, ORDINAL_WORDS, numberOf } from "./lexicon";
 import { replaceSpans, type Correction, type Rewritten } from "./normalise";
 
+import { regExp } from "./pattern";
 type DayEntry = DatedNamedDay;
 
 interface Day {
@@ -174,11 +175,11 @@ function compiled(): Compiled {
     .map(namePattern);
   const alternation = names.length ? names.join("|") : "(?!)";
   const made: Compiled = {
-    mention: new RegExp(
+    mention: regExp(
       `(?<![\\p{L}\\p{N}'’-])(?<sub>${SUB})?${PRE}?${OTHER_CALENDAR}(?<name>${alternation})(?![\\p{L}\\p{N}]|['’]s\\b|(?:[\\s,-]+\\p{L}+){0,2}[\\s,]*1[3-6]\\d{2}(?!\\d))(?<post>${POST})?`,
       "giu"
     ),
-    leading: new RegExp(
+    leading: regExp(
       `^\\s*(?:(?:the|this|next|last|coming)\\s+)?(?:${alternation})(?![\\p{L}\\p{N}])`,
       "iu"
     ),

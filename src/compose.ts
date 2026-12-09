@@ -1,7 +1,7 @@
 /** Composed forms: a length related to an anchor, or one anchor to another. */
-import moment from "moment-timezone";
+import moment from "moment-timezone/moment-timezone";
 import { weekStartIndex } from "./conventions";
-import { startOfUnit } from "./zones";
+import { inZone, startOfUnit } from "./zones";
 import {
   MONTH,
   NUMBER_WORD,
@@ -10,6 +10,7 @@ import {
   WD,
   numberOf
 } from "./lexicon";
+import { regExp } from "./pattern";
 
 export type Grain = "second" | "minute" | "day" | "week" | "month" | "year";
 
@@ -103,7 +104,7 @@ const ORDINAL = `(?:\\d{1,2}(?:st|nd|rd|th)|(?:twenty|thirty)[\\s-](?:first|seco
 const FIRST = "first|1st|opening|initial|earliest";
 const LAST = "last|final|closing|latest";
 
-const TIMED_RE = new RegExp(
+const TIMED_RE = regExp(
   `\\d|\\b(?:${MONTH}|${WD}|now|today|yesterday|tomorrow|tonight|noon|midnight|morning|afternoon|evening|night|day|date|week|weekend|fortnight|month|quarter|year|hour|minute|second|moment|time|start|beginning|end|close|one|then|christmas|easter|eid|ramadan|eve)`,
   "i"
 );
@@ -125,7 +126,7 @@ const small = (unit: Unit): boolean =>
 
 function lengthOf(raw: string): Length | undefined {
   const parts: { count: number; unit: Unit }[] = [];
-  const pattern = new RegExp(
+  const pattern = regExp(
     `(?:(${AMOUNT})(?:\\s+|-))?(${QUAL})(${UNIT})|\\band\\s+a\\s+(half|quarter)\\b`,
     "gi"
   );
@@ -196,7 +197,7 @@ class Composer {
   ) {}
 
   private at(instant: string): moment.Moment {
-    return moment.tz(instant, this.host.zone);
+    return inZone(instant, this.host.zone);
   }
 
   private move(instant: string, length: Length, sign: 1 | -1): string {
@@ -420,9 +421,7 @@ class Composer {
         now: true
       };
     }
-    const here = new RegExp(`^this\\s+(?:one|(${ONE_UNIT}))\\b`, "i").exec(
-      rest
-    );
+    const here = regExp(`^this\\s+(?:one|(${ONE_UNIT}))\\b`, "i").exec(rest);
     const named = here?.[1] ? unitOf(here[1]) : unit;
     if (here && named && !small(named)) {
       const first = startOfUnit(this.at(this.host.clock.toISOString()), named);
@@ -439,7 +438,7 @@ class Composer {
       };
     }
     const back = after
-      ? new RegExp(
+      ? regExp(
           `^(?:(?<same>that(?:\\s+same)?|the\\s+same)|(?:the\\s+)?(?:following|next))\\s+(?:(?<wd>${WD})|(?<day>day))\\b`,
           "i"
         ).exec(rest)
@@ -494,7 +493,7 @@ class Composer {
     source: string,
     build: (match: RegExpExecArray, end: number) => Composed | undefined
   ): void {
-    for (const match of this.text.matchAll(new RegExp(source, "gi"))) {
+    for (const match of this.text.matchAll(regExp(source, "gi"))) {
       const entry = build(match, match.index + match[0].length);
       if (entry) this.adopt(entry);
     }
@@ -954,7 +953,7 @@ class Composer {
   }
 
   private parts(): void {
-    const opens = new RegExp(`^(?:${FIRST})$`, "i");
+    const opens = regExp(`^(?:${FIRST})$`, "i");
     this.each(
       `${START}${LEAD}${ARTICLE}(?<edge>${FIRST}|${LAST})\\s+(?:(?<n>${AMOUNT})(?:\\s+|-))?(?<q>${QUAL})(?<u>${UNIT})\\s+(?:of|in|from)\\s+(?:the\\s+day\\s+(?:on|of)\\s+)?`,
       (match, end) => {
@@ -1135,7 +1134,7 @@ class Composer {
         this.range(match.index, end, [
           ...this.text
             .slice(end, this.clauseEnd(end))
-            .matchAll(new RegExp(between ? ",?\\s+and\\s+" : closer, "gi"))
+            .matchAll(regExp(between ? ",?\\s+and\\s+" : closer, "gi"))
         ])
       );
     this.each(`${START}since\\s+`, (match, end) => {
@@ -1227,7 +1226,7 @@ class Composer {
         // A length counted back from today keeps its own end.
         if (
           this.covered(anchor.start, end) ||
-          new RegExp(
+          regExp(
             `\\b(?:${AMOUNT}(?:\\s+|-)${QUAL}${UNIT}|past\\s+${QUAL}${UNIT})\\b`,
             "i"
           ).test(this.text.slice(anchor.start, anchor.end))
@@ -1296,7 +1295,7 @@ class Composer {
   }
 
   private weekdayAlone(anchor: Anchor): boolean {
-    return new RegExp(`^(?:on\\s+)?${WD}$`, "i").test(
+    return regExp(`^(?:on\\s+)?${WD}$`, "i").test(
       this.text.slice(anchor.start, anchor.end).trim()
     );
   }

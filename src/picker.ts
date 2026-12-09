@@ -1,7 +1,6 @@
-import moment from "moment-timezone";
 import { conventions, type DayPart } from "./conventions";
 import type { Outcome } from "./reader";
-import { localIso, zones } from "./zones";
+import { inZone, localIso, zones } from "./zones";
 import type { ExactPeriod, Suggestion } from "./index";
 
 type Asked = Extract<Outcome, { status: "clarify" }>;
@@ -18,8 +17,8 @@ const before = (instant: string): string =>
 
 const label = (start: string, end: string, zone: string, hours: boolean) => {
   const format = hours ? "D MMM YYYY HH:mm" : "D MMM YYYY";
-  const first = moment.tz(start, zone).format(format);
-  const second = moment.tz(hours ? end : before(end), zone).format(format);
+  const first = inZone(start, zone).format(format);
+  const second = inZone(hours ? end : before(end), zone).format(format);
   return first === second ? first : `${first} to ${second}`;
 };
 
@@ -41,7 +40,7 @@ function suggestion(
       start && end
         ? label(start, end, zone, hours)
         : end
-          ? `until ${moment.tz(before(end), zone).format("D MMM YYYY")}`
+          ? `until ${inZone(before(end), zone).format("D MMM YYYY")}`
           : ""
   };
 }
