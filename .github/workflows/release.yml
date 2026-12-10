@@ -1,0 +1,45 @@
+name: Release
+
+# npm trusted publishing checks this workflow's OIDC token, so no npm token is stored.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish to npm
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: Use an npm that supports trusted publishing
+        run: npm install --global npm@^11.5.1
+      - name: Check that the release tag matches package.json
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [ "${GITHUB_REF_NAME#v}" != "$version" ]; then
+            echo "The release tag $GITHUB_REF_NAME does not match version $version in package.json"
+            exit 1
+          fi
+      - run: npm install
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm run test:quick
+      - name: Check that docs/ matches the library and the README chart
+        run: node scripts/check-docs.js
+      - name: Pack the package, install it in a new project and use it
+        run: npm run check:package
+      - name: Publish with provenance
+        run: npm publish --provenance --access public

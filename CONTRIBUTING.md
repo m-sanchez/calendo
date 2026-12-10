@@ -45,4 +45,10 @@ The demo page is static: open `docs/index.html` in a browser, or serve the `docs
 - English only for now. Another language starts with rules of its own.
 - No code comments by default; one short sentence where an invariant is not clear from the code.
 
+## Releases
+
+Publishing a GitHub release runs `.github/workflows/release.yml`. It checks that the release tag matches the version in `package.json`, runs the type check, the build, the quick tests, the docs check and the package check, and publishes to npm with `npm publish --provenance`. It uses npm trusted publishing, so no npm token is stored in the repository or its secrets.
+
+The owner must enable trusted publishing for this repository on npmjs.com once: in the `calendo` package settings, add a trusted publisher for GitHub Actions with the repository `m-sanchez/calendo` and the workflow `release.yml`.
+
 By contributing, you agree that your contribution is licensed under the MIT licence.
