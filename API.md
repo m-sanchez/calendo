@@ -235,7 +235,15 @@ A name shared by several days lists them by one of their names:
 no country and any country not listed, and `null` asks. Without a day for the
 `country` convention, the name asks between its days, at most six, with the
 reason `country`; with `oneOf`, it asks between those days with the reason
-`named-period` unless `byCountry` settles it.
+`named-period` unless `byCountry` settles it. A country named after the name
+settles it as the convention does: "Thanksgiving in Canada", "Independence Day
+in India". Country names come from the runtime's English region names.
+
+The word holiday after a name reads as the day itself, also with public, bank,
+federal, national or official before it ("the Bastille Day holiday"). After
+"the", it can stand for the last word Day of a name whose other words begin no
+other named day and are not a country ("the Assumption holiday" is Assumption
+Day; "the Canada holiday" is a trip).
 
 With no year, a named day is the most recent one not after today; `next`,
 `last` and `this` give the next one, the most recent one that is over and the
@@ -275,7 +283,7 @@ changed, in either load order.
 
 The package has a CommonJS build for `require` and an ES module build for
 `import`, each with its own type declarations, and works with TypeScript's
-`node16`, `nodenext` and `bundler` module resolution.
+`node16`, `nodenext` and `bundler` module resolution. It needs Node 22 or later.
 
 An app that loads calendo both ways gets two copies of it, a dual-package
 hazard: a `CalendoError` thrown by one copy is not an instance of the other
