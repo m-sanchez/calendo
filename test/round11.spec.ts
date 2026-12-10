@@ -166,3 +166,133 @@ describe("A clock range after a day written in digits ends at the second clock",
     expect(misread(cases)).toEqual([]);
   });
 });
+
+const MONTH_FORMS: readonly (readonly [number, string, string])[] = [
+  [1, "jan", "january"],
+  [2, "feb", "february"],
+  [3, "mar", "march"],
+  [4, "apr", "april"],
+  [5, "may", "may"],
+  [6, "jun", "june"],
+  [7, "jul", "july"],
+  [8, "aug", "august"],
+  [9, "sept", "september"],
+  [10, "oct", "october"],
+  [11, "nov", "november"],
+  [12, "dec", "december"]
+];
+const twoDigits = (value: number): string => String(value).padStart(2, "0");
+const monthSpan = (year: number, month: number): string => {
+  const first = `${year}-${twoDigits(month)}-01`;
+  return span(
+    first,
+    moment.tz(first, ZONE).add(1, "month").format("YYYY-MM-DD"),
+    "month"
+  );
+};
+const daySpan = (year: number, month: number, day: number): string => {
+  const first = `${year}-${twoDigits(month)}-${twoDigits(day)}`;
+  return span(first, nextDay(first), "day");
+};
+
+describe("A year glued to a month is that month", () => {
+  const years = [2019, 2023, 2025, 2026, 2027];
+  const glued: readonly ((year: number, month: string) => string)[] = [
+    (year, month) => `${year}${month}`,
+    (year, month) => `${year}-${month}`,
+    (year, month) => `${year}/${month}`,
+    (year, month) => `${year}.${month}`,
+    (year, month) => `${month}${year}`,
+    (year, month) => `${month}-${year}`,
+    (year, month) => `${month}/${year}`
+  ];
+  const lettering: readonly ((word: string) => string)[] = [
+    (word) => word,
+    (word) => word.toUpperCase(),
+    (word) => word[0].toUpperCase() + word.slice(1)
+  ];
+  it.each(MONTH_FORMS.map((form) => [form[2], form] as const))(
+    "%s",
+    (_name, [month, short, long]) => {
+      let index = 0;
+      const cases: [string, string][] = [];
+      for (const year of years)
+        for (const [at, write] of glued.entries())
+          for (const word of [short, long])
+            for (const lead of ["", "in ", "for "])
+              cases.push([
+                carried(
+                  index++,
+                  `${lead}${write(year, lettering[(at + year) % 3](word))}`
+                ),
+                monthSpan(year, month)
+              ]);
+      expect(misread(cases)).toEqual([]);
+    }
+  );
+
+  it("a day glued after the month is that day", () => {
+    let index = 0;
+    const cases: [string, string][] = [];
+    for (const [month, short, long] of MONTH_FORMS)
+      for (const day of [1, 3, 9, 15, 28])
+        for (const write of [
+          (year: number, word: string) => `${year}${word}${day}`,
+          (year: number, word: string) => `${year}${word}${twoDigits(day)}`,
+          (year: number, word: string) => `${year}-${word}-${day}`,
+          (year: number, word: string) => `${year}/${word}/${twoDigits(day)}`
+        ])
+          for (const word of index % 2 ? [short] : [long]) {
+            const year = years[index % years.length];
+            cases.push([
+              carried(index++, `on ${write(year, word)}`),
+              daySpan(year, month, day)
+            ]);
+          }
+    for (const at of CLOCKS) expect(misread(cases, at)).toEqual([]);
+  });
+
+  it("two glued days or months make a range", () => {
+    const cases: [string, string][] = [];
+    for (const [index, [month, short]] of MONTH_FORMS.entries()) {
+      const year = years[index % years.length];
+      const first = `${year}-${twoDigits(month)}-02`;
+      const last = `${year}-${twoDigits(month)}-09`;
+      cases.push(
+        [
+          carried(index, `${year}${short}2-${year}${short}9`),
+          span(first, nextDay(last), "day")
+        ],
+        [
+          carried(index + 1, `from ${year}${short}02 to ${year}${short}09`),
+          span(first, nextDay(last), "day")
+        ]
+      );
+      if (month < 12) {
+        const [, next] = MONTH_FORMS[month];
+        cases.push([
+          carried(index + 2, `between ${year}${short} and ${year}${next}`),
+          span(
+            `${year}-${twoDigits(month)}-01`,
+            moment
+              .tz(`${year}-${twoDigits(month)}-01`, ZONE)
+              .add(2, "months")
+              .format("YYYY-MM-DD"),
+            "month"
+          )
+        ]);
+      }
+    }
+    expect(misread(cases)).toEqual([]);
+  });
+
+  it.each([
+    "2026decade",
+    "2025marching",
+    "2024junebug",
+    "the container JUL-2026-08",
+    "2023decimal places"
+  ])("%s is not a month", (text) => {
+    expect(read(text)?.kind).not.toBe("period");
+  });
+});

@@ -80,6 +80,10 @@ carries the rule it used in `rule`, so the reading can be shown and corrected.
 - Glued tokens are split when the pieces are a date: "3may", "may3", "3may2026",
   "nov2025", "3days ago", "last7days", "lastweekend", "yesterday2pm",
   "14h30yesterday". A date word split by a space is joined: "yester day", "tod ay".
+- A year glued to a month, before or after it, with nothing or a hyphen, slash or
+  dot between them, is that month: "2023feb", "feb2023", "2023-feb", "feb-2023",
+  "2025/nov". A day glued after the month makes it that day: "2026dec3",
+  "2026-dec-25", "2026jun1-2026jun7".
 - Abbreviations read as the full word: wk, wks, yr, yrs, mth, mths, mo, mos, qtr,
   hr, hrs, h, min, mins, sec, secs; mon, tue, tues, wed, weds, thu, thur, thurs,
   fri, sat, sun; jan to dec with or without a full stop; yday, tday, 2day, 2moro,
