@@ -17,6 +17,10 @@ Six kinds of reading that a fresh, independent set of 1,500 sentences found wron
 
 On the fresh set, 0.2.1 reads 83.8% right with 0.5% wrong dates, where 0.2.0 read 80.7% right with 1.4% wrong dates. The set is now a development set, because these fixes came from it.
 
+### Added
+
+- [docs/llms.txt](docs/llms.txt), a short map of the docs for AI tools, by @luctuannguyennnnn-prog in #1.
+
 ### Changed
 
 - The holiday list moved from the README to [docs/HOLIDAYS.md](docs/HOLIDAYS.md).
