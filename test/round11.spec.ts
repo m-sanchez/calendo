@@ -63,6 +63,13 @@ const carried = (index: number, time: string): string =>
 
 const nextDay = (day: string): string =>
   moment.tz(day, ZONE).add(1, "day").format("YYYY-MM-DD");
+const dayOf = (at: At, days: number): string =>
+  moment.tz(at.clock, ZONE).add(days, "days").format("YYYY-MM-DD");
+const plusMinutes = (minute: string, count: number): string =>
+  moment
+    .tz(minute, "YYYY-MM-DD HH:mm", ZONE)
+    .add(count, "minutes")
+    .format("YYYY-MM-DD HH:mm");
 
 describe("A clock range after a day written in digits ends at the second clock", () => {
   const days = ["2026-11-23", "2026-10-04", "2025-02-28", "2026-12-07"];
@@ -294,5 +301,64 @@ describe("A year glued to a month is that month", () => {
     "2023decimal places"
   ])("%s is not a month", (text) => {
     expect(read(text)?.kind).not.toBe("period");
+  });
+});
+
+describe("From a clock time right after one record is that minute", () => {
+  const records = [
+    "the message",
+    "that email",
+    "her call",
+    "the bank transfer",
+    "my last payment",
+    "the support ticket",
+    "a text",
+    "the voicemail",
+    "this invoice",
+    "the delivery scan"
+  ];
+  const times: readonly (readonly [string, (at: At) => string])[] = [
+    ["quarter to seven this morning", (at) => `${dayOf(at, 0)} 06:45`],
+    ["ten past three this afternoon", (at) => `${dayOf(at, 0)} 15:10`],
+    ["five past nine this morning", (at) => `${dayOf(at, 0)} 09:05`],
+    ["half past eight yesterday evening", (at) => `${dayOf(at, -1)} 20:30`],
+    ["twenty to eleven last night", (at) => `${dayOf(at, -1)} 22:40`],
+    ["06:45 this morning", (at) => `${dayOf(at, 0)} 06:45`],
+    ["14:30 yesterday", (at) => `${dayOf(at, -1)} 14:30`],
+    ["9.15am on 3 December 2025", () => "2025-12-03 09:15"]
+  ];
+  const frames: readonly ((said: string) => string)[] = [
+    (said) => `Find ${said}.`,
+    (said) => `who answered ${said}?`,
+    (said) => `${said}, is it still there`,
+    (said) => `pls pull up ${said} again`
+  ];
+  it.each(times.map(([time, minute]) => [time, minute] as const))(
+    "from %s",
+    (time, minute) => {
+      for (const at of CLOCKS) {
+        const cases = records.map(
+          (record, index) =>
+            [
+              frames[index % frames.length](`${record} from ${time}`),
+              span(minute(at), plusMinutes(minute(at), 1), "minute")
+            ] as const
+        );
+        expect(misread(cases, at)).toEqual([]);
+      }
+    }
+  );
+
+  it("records in the plural, or a state that goes on, start a range to the end of that day", () => {
+    const cases = times.flatMap(([time, minute]) => {
+      const start = minute(MONDAY);
+      const end = nextDay(start.slice(0, 10));
+      return [
+        [`the messages from ${time}`, span(start, end, "minute")],
+        [`calls from ${time}`, span(start, end, "minute")],
+        [`he was online from ${time}`, span(start, end, "minute")]
+      ] as const;
+    });
+    expect(misread(cases)).toEqual([]);
   });
 });
