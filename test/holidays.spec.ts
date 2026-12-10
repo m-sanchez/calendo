@@ -868,3 +868,117 @@ describe("Named days set by the user", () => {
       })
     ).toThrow(RangeError));
 });
+
+/** Names written as a holiday's name is, not a phrase or a holiday already. */
+const NAMED = DEFAULT_NAMED_DAYS.map((day) => day.names[0]).filter(
+  (name) => /^\p{Lu}/u.test(name) && !/\bholiday$/i.test(name)
+);
+const SHARED = DEFAULT_NAMED_DAYS.filter(
+  (day) => "byCountry" in day && day.byCountry
+);
+const ALL_NAMES = new Set(
+  DEFAULT_NAMED_DAYS.flatMap((day) => day.names).map((name) =>
+    name.toLowerCase()
+  )
+);
+
+describe("A named day with the word holiday is the day itself", () => {
+  const frames: readonly ((name: string, extra: string) => string)[] = [
+    (name, extra) => `texts on the ${name}${extra} in 2025`,
+    (name, extra) => `Who did Ilse message on the ${name}${extra}?`,
+    (name, extra) => `the ${name}${extra} in 2024: any roaming events?`
+  ];
+  const extras = [
+    " holiday",
+    " bank holiday",
+    " public holiday",
+    " federal holiday"
+  ];
+  it.each(NAMED.map((name) => [name] as const))("%s", (name) => {
+    const differ = frames.flatMap((frame, index) => {
+      const extra = extras[index % extras.length];
+      // "May Day bank holiday" is a day of its own.
+      if (ALL_NAMES.has(`${name}${extra}`.toLowerCase())) return [];
+      const said = frame(name, extra);
+      const plain = frame(name, "");
+      const got = shown(readAt(said));
+      const want = shown(readAt(plain));
+      return got === want ? [] : [`${said}: ${got}, but ${plain}: ${want}`];
+    });
+    expect(differ).toEqual([]);
+  });
+
+  it.each([
+    ["Assumption", "Assumption Day"],
+    ["Ascension", "Ascension Day"],
+    ["Armistice", "Armistice Day"],
+    ["Bastille", "Bastille Day"],
+    ["MLK", "MLK Day"],
+    ["Presidents'", "Presidents' Day"],
+    ["Veterans", "Veterans Day"],
+    ["St Patrick's", "St Patrick's Day"],
+    ["Anzac", "ANZAC Day"]
+  ])("the %s holiday is %s", (short, name) => {
+    for (const [said, plain] of [
+      [`texts on the ${short} holiday`, `texts on ${name}`],
+      [`on the ${short} holiday in 2025`, `on ${name} in 2025`],
+      [`the ${short} holiday in France in 2024`, `${name} in France in 2024`]
+    ])
+      expect(shown(readAt(said))).toBe(shown(readAt(plain)));
+  });
+
+  it.each([
+    "photos from the Canada holiday",
+    "the Australia holiday, how much did we spend?",
+    "costs of our Victoria holiday in 2025",
+    "the Portugal holiday in August"
+  ])("%s is a trip, not a national day", (text) => {
+    const reading = readAt(text);
+    expect(reading.kind === "period" ? (reading.holidays ?? []) : []).toEqual(
+      []
+    );
+  });
+
+  it.each([
+    "the Easter holidays",
+    "the Christmas holidays in 2025",
+    "during the Eid al-Fitr holidays",
+    "the Boxing Day substitute bank holiday in 2026"
+  ])("%s is asked about", (text) => {
+    expect(readAt(text).kind).toBe("question");
+  });
+});
+
+describe("A country named after a holiday", () => {
+  it.each(
+    NAMED.filter(
+      (name) =>
+        !SHARED.some((day) =>
+          day.names.some((other) => other.toLowerCase() === name.toLowerCase())
+        )
+    ).map((name) => [name] as const)
+  )("%s keeps its year past the country", (name) => {
+    const plain = shown(readAt(`texts on ${name} in 2025`));
+    for (const place of ["the US", "France", "the UK"])
+      expect(shown(readAt(`texts on ${name} in ${place} in 2025`))).toBe(plain);
+  });
+
+  const regions = new Intl.DisplayNames(["en"], { type: "region" });
+  it.each(SHARED.map((day) => [day.names[0], day] as const))(
+    "%s in a country is that country's day",
+    (name, day) => {
+      const countries = Object.keys(
+        ("byCountry" in day && day.byCountry) || {}
+      ).filter((code) => /^[A-Z]{2}$/.test(code));
+      const differ = countries.flatMap((code) => {
+        const said = `texts on ${name} in ${regions.of(code)}`;
+        const got = shown(readAt(said));
+        const want = shown(
+          readAt(`texts on ${name}`, DECEMBER, { country: code })
+        );
+        return got === want ? [] : [`${said}: ${got}, with ${code}: ${want}`];
+      });
+      expect(differ).toEqual([]);
+    }
+  );
+});

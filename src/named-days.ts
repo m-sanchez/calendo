@@ -20,7 +20,12 @@ import {
   type SharedName
 } from "./conventions";
 import { NUMBER_WORD, ORDINAL_WORDS, numberOf } from "./lexicon";
-import { replaceSpans, type Correction, type Rewritten } from "./normalise";
+import {
+  replaceSpans,
+  rewrite,
+  type Correction,
+  type Rewritten
+} from "./normalise";
 import { regExp } from "./pattern";
 
 type DayEntry = DatedNamedDay;
@@ -44,6 +49,14 @@ interface Compiled {
   readonly targets: ReadonlyMap<string, Day | Shared>;
   readonly days: ReadonlyMap<string, Day>;
   readonly spelled: ReadonlyMap<string, string>;
+  /** A name, or a name without its last word Day, then the word holiday. */
+  readonly holiday: RegExp;
+  /** The longest name at the start of a text. */
+  readonly longest: RegExp;
+  /** Names without their last word Day that stand for the whole name. */
+  readonly shortNames: ReadonlySet<string>;
+  /** Country names, as keys, and their ISO codes. */
+  readonly places: ReadonlyMap<string, string>;
 }
 
 const MONTHS = [
@@ -175,9 +188,35 @@ function compiled(): Compiled {
     .sort((a, b) => b.length - a.length)
     .map(namePattern);
   const alternation = names.length ? names.join("|") : "(?!)";
+  const shortNames = new Set<string>();
+  const countries = countryCodes();
+  const places = new Map(
+    [...countries].map(([name, code]) => [nameKey(name), code] as const)
+  );
+  const countryAlternation = [...countries.keys()]
+    .sort((a, b) => b.length - a.length)
+    .map(namePattern)
+    .join("|");
+  for (const name of list.flatMap((entry) => entry.names)) {
+    const said = /^(.+?)[\s-]+day$/i.exec(name.trim())?.[1];
+    const key = said ? nameKey(said) : "";
+    if (!key || targets.has(key) || places.has(key) || DATE_WORDS.has(key))
+      continue;
+    const owners = new Set(
+      [...targets]
+        .filter(([other]) => other.startsWith(`${key} `))
+        .map(([, target]) => target)
+    );
+    if (said && owners.size === 1) shortNames.add(said);
+  }
+  const shortAlternation =
+    [...shortNames]
+      .sort((a, b) => b.length - a.length)
+      .map(namePattern)
+      .join("|") || "(?!)";
   const made: Compiled = {
     mention: regExp(
-      `(?<![\\p{L}\\p{N}'’-])(?<sub>${SUB})?${PRE}?${OTHER_CALENDAR}(?<name>${alternation})(?![\\p{L}\\p{N}]|['’]s\\b|(?:[\\s,-]+\\p{L}+){0,2}[\\s,]*1[3-6]\\d{2}(?!\\d))(?<post>${POST})?`,
+      `(?<![\\p{L}\\p{N}'’-])(?<sub>${SUB})?${PRE}?${OTHER_CALENDAR}(?<name>${alternation})(?![\\p{L}\\p{N}]|['’]s\\b|(?:[\\s,-]+\\p{L}+){0,2}[\\s,]*1[3-6]\\d{2}(?!\\d))(?<country>,?\\s+in\\s+(?:the\\s+)?(?<place>${countryAlternation})(?![\\p{L}\\p{N}]))?(?<post>${POST})?`,
       "giu"
     ),
     leading: regExp(
@@ -186,10 +225,80 @@ function compiled(): Compiled {
     ),
     targets,
     days,
-    spelled
+    spelled,
+    holiday: regExp(
+      `(?<![\\p{L}\\p{N}'’-])(?:(?<name>${alternation})|(?<short>${shortAlternation}))(?:\\s+(?:public|bank|federal|national|official))?\\s+holiday(?![\\p{L}\\p{N}'’-])`,
+      "giu"
+    ),
+    longest: regExp(`^(?:${alternation})(?![\\p{L}\\p{N}])`, "iu"),
+    shortNames: new Set([...shortNames].map(nameKey)),
+    places
   };
   compiledFor.set(list, made);
   return made;
+}
+
+const DATE_WORDS = new Set([
+  ...MONTHS.map((month) => month.toLowerCase()),
+  ...WEEKDAY_NAMES
+]);
+
+let countries: ReadonlyMap<string, string> | undefined;
+
+/** Country names in English with their ISO codes: the runtime's region names and the usual short forms. */
+function countryCodes(): ReadonlyMap<string, string> {
+  if (countries) return countries;
+  const found = new Map([
+    ["US", "US"],
+    ["USA", "US"],
+    ["America", "US"],
+    ["UK", "GB"],
+    ["Britain", "GB"],
+    ["Great Britain", "GB"],
+    ["England", "GB"],
+    ["Scotland", "GB"],
+    ["Wales", "GB"],
+    ["Northern Ireland", "GB"],
+    ["UAE", "AE"],
+    ["KSA", "SA"]
+  ]);
+  if (typeof Intl.DisplayNames === "function") {
+    const regions = new Intl.DisplayNames(["en"], {
+      type: "region",
+      fallback: "none"
+    });
+    for (let first = 65; first <= 90; first++)
+      for (let second = 65; second <= 90; second++) {
+        const code = String.fromCharCode(first, second);
+        const name = regions.of(code);
+        if (!name || !/^[\p{L} .'’&-]+$/u.test(name) || found.has(name))
+          continue;
+        // An old code such as DD for Germany has the current name.
+        if (
+          typeof Intl.Locale !== "function" ||
+          new Intl.Locale(`und-${code}`).region === code
+        )
+          found.set(name, code);
+      }
+  }
+  return (countries = found);
+}
+
+/** "The Bastille Day holiday" and "the Assumption holiday" name the day itself. */
+function holidayWords(source: Rewritten): Rewritten {
+  const { holiday, longest, shortNames } = compiled();
+  return rewrite(source, holiday, (match) => {
+    const { name, short } = match.groups ?? {};
+    const whole = longest.exec(source.text.slice(match.index))?.[0] ?? "";
+    if (whole.length >= match[0].length) return undefined;
+    if (name) return name;
+    return short &&
+      shortNames.has(nameKey(short)) &&
+      /^\p{Lu}/u.test(short) &&
+      /\bthe\s+$/i.test(source.text.slice(0, match.index))
+      ? `${short} Day`
+      : undefined;
+  });
 }
 
 /** Whether a named day starts the text: "Thanksgiving" after "the week before". */
@@ -586,13 +695,16 @@ function yearSpec(
 }
 
 /** The day a shared name means here, or the days it may mean and why it asks. */
-function sharedDays(shared: SharedName):
+function sharedDays(
+  shared: SharedName,
+  place?: { readonly code: string; readonly said: string }
+):
   | { readonly day: Day; readonly note: string }
   | {
       readonly ask: readonly Day[];
       readonly reason: "named-period" | "country" | "observance";
     } {
-  const country = conventions().country;
+  const country = place?.code ?? conventions().country;
   const byCountry = shared.byCountry ?? {};
   const own = country !== undefined && country in byCountry;
   const settled = own
@@ -603,7 +715,14 @@ function sharedDays(shared: SharedName):
   if (typeof settled === "string") {
     const day = dayCalled(settled);
     if (day)
-      return { day, note: own ? `the day in ${country}, the country set` : "" };
+      return {
+        day,
+        note: !own
+          ? ""
+          : place
+            ? `the day in ${place.said}, the country named`
+            : `the day in ${country}, the country set`
+      };
   }
   if (settled === null) return { ask: [], reason: "named-period" };
   const found: Day[] = [];
@@ -660,13 +779,14 @@ function mentionsIn(text: string): Mention[] {
  * reported instead.
  */
 export function namedDayForms(
-  source: Rewritten,
+  typed: Rewritten,
   setting: NamedDaySetting,
   corrections: Correction[]
 ): { readonly rewritten: Rewritten; readonly issue?: NamedDayIssue } {
+  const source = holidayWords(typed);
   const text = source.text;
   const mentions = mentionsIn(text);
-  if (!mentions.length) return { rewritten: source };
+  if (!mentions.length) return { rewritten: typed };
   const { today, force } = setting;
   const typedStart = (index: number): number =>
     source.starts[index] ?? source.text.length;
@@ -696,7 +816,15 @@ export function namedDayForms(
     let day: Day;
     let countryNote = "";
     if (item.target.kind === "shared") {
-      const meant = sharedDays(item.target.entry);
+      const code = groups.place
+        ? compiled().places.get(nameKey(groups.place))
+        : undefined;
+      const meant = sharedDays(
+        item.target.entry,
+        code
+          ? { code, said: (groups.country ?? "").replace(/^,?\s+in\s+/i, "") }
+          : undefined
+      );
       if ("day" in meant) {
         day = meant.day;
         countryNote = meant.note;
