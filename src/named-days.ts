@@ -283,6 +283,7 @@ function countryCodes(): ReadonlyMap<string, string> {
 
 /** "The Bastille Day holiday" and "the Assumption holiday" name the day itself. */
 function holidayWords(source: Rewritten): Rewritten {
+  if (!/holiday/i.test(source.text)) return source;
   const { holiday, longest, shortNames } = compiled();
   return rewrite(source, holiday, (match) => {
     const { name, short } = match.groups ?? {};
