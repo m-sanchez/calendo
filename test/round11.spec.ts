@@ -362,3 +362,109 @@ describe("From a clock time right after one record is that minute", () => {
     expect(misread(cases)).toEqual([]);
   });
 });
+
+describe("A length named after what lasts it, starting or ending on a day, is exactly that length", () => {
+  const lengths: readonly (readonly [
+    string,
+    number,
+    moment.unitOfTime.Base
+  ])[] = [
+    ["four-week", 4, "week"],
+    ["4 week", 4, "week"],
+    ["twelve-month", 12, "month"],
+    ["12-month", 12, "month"],
+    ["90-day", 90, "day"],
+    ["two-week", 2, "week"],
+    ["six-month", 6, "month"],
+    ["3 day", 3, "day"],
+    ["18-month", 18, "month"]
+  ];
+  const things = [
+    "accounting period",
+    "notice period",
+    "billing cycle",
+    "sprint",
+    "free trial",
+    "trip",
+    "fiscal year",
+    "financial year",
+    "subscription",
+    "contract"
+  ];
+  const days = ["2 November 2026", "1 January 2024", "15 March 2025"];
+  const iso = (day: string): string =>
+    moment.tz(day, "D MMMM YYYY", true, ZONE).format("YYYY-MM-DD");
+  const starts = [
+    "starting",
+    "beginning",
+    "commencing",
+    "that began on",
+    "which started on"
+  ];
+  const ends = ["ending", "that ended on", "which finished on"];
+
+  it.each(lengths.map((length) => [length[0], length] as const))(
+    "%s",
+    (_said, [said, count, unit]) => {
+      let index = 0;
+      const cases: [string, string][] = [];
+      for (const [at, thing] of things.entries())
+        for (const day of days) {
+          const first = iso(day);
+          const start = starts[(at + index) % starts.length];
+          const end = ends[(at + index) % ends.length];
+          const article = index % 2 ? "the" : "a";
+          cases.push(
+            [
+              carried(index++, `${article} ${said} ${thing} ${start} ${day}`),
+              span(
+                first,
+                moment.tz(first, ZONE).add(count, unit).format("YYYY-MM-DD"),
+                "day"
+              )
+            ],
+            [
+              carried(index++, `${article} ${said} ${thing} ${end} ${day}`),
+              span(
+                moment
+                  .tz(first, ZONE)
+                  .add(1, "day")
+                  .subtract(count, unit)
+                  .format("YYYY-MM-DD"),
+                nextDay(first),
+                "day"
+              )
+            ]
+          );
+        }
+      expect(misread(cases)).toEqual([]);
+    }
+  );
+
+  it("a day counted from today works the same", () => {
+    const cases = things.map(
+      (thing, index) =>
+        [
+          carried(index, `the 90-day ${thing} ending yesterday`),
+          span(dayOf(MONDAY, -90), dayOf(MONDAY, 0), "day")
+        ] as const
+    );
+    expect(misread(cases)).toEqual([]);
+  });
+
+  it.each([
+    ["a 2-day course", "none"],
+    ["texts about the 3-month contract", "none"]
+  ])("%s with no start or end is a duration", (text, want) => {
+    expect(shown(text)).toBe(want);
+  });
+
+  it("a length before a noun that does not last it is not read as that length", () => {
+    const window = span("2026-03-01 00:00", "2026-03-02 16:00", "minute");
+    for (const text of [
+      "we moved to a 40-hour week starting 1 March 2026",
+      "the 40-hour working week starting 1 March 2026"
+    ])
+      expect(shown(text)).not.toBe(window);
+  });
+});

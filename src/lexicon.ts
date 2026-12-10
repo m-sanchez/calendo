@@ -211,6 +211,12 @@ export const NAMING_NOUN =
   "(?:name|nickname|alias|username|user\\s+name|handle|label|title|caption|subject|heading|tag|hashtag|keyword|password|passcode|passphrase|ssid|hostname|codename|callsign|caller\\s+id|word|term|phrase|ringtone|playlist)";
 export const NAMING_VERB =
   "(?:named|nicknamed|labell?ed|titled|captioned|tagged|spells|typed|searched\\s+for|looked\\s+up|googled|saved\\s+(?:as|under)|stored\\s+(?:as|under)|listed\\s+(?:as|under)|filed\\s+under|goes\\s+by|known\\s+as)";
+/** Things that last, named after a length: "the four-week accounting period". */
+export const LASTING_THING =
+  "(?:window|slice|span|period|block|stretch|chunk|interval|slot|cycle|term|phase|sprint|spell|stint|shift|trial|break|holiday|vacation|leave|weekend|trip|stay|visit|tour|course|programme|program|campaign|contract|lease|subscription|promotion|sale|season|session|outage|freeze|(?:fiscal|financial|tax|accounting|budget|reporting|business|academic|school)\\s+(?:year|quarter|month|week))";
+/** Words that tie a span to the day it starts or ends on. */
+export const SPAN_EDGE =
+  "(?:starting|beginning|commencing|ending|ended|finishing|finished|(?:that|which)\\s+(?:started|began|starts|begins|ended|ends|finished|finishes))";
 /** Verbs that quote what a screen or a record shows. */
 export const SHOWING_VERB = "(?:says|reads|shows|showed|displays|displayed)";
 /** A time word comes next, after its articles. */

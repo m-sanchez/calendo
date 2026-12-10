@@ -3,6 +3,8 @@ import moment from "moment-timezone/moment-timezone";
 import { weekStartIndex } from "./conventions";
 import { inZone, startOfUnit } from "./zones";
 import {
+  FUNCTION_WORD,
+  LASTING_THING,
   MONTH,
   NUMBER_WORD,
   ORDINAL_WORDS,
@@ -99,7 +101,9 @@ const LEAD = "(?:(?:for|during|in|over|across|within|throughout|take|of)\\s+)?";
 const ARTICLE = "(?:(?:the|an?|that|this)\\s+)?";
 const NOUN_WORD =
   "(?:(?:long\\s+)?(?:window|slice|span|period|block|stretch|chunk|interval|slot)\\b)";
-const NOUN = `(?:${NOUN_WORD}(?:\\s+of\\s+(?!the\\s+(?:start|end|beginning)\\b)[^,.;?!]{1,40}?)?\\s+)?`;
+/** Up to two words that say what a span is: "accounting period", "fiscal year". */
+const KIND = `(?:(?!(?:${FUNCTION_WORD}|last|next|past|previous|coming|current|first|final|starting|beginning|commencing|ending|counted|counting|immediately|right|directly|just|straight)\\b)[a-z][a-z-]*\\s+){0,2}`;
+const NOUN = `(?:(?:${NOUN_WORD}|(?:long\\s+)?${KIND}${LASTING_THING})\\b(?:\\s+of\\s+(?!the\\s+(?:start|end|beginning)\\b)[^,.;?!]{1,40}?)?\\s+)?`;
 const CLOSE =
   "(?:immediately\\s+|right\\s+|directly\\s+|just\\s+|straight\\s+)";
 const ORDINAL = `(?:\\d{1,2}(?:st|nd|rd|th)|(?:twenty|thirty)[\\s-](?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)|${Object.keys(ORDINAL_WORDS).join("|")})`;

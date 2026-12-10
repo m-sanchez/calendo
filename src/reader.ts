@@ -33,8 +33,10 @@ import {
   FRACTION_NOUN,
   FUNCTION_WORD,
   LABEL_NOUN,
+  LASTING_THING,
   LISTED_WORD,
   MONTH,
+  SPAN_EDGE,
   TIME_WORDS,
   NAME_LIKE,
   NAMING_NOUN,
@@ -352,7 +354,7 @@ function neverPatterns(): RegExp[] {
       "gi"
     ),
     regExp(
-      `\\b(?<!:\\d{0,2})(?:[2-9]|\\d{2,}|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|sixty|ninety)[\\s-](?:second|minute|hour|day|week|month|year)\\s+(?!(?:ago|back|before|after|from|later|earlier|prior|hence|todate|span|window|period|block|interval|stretch|slot|slice|chunk|range|gap|and|or|to|of|in|on|at|the|ending|starting|beginning|up|until|till|last|this|next|since|during|within|over|for|is|was|that|which|either|centred|centered|immediately|right|leading)\\b)[a-z]+`,
+      `\\b(?<!:\\d{0,2})(?:[2-9]|\\d{2,}|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|sixty|ninety)[\\s-](?:second|minute|hour|day|week|month|year)\\s+(?!(?:ago|back|before|after|from|later|earlier|prior|hence|todate|span|window|period|block|interval|stretch|slot|slice|chunk|range|gap|and|or|to|of|in|on|at|the|ending|starting|beginning|up|until|till|last|this|next|since|during|within|over|for|is|was|that|which|either|centred|centered|immediately|right|leading)\\b)(?!(?:[a-z][a-z-]*\\s+){0,2}${LASTING_THING}\\s+${SPAN_EDGE}\\b)[a-z]+`,
       "gi"
     ),
     /\bgood\s+(?:morning|afternoon|evening|night|day)\b/gi,

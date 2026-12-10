@@ -9,6 +9,7 @@ import {
   NAMING_NOUN,
   NAMING_VERB,
   ORDINAL_WORDS,
+  SPAN_EDGE,
   TEN_WORDS,
   UNIT_WORDS,
   WD,
@@ -324,6 +325,11 @@ function forms(): Forms {
   return made;
 }
 
+/** "The 3 month subscription that started on 1 June" is a length, not a name. */
+const COUNTED_UNIT =
+  /^\d{1,4}\s+(?:seconds?|minutes?|hours?|days?|weeks?|months?|quarters?|years?)$/i;
+const EDGE_AHEAD = regExp(`^\\s+${SPAN_EDGE}\\b`, "i");
+
 function thingNames(text: string): string {
   const { thingDirect, thingSpaced, readsAlone } = forms();
   let masked = text;
@@ -334,6 +340,8 @@ function thingNames(text: string): string {
       const ahead = text.slice(end);
       const noun = /(\p{L}+)$/u.exec(match[0])?.[1] ?? "";
       if (/^\s*(?:no\.?|number|#|:)?\s*[\w./-]*\d/i.test(ahead)) continue;
+      if (COUNTED_UNIT.test(groups.time ?? "") && EDGE_AHEAD.test(ahead))
+        continue;
       const verb = VERB_NOUN.test(noun);
       // With no determiner, a time that reads alone keeps its reading.
       if (!groups.lead && (verb || readsAlone.test(groups.time ?? "")))
