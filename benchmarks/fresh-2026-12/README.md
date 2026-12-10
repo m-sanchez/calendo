@@ -1,6 +1,6 @@
 # Fresh test set, December 2026
 
-1,500 sentences that calendo had never seen, written by another AI model, and Calendo.js 0.2.0 run on them once. Nothing in calendo was changed after the run.
+1,500 sentences that calendo had never seen, written by another AI model, and Calendo.js 0.2.0 run on them once. Nothing in calendo was changed for that run.
 
 ## How it was made
 
@@ -32,6 +32,12 @@ A wrong date is a wrong period, a date picked where the key wanted a question (7
 
 118 of the 253 come from words calendo could not place, so it asked instead of answering. The rest are mostly several dates in one sentence (34), holidays it asks about (31), a week of a month (19) and weekends (11).
 
+## After 0.2.1
+
+Calendo.js 0.2.1 fixes the 14 wrong dates above that were not conventions (the names, the misreadings and the clock ranges), each as a rule in [RULES.md](../../RULES.md) with tests in its own wording. On this set it gets 1,257 right (83.8%), 7 wrong dates (0.5%), 230 needless questions (15.3%) and 6 silent (0.4%), with no errors. The 7 wrong dates left are the conventions above, which 0.2.1 keeps.
+
+This set is now a development set, because these fixes came from it. The 0.2.0 result above is the independent one; the numbers after 0.2.1 are not.
+
 ## Run it yourself
 
 ```bash
@@ -39,4 +45,4 @@ npm install calendo
 node run.cjs
 ```
 
-`results-0.2.0.jsonl` holds the verdict for every sentence from the run above.
+From the repository, `node benchmarks/fresh-2026-12/run.cjs ../../dist/index.cjs` reads the local build. `results-0.2.0.jsonl` holds the verdict for every sentence from the 0.2.0 run above.

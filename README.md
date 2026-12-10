@@ -10,7 +10,7 @@
   <a href="https://github.com/m-sanchez/calendo/actions/workflows/ci.yml"><img src="https://github.com/m-sanchez/calendo/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/license-MIT-0d9488" alt="MIT licence">
   <img src="https://img.shields.io/badge/TypeScript-strict-3178c6" alt="TypeScript strict">
-  <img src="https://img.shields.io/badge/tests-11%2C500%2B-0d9488" alt="11,500+ tests">
+  <img src="https://img.shields.io/badge/tests-12%2C000%2B-0d9488" alt="12,000+ tests">
 </p>
 
 <p align="center">
@@ -277,7 +277,7 @@ Every kind of text up to 10,000 characters reads within 100 ms warm on that mach
 
 ## How it compares
 
-**A fresh, independent check.** 1,500 new sentences, written by another AI model in a clean chat that knew nothing about calendo, read once by 0.2.0 with no changes afterwards: **80.7% right, 1.4% wrong date, 16.9% needless question, 1.1% silent.** The sentences, the answer key, the prompt, the script and a list of the 21 wrong dates are in [benchmarks/fresh-2026-12](benchmarks/fresh-2026-12/).
+**A fresh, independent check.** 1,500 new sentences, written by another AI model in a clean chat that knew nothing about calendo, read once by 0.2.0 with nothing changed for the run: **80.7% right, 1.4% wrong date, 16.9% needless question, 1.1% silent.** The sentences, the answer key, the prompt, the script and a list of the 21 wrong dates are in [benchmarks/fresh-2026-12](benchmarks/fresh-2026-12/). 0.2.1 fixes the 14 of them that were not conventions, as rules with tests of their own, and reads the set 83.8% right with 0.5% wrong dates; since the fixes came from it, the set is now a development set and the 0.2.0 run stays the independent result.
 
 The comparison below uses the older development set. calendo was tuned on it once, so read it as a comparison with the other libraries rather than as calendo's own accuracy.
 
@@ -318,7 +318,7 @@ A needless question is calendo asking where the key expected a direct answer: no
 
 ## How it is tested
 
-- Every rule is written down first, in RULES.md, then turned into generated tests: **10,300+** of them, each sentence built from parts so a form works in every position, not only in one example.
+- Every rule is written down first, in RULES.md, then turned into generated tests: **12,000+** of them, each sentence built from parts so a form works in every position, not only in one example.
 - Progress is measured on question sets the code has never seen, with one simple principle: a wrong date weighs more than a missing answer.
 
 ## FAQ

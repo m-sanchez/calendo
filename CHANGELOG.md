@@ -2,6 +2,28 @@
 
 All notable changes to calendo are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.2.1 - 2026-12-10
+
+### Fixed
+
+Six kinds of reading that a fresh, independent set of 1,500 sentences found wrong ([benchmarks/fresh-2026-12](benchmarks/fresh-2026-12/)), each fixed as a rule in RULES.md with generated tests:
+
+- A name is not a date. The name after named, titled, entitled, codenamed, nicknamed or dubbed, after a surname or another name, or after "called" following a thing, is one word or a title, and so is a title right after "the document", "the folder", "the project" and other things with a title: "customers whose surname is Friday", "the project codenamed Tomorrow", "the folder Around the World in 80 Days" and "the report titled The Last Seven Days" read as no date. A real date elsewhere in the sentence still reads.
+- A year glued to a month is that month: "2023feb" read as all of 2023, and "2027feb" or "2026may" read nothing. "2023-feb", "feb-2023" and "2025/nov" read too, and a day glued after the month is that day ("2026dec3", "2026-dec-25").
+- A holiday with the word holiday after it is the holiday itself: "the Assumption holiday in France in 2026" read as all of 2026. Public, bank, federal, national or official may come before holiday; after "the", holiday can stand for the last word Day ("the MLK holiday"), but not after a country ("the Canada holiday" is a trip). A country may stand between a holiday and its year ("Veterans Day in the US in 2025"), and a country named after a name that differs by country settles it as the `country` option does ("Independence Day in India").
+- "From" a clock time right after one record is that minute: "the message from quarter to seven this morning" ran until midnight. After records in the plural the time still starts a range.
+- A length named after what lasts it, from or to a day, is exactly that length: "the four-week accounting period starting 2 November 2026" ran until today, and "the twelve-month fiscal year that began on 1 January 2024" was one day.
+- A clock range after a date in digits ends at its second time, as every clock range does: "2026-12-05 13:15-14:15" ended at 14:16. An end written with seconds or a zone is still an exact instant and stays included.
+
+On the fresh set, 0.2.1 reads 83.8% right with 0.5% wrong dates, where 0.2.0 read 80.7% right with 1.4% wrong dates. The set is now a development set, because these fixes came from it.
+
+### Changed
+
+- The holiday list moved from the README to [docs/HOLIDAYS.md](docs/HOLIDAYS.md).
+- A Performance section in the README, measured by `npm run check:performance`, which now also prints the warm read times, the heap used and the browser bundle size.
+- The README, API.md and the demo page agree on Node 22 or later, the bundled `moment` and `moment-timezone` with their notices in `dist/THIRD-PARTY-LICENSES.txt`, the error codes and where the options are described.
+- Releases publish to npm with provenance from a GitHub workflow, through npm trusted publishing.
+
 ## 0.2.0 - 2026-12-09
 
 ### Added
