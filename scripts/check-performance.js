@@ -1,6 +1,9 @@
 // Usage: node scripts/check-performance.js [--slack 5] [--quick] [--from <built package>]
 const { spawnSync } = require("node:child_process");
+const { readFileSync } = require("node:fs");
+const os = require("node:os");
 const { join } = require("node:path");
+const { gzipSync } = require("node:zlib");
 
 const args = process.argv.slice(2);
 const option = (name, fallback) => {
@@ -21,7 +24,7 @@ const TAIL = " sales last month";
 
 /** A stuck regular expression is killed from outside its process. */
 function child(script, input, limitMs) {
-  const result = spawnSync(process.execPath, ["-e", script], {
+  const result = spawnSync(process.execPath, ["--expose-gc", "-e", script], {
     input: JSON.stringify(input),
     encoding: "utf8",
     timeout: limitMs,
@@ -145,6 +148,7 @@ const lengths = quick
   ? [limit]
   : [250, 500, 1000, Math.round(limit / 2), limit];
 
+let longest;
 for (const [family, make] of Object.entries(FAMILIES))
   for (const length of lengths) {
     const text = make(length - TAIL.length) + TAIL;
@@ -163,8 +167,36 @@ process.stdout.write(JSON.stringify(warm));`,
     if (found.failed) {
       problems.push(`${name}: ${found.failed}`);
       rows.push(`FAIL  ${name.padEnd(36)} ${found.failed}`);
-    } else report(name, found.ms, BUDGET.long, found.kind);
+    } else {
+      report(name, found.ms, BUDGET.long, found.kind);
+      if (length === limit && found.ms > (longest?.ms ?? -1))
+        longest = { family, ms: found.ms };
+    }
   }
+
+// Real requests: the first 1,000 sentences of the fresh test set.
+const sentences = readFileSync(
+  join(__dirname, "..", "benchmarks", "fresh-2026-12", "sentences.jsonl"),
+  "utf8"
+)
+  .trim()
+  .split("\n")
+  .slice(0, 1000)
+  .map((line) => JSON.parse(line).q);
+const reads = child(
+  `${PRELUDE}
+global.gc();
+const loadedHeap = process.memoryUsage().heapUsed;
+for (const text of input.sentences) outcome(text);
+global.gc();
+const readHeap = process.memoryUsage().heapUsed;
+const times = input.sentences.map((text) => outcome(text).ms);
+process.stdout.write(JSON.stringify({ loadedHeap, readHeap, times }));`,
+  { options: OPTIONS, sentences },
+  300_000
+);
+if (reads.failed) problems.push(`1,000 reads: ${reads.failed}`);
+const bundle = readFileSync(join(__dirname, "..", "docs", "calendo.js"));
 
 const over = child(
   `${PRELUDE}
@@ -178,6 +210,34 @@ if (over.kind !== "error input-too-long")
   );
 
 console.log(rows.join("\n"));
+
+const ms = (value) => `${value < 10 ? value.toFixed(1) : value.toFixed(0)} ms`;
+const mb = (bytes) => `${(bytes / 2 ** 20).toFixed(1)} MB`;
+const kb = (bytes) => `${Math.round(bytes / 1024).toLocaleString("en")} KB`;
+const summary = [
+  `\nSummary on ${os.cpus()[0]?.model.trim()}, ${os.cpus().length} threads, ${Math.round(os.totalmem() / 2 ** 30)} GB, ${os.type()} ${os.release()}, Node ${process.version}:`
+];
+if (loads.length)
+  summary.push(
+    `  module load             ${ms(median(loads))} (median of ${loads.length})`,
+    `  first read              ${ms(median(firsts))} (median of ${firsts.length})`
+  );
+if (!reads.failed) {
+  const sorted = [...reads.times].sort((a, b) => a - b);
+  const p95 = sorted[Math.ceil(sorted.length * 0.95) - 1];
+  summary.push(
+    `  warm read               median ${ms(median(sorted))}, p95 ${ms(p95)} (${sorted.length.toLocaleString("en")} sentences of the fresh test set, read a second time)`,
+    `  heap used               ${mb(reads.loadedHeap)} after loading, ${mb(reads.readHeap)} after ${sorted.length.toLocaleString("en")} reads`
+  );
+}
+if (longest)
+  summary.push(
+    `  slowest input family    ${longest.family}, ${limit.toLocaleString("en")} characters: ${ms(longest.ms)}`
+  );
+summary.push(
+  `  browser bundle          docs/calendo.js: ${kb(bundle.length)}, ${kb(gzipSync(bundle).length)} gzipped`
+);
+console.log(summary.join("\n"));
 if (problems.length) {
   console.error(`\n${problems.join("\n")}`);
   process.exit(1);

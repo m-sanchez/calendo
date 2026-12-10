@@ -31,7 +31,7 @@ npm test             # the full suite; the generated suites take a while
 npm run build        # dist/: CommonJS and ES module builds with their type declarations
 npm run build:docs   # docs/calendo.js, the browser bundle the demo page runs
 npm run check:package # builds, packs, installs in a new project, checks require, import, types and the command
-npm run check:performance # load, first read and long texts against their time budgets
+npm run check:performance # load, first read and long texts against their budgets, and the README's Performance numbers
 ```
 
 Run one suite with `npx jest test/configuration.spec.ts`, and format with `npm run format`.

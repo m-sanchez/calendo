@@ -318,7 +318,10 @@ node scripts/check-docs.js
 
 `check:performance` reads each kind of long text up to the length limit, each
 in its own process, and fails when a read takes more than 100 ms warm, the
-first read more than 250 ms or loading more than 200 ms.
+first read more than 250 ms or loading more than 200 ms. It also prints the
+numbers in the README's Performance section: the warm median and p95 over 1,000
+sentences of the fresh test set, the heap used after loading and after those
+reads, the slowest kind of long text and the size of the browser bundle.
 
 ## Licence
 
