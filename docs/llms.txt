@@ -1,6 +1,6 @@
 # calendo
 
-> Natural language date parser for TypeScript and JavaScript: reads plain English into exact UTC/local date periods and asks a clarifying question instead of guessing when ambiguous. Built for apps and AI assistants, with zero runtime dependencies.
+> Natural language date parser for TypeScript and JavaScript: reads plain English into exact UTC/local date periods and asks a clarifying question instead of guessing when ambiguous. Built for apps and AI tool calling, with zero runtime dependencies.
 
 Install with `npm install calendo` (CommonJS & ES module builds with TypeScript types, plus `calendo/schema` JSON schema and `calendo` CLI).
 
@@ -20,6 +20,7 @@ For AI tool calling, pass only the user's `text` from the model and supply `now`
 - [README & Quick Start](https://github.com/m-sanchez/calendo/blob/main/README.md): Installation, tool-calling example with AI models, settings, and benchmarks
 - [API Reference](https://github.com/m-sanchez/calendo/blob/main/API.md): TypeScript types (`ReadOptions`, `Reading`, `Period`, `Question`, `Holiday`), conventions, and behaviour
 - [Parsing Rules](https://github.com/m-sanchez/calendo/blob/main/RULES.md): Full rule set and examples for every supported date form
+- [Holidays](https://github.com/m-sanchez/calendo/blob/main/docs/HOLIDAYS.md): The named days it reads as exact dates, and the names that differ by country
 - [npm Package](https://www.npmjs.com/package/calendo): Package metadata and exports (`calendo`, `calendo/schema`)
 
 ## Optional
