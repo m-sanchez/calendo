@@ -49,13 +49,10 @@ interface Compiled {
   readonly targets: ReadonlyMap<string, Day | Shared>;
   readonly days: ReadonlyMap<string, Day>;
   readonly spelled: ReadonlyMap<string, string>;
-  /** A name, or a name without its last word Day, then the word holiday. */
+  /** A name, or a name without its last word Day, then holiday. */
   readonly holiday: RegExp;
-  /** The longest name at the start of a text. */
   readonly longest: RegExp;
-  /** Names without their last word Day that stand for the whole name. */
   readonly shortNames: ReadonlySet<string>;
-  /** Country names, as keys, and their ISO codes. */
   readonly places: ReadonlyMap<string, string>;
 }
 
@@ -245,7 +242,7 @@ const DATE_WORDS = new Set([
 
 let countries: ReadonlyMap<string, string> | undefined;
 
-/** Country names in English with their ISO codes: the runtime's region names and the usual short forms. */
+/** Country names in English and their ISO codes. */
 function countryCodes(): ReadonlyMap<string, string> {
   if (countries) return countries;
   const found = new Map([
@@ -779,14 +776,14 @@ function mentionsIn(text: string): Mention[] {
  * reported instead.
  */
 export function namedDayForms(
-  typed: Rewritten,
+  input: Rewritten,
   setting: NamedDaySetting,
   corrections: Correction[]
 ): { readonly rewritten: Rewritten; readonly issue?: NamedDayIssue } {
-  const source = holidayWords(typed);
+  const source = holidayWords(input);
   const text = source.text;
   const mentions = mentionsIn(text);
-  if (!mentions.length) return { rewritten: typed };
+  if (!mentions.length) return { rewritten: input };
   const { today, force } = setting;
   const typedStart = (index: number): number =>
     source.starts[index] ?? source.text.length;

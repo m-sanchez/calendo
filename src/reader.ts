@@ -2075,7 +2075,7 @@ function sinceDay(
 
 type FromRole = "records" | "ongoing" | "ask";
 
-/** One record has one time, so "from" a clock time right after it is that minute. */
+/** One record has one time: "from" a clock time after it is that minute. */
 const ONE_RECORD_RE = regExp(
   `\\b(?:the|that|this|my|his|her|their|our|your|a|an|one)\\s+(?:[\\p{L}-]+\\s+){0,2}(?:message|msg|text|sms|call|e-?mail|voicemail|chat|conversation|convo|meeting|appointment|appt|booking|reservation|order|payment|transfer|transaction|invoice|receipt|bill|ticket|request|alert|alarm|notification|error|crash|incident|outage|entry|note|photo|picture|video|recording|screenshot|file|document|report|upload|download|login|session|post|comment|reply|delivery|parcel|package|shipment|deposit|withdrawal|purchase|refund|charge|ping|backup|restart|reboot|update|visit|scan)\\s+$`,
   "iu"

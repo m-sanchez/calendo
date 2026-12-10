@@ -869,7 +869,7 @@ describe("Named days set by the user", () => {
     ).toThrow(RangeError));
 });
 
-/** Names written as a holiday's name is, not a phrase or a holiday already. */
+/** First names that start with a capital and do not end in holiday. */
 const NAMED = DEFAULT_NAMED_DAYS.map((day) => day.names[0]).filter(
   (name) => /^\p{Lu}/u.test(name) && !/\bholiday$/i.test(name)
 );
