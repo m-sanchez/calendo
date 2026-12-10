@@ -49,9 +49,16 @@ interface Compiled {
   readonly targets: ReadonlyMap<string, Day | Shared>;
   readonly days: ReadonlyMap<string, Day>;
   readonly spelled: ReadonlyMap<string, string>;
+  readonly longest: RegExp;
+  readonly list: readonly NamedDay[];
+  readonly alternation: string;
+}
+
+/** Country names load ICU data, so these wait for a text that needs them. */
+interface WithCountries {
+  readonly mention: RegExp;
   /** A name, or a name without its last word Day, then holiday. */
   readonly holiday: RegExp;
-  readonly longest: RegExp;
   readonly shortNames: ReadonlySet<string>;
   readonly places: ReadonlyMap<string, string>;
 }
@@ -158,6 +165,12 @@ const POST = `,?\\s+(?:(?:of|in)\\s+)?(?:(?<year>(?:19|20)\\d{2})(?!\\d|:\\d)|['
 
 const compiledFor = new WeakMap<readonly NamedDay[], Compiled>();
 
+const mentionRegExp = (alternation: string, country = ""): RegExp =>
+  regExp(
+    `(?<![\\p{L}\\p{N}'’-])(?<sub>${SUB})?${PRE}?${OTHER_CALENDAR}(?<name>${alternation})(?![\\p{L}\\p{N}]|['’]s\\b|(?:[\\s,-]+\\p{L}+){0,2}[\\s,]*1[3-6]\\d{2}(?!\\d))${country}(?<post>${POST})?`,
+    "giu"
+  );
+
 function compiled(): Compiled {
   const list = conventions().namedDays;
   const known = compiledFor.get(list);
@@ -185,6 +198,30 @@ function compiled(): Compiled {
     .sort((a, b) => b.length - a.length)
     .map(namePattern);
   const alternation = names.length ? names.join("|") : "(?!)";
+  const made: Compiled = {
+    mention: mentionRegExp(alternation),
+    leading: regExp(
+      `^\\s*(?:(?:the|this|next|last|coming)\\s+)?(?:${alternation})(?![\\p{L}\\p{N}])`,
+      "iu"
+    ),
+    targets,
+    days,
+    spelled,
+    longest: regExp(`^(?:${alternation})(?![\\p{L}\\p{N}])`, "iu"),
+    list,
+    alternation
+  };
+  compiledFor.set(list, made);
+  return made;
+}
+
+const withCountriesFor = new WeakMap<Compiled, WithCountries>();
+
+function withCountries(): WithCountries {
+  const base = compiled();
+  const known = withCountriesFor.get(base);
+  if (known) return known;
+  const { list, targets, alternation } = base;
   const shortNames = new Set<string>();
   const countries = countryCodes();
   const places = new Map(
@@ -211,28 +248,28 @@ function compiled(): Compiled {
       .sort((a, b) => b.length - a.length)
       .map(namePattern)
       .join("|") || "(?!)";
-  const made: Compiled = {
-    mention: regExp(
-      `(?<![\\p{L}\\p{N}'’-])(?<sub>${SUB})?${PRE}?${OTHER_CALENDAR}(?<name>${alternation})(?![\\p{L}\\p{N}]|['’]s\\b|(?:[\\s,-]+\\p{L}+){0,2}[\\s,]*1[3-6]\\d{2}(?!\\d))(?<country>,?\\s+in\\s+(?:the\\s+)?(?<place>${countryAlternation})(?![\\p{L}\\p{N}]))?(?<post>${POST})?`,
-      "giu"
+  const made: WithCountries = {
+    mention: mentionRegExp(
+      alternation,
+      `(?<country>,?\\s+in\\s+(?:the\\s+)?(?<place>${countryAlternation})(?![\\p{L}\\p{N}]))?`
     ),
-    leading: regExp(
-      `^\\s*(?:(?:the|this|next|last|coming)\\s+)?(?:${alternation})(?![\\p{L}\\p{N}])`,
-      "iu"
-    ),
-    targets,
-    days,
-    spelled,
     holiday: regExp(
       `(?<![\\p{L}\\p{N}'’-])(?:(?<name>${alternation})|(?<short>${shortAlternation}))(?:\\s+(?:public|bank|federal|national|official))?\\s+holiday(?![\\p{L}\\p{N}'’-])`,
       "giu"
     ),
-    longest: regExp(`^(?:${alternation})(?![\\p{L}\\p{N}])`, "iu"),
     shortNames: new Set([...shortNames].map(nameKey)),
     places
   };
-  compiledFor.set(list, made);
+  withCountriesFor.set(base, made);
   return made;
+}
+
+/** Without a name and the word "in", no country can follow a name. */
+function mentionPatternFor(text: string): RegExp {
+  const { mention } = compiled();
+  return /\sin\s/i.test(text) && text.search(mention) >= 0
+    ? withCountries().mention
+    : mention;
 }
 
 const DATE_WORDS = new Set([
@@ -284,7 +321,8 @@ function countryCodes(): ReadonlyMap<string, string> {
 /** "The Bastille Day holiday" and "the Assumption holiday" name the day itself. */
 function holidayWords(source: Rewritten): Rewritten {
   if (!/holiday/i.test(source.text)) return source;
-  const { holiday, longest, shortNames } = compiled();
+  const { longest } = compiled();
+  const { holiday, shortNames } = withCountries();
   return rewrite(source, holiday, (match) => {
     const { name, short } = match.groups ?? {};
     const whole = longest.exec(source.text.slice(match.index))?.[0] ?? "";
@@ -305,7 +343,7 @@ export const startsWithNamedDay = (text: string): boolean =>
 
 /** Where named days are mentioned, so other rules leave their words alone. */
 export const namedDayRanges = (text: string): (readonly [number, number])[] =>
-  [...text.matchAll(compiled().mention)].map(
+  [...text.matchAll(mentionPatternFor(text))].map(
     (match) => [match.index, match.index + match[0].length] as const
   );
 
@@ -735,9 +773,9 @@ function sharedDays(
 }
 
 function mentionsIn(text: string): Mention[] {
-  const { mention, targets } = compiled();
+  const { targets } = compiled();
   const found: Mention[] = [];
-  for (const match of text.matchAll(mention)) {
+  for (const match of text.matchAll(mentionPatternFor(text))) {
     const groups = match.groups ?? {};
     const name = groups.name ?? "";
     const key = nameKey(name);
@@ -815,7 +853,7 @@ export function namedDayForms(
     let countryNote = "";
     if (item.target.kind === "shared") {
       const code = groups.place
-        ? compiled().places.get(nameKey(groups.place))
+        ? withCountries().places.get(nameKey(groups.place))
         : undefined;
       const meant = sharedDays(
         item.target.entry,
