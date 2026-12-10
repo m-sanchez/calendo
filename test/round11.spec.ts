@@ -561,4 +561,31 @@ describe("A name after a naming word, or the title of a thing, is never a date",
   ])("%s, in one letter case, names one word", (text) => {
     expect(shown(text)).toBe("none");
   });
+
+  it("a title stops before a date after its small words", () => {
+    const friday = span("2026-12-04", "2026-12-05", "day");
+    expect(
+      misread([
+        ["the document The Last Seven Days on Friday", friday],
+        ["the report titled Budget on Friday", friday],
+        ["the project Tomorrow on Friday", friday],
+        [
+          "the report May 2025 on the Pixel 9",
+          span("2025-05-01", "2025-06-01", "month")
+        ],
+        [
+          "the folder Q3 2025 on the Pixel 9",
+          span("2025-07-01", "2025-10-01", "month")
+        ]
+      ])
+    ).toEqual([]);
+  });
+
+  it.each([
+    "the report May 2025 Tokyo time",
+    "the project Friday Tokyo time",
+    "the folder Q3 2025 New York time"
+  ])("%s keeps the city as a zone", (text) => {
+    expect(read(text)?.kind).toBe("question");
+  });
 });
