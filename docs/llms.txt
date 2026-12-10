@@ -1,0 +1,28 @@
+# calendo
+
+> Natural language date parser for TypeScript and JavaScript: reads plain English into exact UTC/local date periods and asks a clarifying question instead of guessing when ambiguous. Built for apps and AI assistants, with zero runtime dependencies.
+
+Install with `npm install calendo` (CommonJS & ES module builds with TypeScript types, plus `calendo/schema` JSON schema and `calendo` CLI).
+
+## Core API & Behaviour
+
+`read(text, options)` takes English text plus `{ now, timeZone, context?, conventions?, maxLength? }` (`now` requires a `Date`, epoch ms, or ISO 8601 string with `Z`/offset; `maxLength` defaults to `10,000`) and returns one of three discriminated results (`Reading`):
+
+- `kind: "period"`: unambiguous reading with exclusive `end` (`start`, `end` in UTC, `local`, `precision`, `label`, `text`, `rule`, optional `holidays`)
+- `kind: "question"`: ambiguous or partial reading (`reason`, `words`, `text`, `options` as exact periods, optional `suggestion`)
+- `kind: "none"`: no date present in `text`
+
+For AI tool calling, pass only the user's `text` from the model and supply `now` and `timeZone` from your application.
+
+## Docs & Source
+
+- [Live Demo](https://m-sanchez.github.io/calendo/): Interactive browser demo showing exact `read()` calls and JSON outputs
+- [README & Quick Start](https://github.com/m-sanchez/calendo/blob/main/README.md): Installation, tool-calling example with AI models, settings, and benchmarks
+- [API Reference](https://github.com/m-sanchez/calendo/blob/main/API.md): TypeScript types (`ReadOptions`, `Reading`, `Period`, `Question`, `Holiday`), conventions, and behaviour
+- [Parsing Rules](https://github.com/m-sanchez/calendo/blob/main/RULES.md): Full rule set and examples for every supported date form
+- [npm Package](https://www.npmjs.com/package/calendo): Package metadata and exports (`calendo`, `calendo/schema`)
+
+## Optional
+
+- [Contributing](https://github.com/m-sanchez/calendo/blob/main/CONTRIBUTING.md): Issue reporting and rule-first workflow
+- [Changelog](https://github.com/m-sanchez/calendo/blob/main/CHANGELOG.md): Release history
