@@ -332,6 +332,19 @@ Left alone, with no question:
 - Quoted text and text that is named: after subject, title, caption, nickname,
   playlist, alarm, note, code, says, reads, the word, the text, typed; anything in
   quotation marks.
+- A name is not a date. After named, titled, entitled, codenamed, nicknamed or
+  dubbed, after a surname, first name, last name or other name with or without
+  "is", and after "called" following a thing (a folder, a report, a project, a
+  song), the name is one word, or in a sentence written in sentence case the run
+  of capitalised words and numbers with the small words of a title between them:
+  "customers whose surname is Friday", "the project codenamed Tomorrow", "the
+  folder named Around the World in 80 Days", "the report titled The Last Seven
+  Days". So is such a run right after "the document", "the folder", "the
+  project" and other things with a title, when it has a capital English does not
+  need, as in a title: "the folder Around the World in 80 Days", "the project
+  Tomorrow" ("the report May 2025" stays May 2025). A real date elsewhere in the
+  sentence still reads: "the report titled The Last Seven Days from last week" is
+  last week.
 - Text that is searched for: after containing, mentioning, matching, quoting, the
   word, the words, the phrase, the term, keyword, "literally says", a message
   "saying"; before literally, verbatim, word for word, "exact match" ("show texts

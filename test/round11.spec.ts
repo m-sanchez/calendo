@@ -468,3 +468,97 @@ describe("A length named after what lasts it, starting or ending on a day, is ex
       expect(shown(text)).not.toBe(window);
   });
 });
+
+describe("A name after a naming word, or the title of a thing, is never a date", () => {
+  const titles = [
+    "The Last Seven Days",
+    "Around the World in 80 Days",
+    "Tomorrow",
+    "Next Week",
+    "Friday",
+    "Yesterday's News",
+    "The First Monday of May",
+    "Q3 2025",
+    "Summer of 2024",
+    "Three Days Ago"
+  ];
+  const naming: readonly ((title: string) => string)[] = [
+    (title) => `the folder named ${title}`,
+    (title) => `the report titled ${title}`,
+    (title) => `a project codenamed ${title}`,
+    (title) => `the document entitled ${title}`,
+    (title) => `a playlist called ${title}`,
+    (title) => `the band nicknamed ${title}`,
+    (title) => `the file called ${title}`
+  ];
+  const sentences: readonly ((said: string) => string)[] = [
+    (said) => `Show ${said}.`,
+    (said) => `Who edited ${said}?`,
+    (said) => `find ${said} and send it to Karim`
+  ];
+  it.each(titles.map((title) => [title] as const))(
+    "%s after a naming word",
+    (title) => {
+      const read = naming.flatMap((frame, index) => {
+        const text = sentences[index % sentences.length](frame(title));
+        return shown(text) === "none" ? [] : [`${text}: ${shown(text)}`];
+      });
+      expect(read).toEqual([]);
+    }
+  );
+
+  it.each(["Friday", "May", "Monday", "Noon", "April", "Christmas"])(
+    "the name %s after a surname or a first name",
+    (name) => {
+      for (const said of [
+        `customers whose surname is ${name}`,
+        `staff with the last name ${name}`,
+        `the guest whose first name was ${name}`
+      ])
+        for (const sentence of sentences)
+          expect(shown(sentence(said))).toBe("none");
+    }
+  );
+
+  it.each([
+    "The Last Seven Days",
+    "Around the World in 80 Days",
+    "Tomorrow",
+    "Next Week's Plan",
+    "Yesterday's News"
+  ])("%s as the title of a thing", (title) => {
+    for (const thing of ["the folder", "the document", "the project"])
+      for (const sentence of sentences)
+        expect(shown(sentence(`${thing} ${title}`))).toBe("none");
+  });
+
+  it("a real date elsewhere in the sentence still reads", () => {
+    const lastWeek = span("2026-11-30", "2026-12-07", "week");
+    const yesterday = span(dayOf(MONDAY, -1), dayOf(MONDAY, 0), "day");
+    const cases = titles.flatMap((title, index) => [
+      [`${naming[index % naming.length](title)} from last week`, lastWeek],
+      [
+        `who edited ${naming[(index + 1) % naming.length](title)} yesterday`,
+        yesterday
+      ],
+      [`customers whose surname is ${title} who paid last week`, lastWeek]
+    ]) as [string, string][];
+    expect(misread(cases)).toEqual([]);
+  });
+
+  it.each([
+    ["the report May 2025", span("2025-05-01", "2025-06-01", "month")],
+    ["the folder Q3 2025", span("2025-07-01", "2025-10-01", "month")],
+    ["the project Friday", span("2026-12-04", "2026-12-05", "day")]
+  ])("%s keeps its date, which has no title capital", (text, want) => {
+    expect(shown(text)).toBe(want);
+  });
+
+  it.each([
+    "SHOW THE PROJECT CODENAMED TOMORROW",
+    "show the project codenamed tomorrow",
+    "list the files named yesterday"
+  ])("%s, in one letter case, names one word", (text) => {
+    expect(shown(text)).toBe("none");
+  });
+});

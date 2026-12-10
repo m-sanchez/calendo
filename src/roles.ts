@@ -644,8 +644,66 @@ function marked(text: string, pattern: RegExp): string {
   return masked;
 }
 
+/** Things with a title; people are left out, since "a customer called Friday" may have phoned. */
+const TITLED_THING =
+  "(?:document|doc|folder|file|project|report|book|novel|film|movie|song|album|playlist|podcast|show|series|episode|campaign|presentation|deck|spreadsheet|sheet|workbook|video|course|article|newsletter|channel|group|chat|page|repo|repository|branch|product|app|brand|game|event|list|tag)";
+const NAMING_RE = regExp(
+  `\\b(?:named|titled|entitled|code-?named|nicknamed|dubbed|(?:sur|first\\s+|last\\s+|family\\s+|given\\s+|maiden\\s+|middle\\s+|nick|user\\s*|code\\s*|pen\\s+)name(?:\\s+(?:is|was))?|${TITLED_THING}\\s+called)\\s*:?\\s+`,
+  "giu"
+);
+const THING_AHEAD_RE = regExp(
+  `\\b(?:the|this|that|my|our|your|his|her|their)\\s+${TITLED_THING}\\s+`,
+  "giu"
+);
+const TITLE_WORD = "(?:\\p{Lu}[\\p{L}\\p{N}'’&-]*|\\p{N}+(?:[.,:/-]\\p{N}+)*)";
+/** Capitalised words and numbers, with the small words of a title between them. */
+const TITLE_AT = regExp(
+  `^(?:the\\s+)?${TITLE_WORD}(?:\\s+(?:(?:a|an|the|of|in|on|at|to|for|and|or|but|nor|with|by|from|as|vs|into|upon)\\s+)*${TITLE_WORD})*`,
+  "u"
+);
+const WORD_AT = /^(?:the\s+)?[\p{L}\p{N}'’-]+/u;
+const PROPER_WORD = regExp(`^(?:${MONTH}|${WD})$`, "i");
+
+/** A capital English does not need: "The Last Seven Days", not "May 2025". */
+const titleCapital = (run: string): boolean =>
+  run
+    .split(/\s+/)
+    .some(
+      (word) =>
+        /^\p{Lu}\p{Ll}/u.test(word) &&
+        !PROPER_WORD.test(word.replace(/['’]s$/, ""))
+    );
+
+/** A name after a naming word, or the title of a thing, is never a date. */
+function namedTitles(text: string): string {
+  const sentence = sentenceCase(text);
+  const named = namedDayRanges(text);
+  let masked = text;
+  for (const match of text.matchAll(NAMING_RE)) {
+    const from = match.index + match[0].length;
+    const ahead = text.slice(from);
+    const name =
+      (sentence ? TITLE_AT.exec(ahead)?.[0] : undefined) ??
+      WORD_AT.exec(ahead)?.[0];
+    const day = named.find(([start]) => start === from)?.[1] ?? 0;
+    const to = Math.max(from + (name?.length ?? 0), day);
+    // The naming words go too, so no shorter rule reaches past the name.
+    if (to > from) masked = blankAt(masked, match.index, to);
+  }
+  if (!sentence) return masked;
+  for (const match of text.matchAll(THING_AHEAD_RE)) {
+    const from = match.index + match[0].length;
+    const title = TITLE_AT.exec(text.slice(from))?.[0];
+    if (!title || !titleCapital(title)) continue;
+    const to = from + title.length;
+    if (named.some(([start, end]) => start < to && from < end)) continue;
+    masked = blankAt(masked, match.index, to);
+  }
+  return masked;
+}
+
 export function maskRoles(text: string): string {
-  let masked = namedDayNames(thingNames(searchedText(text)));
+  let masked = namedDayNames(thingNames(searchedText(namedTitles(text))));
   masked = capitalNames(masked);
   masked = marked(masked, IDIOM);
   masked = marked(masked, GAME_PART);
