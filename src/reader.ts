@@ -227,6 +227,7 @@ const CLOCK_START = `(?:${CLOCK}|\\d{1,2}(?=\\s*(?:-|–|to|until|and)\\s*\\d{1,
 const BARE_HOUR = "\\d{1,2}(?:\\s*o['’]?clock)?(?![\\d:h.]|\\s*[ap]\\.?m)";
 const INSTANT =
   "\\d{4}-\\d{2}-\\d{2}[T\\s]\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d+)?)?(?:Z|[+-]\\d{2}:?\\d{2}|\\s?(?:UTC|GMT))?";
+const INSTANT_ZONE_RE = /(?:Z|[+-]\d{2}:?\d{2}|\s?(?:UTC|GMT))$/i;
 const TO = "\\s*(?:to|until|till|through|up\\s+to|and|-|–|\\.\\.)\\s*";
 const COUNT = `(\\d{1,4}|${NUMBER_WORD})`;
 const B = "(?<![\\w/.:-])";
@@ -1766,6 +1767,9 @@ const zoneRule = (...clocks: (Clock | undefined)[]): string | undefined => {
 
 const clockSeconds = (clock: Clock): number =>
   clock.hour * 3600 + clock.minute * 60 + (clock.second ?? 0);
+
+const zoned = (clock: Clock): boolean =>
+  clock.offset !== undefined || clock.zone !== undefined;
 
 function clockPeriod(
   clause: string,
@@ -4708,16 +4712,42 @@ function instantToClockRules(): Rule[] {
   return [
     {
       pattern: g(
-        `${B}(?<i>${INSTANT})\\s*(?:to|until|till|through|-|–)\\s*(?<c>\\d{2}:\\d{2}(?::\\d{2})?(?:${ZONE})?)(?:\\s+(?:on\\s+)?(?:the\\s+)?same\\s+day)?${E}`
+        `${B}(?:(?<lead>from|between)\\s+)?(?<i>${INSTANT})\\s*(?<j>to|until|till|through|-|–|and)\\s*(?<c>\\d{2}:\\d{2}(?::\\d{2})?(?:${ZONE})?)(?:\\s+(?:on\\s+)?(?:the\\s+)?same\\s+day)?${E}`
       ),
       read: (match, clause, ctx) => {
         const groups = groupsOf(match);
+        if (
+          /^and$/i.test(groups.j ?? "") &&
+          !/^between$/i.test(groups.lead ?? "")
+        )
+          return undefined;
         const from = instantIn(groups.i ?? "", ctx);
         const clock = readClock(groups.c ?? "");
         const day = readDay((groups.i ?? "").slice(0, 10), ctx);
         if (!from || !clock || !isDay(day)) return ask("invalid-date");
         const to = localInstant(day.civil, clock, ctx.zone);
         const seconds = clock.second !== undefined;
+        if (!seconds && !zoned(clock)) {
+          const start = readClock((groups.i ?? "").slice(11), true);
+          return start && !zoned(start)
+            ? clockPeriod(
+                clause,
+                day.civil,
+                start,
+                undefined,
+                clock,
+                ctx,
+                false,
+                [dayRule(day)]
+              )
+            : between(
+                from.instant,
+                to,
+                clause,
+                from.seconds ? "second" : "minute",
+                [zoneRule(start)]
+              );
+        }
         return between(
           from.instant,
           to &&
@@ -5042,8 +5072,16 @@ const RULES: readonly Rule[] = [
       const from = instantIn(match[1], ctx);
       const to = instantIn(match[2], ctx);
       if (!from || !to) return ask("invalid-date");
-      if (to.instant < from.instant)
+      const plain = !to.seconds && !INSTANT_ZONE_RE.test(match[2]);
+      if (plain ? to.instant <= from.instant : to.instant < from.instant)
         return ask("backwards", [`from ${match[2]} to ${match[1]}`]);
+      if (plain)
+        return period(
+          { lower: from.instant, upper: to.instant },
+          clause,
+          from.seconds ? "second" : "minute",
+          false
+        );
       const unit = to.seconds ? "second" : "minute";
       return period(
         {
