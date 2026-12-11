@@ -899,8 +899,17 @@ export function normaliseDateWords(source: Rewritten): Rewritten {
     const lead = CLOCK_PREPOSITION.test(result.text.slice(0, match.index))
       ? ""
       : "at ";
-    if (meridiem) return `${lead}${shownHour}:${pad}${meridiem}`;
-    return groups.h2 ? `${lead}${shownHour}` : `${lead}${shownHour}.${pad}`;
+    const clock = meridiem
+      ? `${lead}${shownHour}:${pad}${meridiem}`
+      : groups.h2
+        ? `${lead}${shownHour}`
+        : `${lead}${shownHour}.${pad}`;
+    const edge = groups.edge;
+    if (!edge) return clock;
+    const end = /\bend\s+of$/i.test(edge);
+    if (hourRaw === "midnight" && (end || !back))
+      return end && !back ? `${clock} the day after` : clock;
+    return /\bbeginning\b/i.test(edge) ? `${clock}${edge}` : undefined;
   });
   result = dayParts(result);
   result = rewrite(
@@ -988,12 +997,12 @@ const SPOKEN_MINUTE =
   "(?:(?:twenty|thirty|forty|fifty)(?:[\\s-](?:one|two|three|four|five|six|seven|eight|nine)(?![\\w-]))?|oh\\s+(?:one|two|three|four|five|six|seven|eight|nine)|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|ten|five)";
 /** "At twenty two forty", "oh three forty five": the 24-hour clock said in words. */
 const SPOKEN_24H = regExp(
-  `(?:(?<=\\bat\\s+)(?<h>${OH_HOUR}|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty(?:[\\s-](?:one|two|three))?)|\\b(?<h0>${OH_HOUR}))\\s+(?<m>${SPOKEN_MINUTE})(?![\\w-])(?!\\s*(?:minutes?|mins?|seconds?|secs?|hours?|days?|weeks?|months?|years?|people|calls?|messages?|texts?|times?|records?|percent)\\b)`,
+  `(?:(?<=\\bat\\s+)(?<h>${OH_HOUR}|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty(?:[\\s-](?:one|two|three))?)|\\b(?<h0>${OH_HOUR}))\\s+(?<m>${SPOKEN_MINUTE})(?![\\w-])(?!\\s*(?:minutes?|mins?|seconds?|secs?|hours?|days?|weeks?|months?|years?|people|calls?|messages?|texts?|times?|records?|percent)\\b)(?!\\s+(?:past|after|to|before)\\s+(?:${HOUR_WORD}|\\d|noon|midnight)\\b)`,
   "i"
 );
 const CLOCK_WORDS = regExp(
   [
-    `\\b(?:a\\s+)?(?<rel>half\\s+past|quarter\\s+(?:past|after|to|before)|(?<min>${MINUTE_WORD})\\s+(?:minutes?\\s+)?(?:past|to)|(?<min2>five|ten|twenty|twenty[\\s-]five)\\s+(?:after|before)(?=\\s+(?:${HOUR_WORD}|noon|midnight)\\b))\\s+(?<h1>${HOUR}|noon|midnight)(?<mer>\\s*[ap]\\.?m\\.?)?(?![\\w:.])(?!\\s+at\\s+the\\s+(?:start|end)\\s+of)`,
+    `\\b(?:a\\s+)?(?<rel>half\\s+past|quarter\\s+(?:past|after|to|before)|(?<min>${MINUTE_WORD})\\s+(?:minutes?\\s+)?(?:past|to)|(?<min2>five|ten|twenty|twenty[\\s-]five)\\s+(?:after|before)(?=\\s+(?:${HOUR_WORD}|noon|midnight)\\b))\\s+(?<h1>${HOUR}|noon|midnight)(?<mer>\\s*[ap]\\.?m\\.?)?(?![\\w:.])(?<edge>\\s+at\\s+the\\s+(?:start|beginning|end)\\s+of(?=\\s))?(?!\\s+at\\s+the\\s+(?:start|end)\\s+of)`,
     `\\b(?<h2>${HOUR})\\s+o['’]?clock\\b`,
     `\\b(?<h3>${HOUR_WORD})\\s*(?<mer3>[ap]\\.?m\\.?)(?![\\w])`,
     `(?<=\\b(?:at|from|to|until|till|between|since|before|after|and|by|stamped|following|ending|starting)\\s+)(?<h4>${HOUR_WORD})\\s+(?<min4>(?:twenty|thirty|forty|fifty)(?:[\\s-](?:one|two|three|four|five|six|seven|eight|nine)(?![\\w-]))?|oh\\s+(?:one|two|three|four|five|six|seven|eight|nine)|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|ten|five)(?<mer4>\\s*[ap]\\.?m\\.?(?![\\w]))?(?!\\s*(?:minutes?|mins?|seconds?|secs?|hours?|days?)\\b)`,

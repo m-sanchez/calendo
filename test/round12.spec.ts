@@ -48,6 +48,22 @@ const misread = (
     .filter(([, want, got]) => want !== got)
     .map(([text, want, got]) => `${text}: wanted ${want}, read ${got}`);
 
+const dayOf = (at: At, days: number): string =>
+  moment.tz(at.clock, ZONE).add(days, "days").format("YYYY-MM-DD");
+/** The most recent such weekday before today, 0 for Sunday. */
+const lastWeekday = (at: At, weekday: number): string => {
+  const today = moment.tz(at.clock, ZONE).startOf("day");
+  const back = (today.day() - weekday + 7) % 7 || 7;
+  return today.subtract(back, "days").format("YYYY-MM-DD");
+};
+const plusMinutes = (minute: string, count: number): string =>
+  moment
+    .tz(minute, "YYYY-MM-DD HH:mm", ZONE)
+    .add(count, "minutes")
+    .format("YYYY-MM-DD HH:mm");
+const minuteSpan = (minute: string): string =>
+  span(minute, plusMinutes(minute, 1), "minute");
+
 const LETTERINGS: readonly ((text: string) => string)[] = [
   (text) => text,
   (text) => text.toLowerCase(),
@@ -175,5 +191,106 @@ describe("A text in capitals reads as it does in small letters", () => {
       "CALL APRIL ABOUT THE CAR"
     ];
     expect(misread(names.map((text) => [text, "none"] as const))).toEqual([]);
+  });
+});
+
+describe("Minutes past or to midnight or noon are that minute", () => {
+  const minutes: readonly (readonly [string, number])[] = [
+    ["five past", 5],
+    ["ten past", 10],
+    ["a quarter past", 15],
+    ["quarter past", 15],
+    ["twenty past", 20],
+    ["twenty-five past", 25],
+    ["twenty five past", 25],
+    ["half past", 30],
+    ["five after", 5],
+    ["ten minutes past", 10],
+    ["5 past", 5],
+    ["25 past", 25]
+  ];
+  const days: readonly (readonly [string, (at: At) => string])[] = [
+    ["this morning", (at) => dayOf(at, 0)],
+    ["today", (at) => dayOf(at, 0)],
+    ["yesterday", (at) => dayOf(at, -1)],
+    ["on 3 May 2026", () => "2026-05-03"],
+    ["last Friday", (at) => lastWeekday(at, 5)],
+    ["at the start of today", (at) => dayOf(at, 0)],
+    ["at the beginning of Sunday", (at) => lastWeekday(at, 0)]
+  ];
+  const frames: readonly ((said: string) => string)[] = [
+    (said) => `Can you look for a call at ${said}`,
+    (said) => `the message from ${said}, who sent it?`,
+    (said) => `who rang at ${said}?`,
+    (said) => `pls list logins at ${said}`
+  ];
+  const hour = (clock: number, minute: number): string =>
+    `${String(clock).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+
+  it.each<[string, number]>([
+    ["midnight", 0],
+    ["noon", 12]
+  ])("past %s", (name, clock) => {
+    for (const at of CLOCKS) {
+      let index = 0;
+      const cases = minutes.flatMap(([said, minute]) =>
+        days
+          .filter(
+            ([day]) =>
+              name === "midnight" || !/\b(?:start|beginning)\b/.test(day)
+          )
+          .map(
+            ([day, date]) =>
+              [
+                frames[index++ % frames.length](`${said} ${name} ${day}`),
+                minuteSpan(`${date(at)} ${hour(clock, minute)}`)
+              ] as const
+          )
+      );
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+
+  it("midnight at the end of a day is the start of the next", () => {
+    for (const at of CLOCKS) {
+      const friday = lastWeekday(at, 5);
+      const saturday = moment
+        .tz(friday, ZONE)
+        .add(1, "day")
+        .format("YYYY-MM-DD");
+      const cases = [
+        [
+          "calls at five past midnight at the end of Friday",
+          minuteSpan(`${saturday} 00:05`)
+        ],
+        [
+          "who rang at a quarter to midnight at the end of Friday?",
+          minuteSpan(`${friday} 23:45`)
+        ],
+        [
+          "texts between ten past midnight and twenty past midnight at the start of today",
+          span(`${dayOf(at, 0)} 00:10`, `${dayOf(at, 0)} 00:20`, "minute")
+        ],
+        [
+          "transactions from five minutes past midnight until half past midnight at the beginning of Sunday",
+          span(
+            `${lastWeekday(at, 0)} 00:05`,
+            `${lastWeekday(at, 0)} 00:30`,
+            "minute"
+          )
+        ]
+      ] as const;
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+
+  it("minutes to midnight this morning or at the start of a day are asked about", () => {
+    const asked = [
+      "calls at quarter to midnight this morning",
+      "who rang at ten to midnight at the start of Saturday?"
+    ];
+    expect(asked.map((text) => [text, read(text)?.kind ?? "none"])).toEqual(
+      asked.map((text) => [text, "question"])
+    );
   });
 });
