@@ -1195,7 +1195,10 @@ describe("A year said with thousand after a day word is a year, not a time", () 
       ["in two thousand and five", span("2005-01-01", "2006-01-01", "year")],
       ["calls today 1430", minuteSpan(`${dayOf(MONDAY, 0)} 14:30`)],
       ["calls on Friday 1430", minuteSpan(`${friday} 14:30`)],
-      ["calls today twenty oh five", minuteSpan(`${dayOf(MONDAY, 0)} 20:05`)]
+      [
+        "calls today twenty oh five please",
+        minuteSpan(`${dayOf(MONDAY, 0)} 20:05`)
+      ]
     ] as const;
     expect(misread(cases)).toEqual([]);
   });
