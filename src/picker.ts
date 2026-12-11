@@ -111,7 +111,15 @@ export function optionsFor(asked: Asked, read: Read): ExactPeriod[] {
     }));
   const periods: ExactPeriod[] = [];
   for (const choice of asked.choices ?? []) {
-    const found = resolved(read(choice));
+    const said =
+      asked.reason === "bare-hour"
+        ? choice.replace(
+            /\b(1[0-2]):(\d{2})\b/g,
+            (_hour, hour: string, minute: string) =>
+              `${hour}:${minute}${hour === "12" ? "pm" : "am"}`
+          )
+        : choice;
+    const found = resolved(read(said));
     if (!found) continue;
     periods.push({
       start: found.range.start,

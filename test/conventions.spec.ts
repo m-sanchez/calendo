@@ -471,12 +471,27 @@ describe("Ask one precise question", () => {
     ]
   ]);
   row("An hour with no am or pm and no minutes", [
-    ["Calls at 5", { ask: "bare-hour", choices: ["05:00", "17:00"] }],
+    [
+      "Calls at 5",
+      {
+        ask: "bare-hour",
+        choices: ["05:00 on 17 June 2026", "17:00 on 17 June 2026"]
+      }
+    ],
     [
       "Contacts at 7 o'clock",
-      { ask: "bare-hour", choices: ["07:00", "19:00"] }
+      {
+        ask: "bare-hour",
+        choices: ["07:00 on 17 June 2026", "19:00 on 17 June 2026"]
+      }
     ],
-    ["Who called at 11?", { ask: "bare-hour", choices: ["11:00", "23:00"] }]
+    [
+      "Who called at 11?",
+      {
+        ask: "bare-hour",
+        choices: ["11:00 on 17 June 2026", "23:00 on 17 June 2026"]
+      }
+    ]
   ]);
   row("A time tied to an event", [
     ["Calls after the meeting", { ask: "event-relative" }],

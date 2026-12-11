@@ -2207,8 +2207,19 @@ function clockWithoutDay(
   clause: string,
   ctx: Context
 ): Reading {
-  if (!from || (to === undefined && clause.includes(" to ")))
-    return ask("bare-hour");
+  if (!from || (to === undefined && clause.includes(" to "))) {
+    const dotted =
+      to === undefined ? /\b([1-9]|1[0-2])[.:](\d{2})\b/.exec(clause) : null;
+    if (!dotted) return ask("bare-hour");
+    const [hour, minute] = [Number(dotted[1]), Number(dotted[2])];
+    return ask(
+      "bare-hour",
+      [hour % 12, (hour % 12) + 12].map(
+        (value) =>
+          `${hoursText(value, minute)} on ${dayText(dayInView(ctx) ?? ctx.today)}`
+      )
+    );
+  }
   const day = dayInView(ctx);
   if (!day) return ask("clock-day");
   const end =
@@ -2300,9 +2311,12 @@ const hoursText = (hour: number, minute = 0): string =>
 
 function bareHourChoices(hours: readonly number[], suffix = ""): string[] {
   if (hours.some((hour) => hour < 1 || hour > 12)) return [];
+  const morning = hours.map((hour) => hour % 12);
+  for (let at = 1; at < morning.length; at++)
+    if (morning[at] <= morning[at - 1]) morning[at] += 12;
   return [
-    hours.map((hour) => hoursText(hour % 12)).join(" to ") + suffix,
-    hours.map((hour) => hoursText((hour % 12) + 12)).join(" to ") + suffix
+    morning.map((hour) => hoursText(hour)).join(" to ") + suffix,
+    morning.map((hour) => hoursText(hour + 12)).join(" to ") + suffix
   ];
 }
 
@@ -5319,11 +5333,12 @@ const RULES: readonly Rule[] = [
     pattern: g(
       `\\bat\\s+(\\d{1,2})(?:\\s*o['’]?clock)?(?![\\d:h.]|\\s*[ap]\\.?m)\\b|${B}(?:from|between)\\s+(\\d{1,2})${TO}(\\d{1,2})\\s*o['’]?clock\\b`
     ),
-    read: (match) =>
+    read: (match, _clause, ctx) =>
       ask(
         "bare-hour",
         bareHourChoices(
-          match[1] ? [Number(match[1])] : [Number(match[2]), Number(match[3])]
+          match[1] ? [Number(match[1])] : [Number(match[2]), Number(match[3])],
+          ` on ${dayText(dayInView(ctx) ?? ctx.today)}`
         )
       )
   },

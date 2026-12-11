@@ -461,3 +461,84 @@ describe("A never-rule never hides a word of a date", () => {
     expect(misread(cases)).toEqual([]);
   });
 });
+
+describe("A bare or uncertain hour offers both readings as exact times", () => {
+  /** The options of a question as local start, end and precision. */
+  const offered = (text: string, at: At, inView?: At["inView"]): string[] => {
+    const reading = readText(text, ZONE, at.clock, inView ?? at.inView);
+    if (reading?.kind !== "question" || reading.reason !== "bare-hour")
+      return [`not asked: ${shown(text, at)}`];
+    return reading.options.map(
+      (option) => `${option.start} ${option.end} ${option.precision}`
+    );
+  };
+  const forms: readonly (readonly [string, number, number])[] = [
+    ["at 5", 5, 0],
+    ["at five", 5, 0],
+    ["at 7 o'clock", 7, 0],
+    ["at 10", 10, 0],
+    ["at 11", 11, 0],
+    ["at 12", 12, 0],
+    ["at 5.30", 5, 30],
+    ["at 11:45", 11, 45],
+    ["half past three", 3, 30],
+    ["twenty five past eleven", 11, 25]
+  ];
+  const frames: readonly ((said: string) => string)[] = [
+    (said) => `calls ${said}`,
+    (said) => `who rang her ${said}?`,
+    (said) => `the meeting ${said}, who joined`
+  ];
+  const both = (day: string, hour: number, minute: number): string[] =>
+    [hour % 12, (hour % 12) + 12].map((clock) =>
+      minuteSpan(
+        `${day} ${String(clock).padStart(2, "0")}:${String(minute).padStart(2, "0")}`
+      )
+    );
+
+  it("with no day, on today, or on the day in view when it is one day", () => {
+    const oneDay = {
+      start: "2026-12-02T23:00:00.000Z",
+      end: "2026-12-03T22:59:59.999Z"
+    };
+    for (const at of CLOCKS)
+      forms.forEach(([said, hour, minute], index) => {
+        const text = frames[index % frames.length](said);
+        expect([text, offered(text, at)]).toEqual([
+          text,
+          both(dayOf(at, 0), hour, minute)
+        ]);
+        expect([text, offered(text, at, oneDay)]).toEqual([
+          text,
+          both("2026-12-03", hour, minute)
+        ]);
+      });
+  });
+
+  it("with a day, on that day", () => {
+    forms.forEach(([said, hour, minute], index) => {
+      const text = frames[index % frames.length](`${said} yesterday`);
+      expect([text, offered(text, MONDAY)]).toEqual([
+        text,
+        both(dayOf(MONDAY, -1), hour, minute)
+      ]);
+    });
+  });
+
+  it("a range whose end hour is not after its start runs on", () => {
+    const yesterday = dayOf(MONDAY, -1);
+    const today = dayOf(MONDAY, 0);
+    expect(offered("calls between 10 and 12 yesterday", MONDAY)).toEqual([
+      span(`${yesterday} 10:00`, `${yesterday} 12:00`, "minute"),
+      span(`${yesterday} 22:00`, `${today} 00:00`, "minute")
+    ]);
+    expect(offered("calls between 11 and 1 yesterday", MONDAY)).toEqual([
+      span(`${yesterday} 11:00`, `${yesterday} 13:00`, "minute"),
+      span(`${yesterday} 23:00`, `${today} 01:00`, "minute")
+    ]);
+    expect(offered("calls between 9 and 11 yesterday", MONDAY)).toEqual([
+      span(`${yesterday} 09:00`, `${yesterday} 11:00`, "minute"),
+      span(`${yesterday} 21:00`, `${yesterday} 23:00`, "minute")
+    ]);
+  });
+});
