@@ -862,6 +862,11 @@ export function normaliseDateWords(source: Rewritten): Rewritten {
       ? sureClock(String(hour), String(minute).padStart(2, "0"))
       : undefined;
   });
+  result = rewrite(result, SPOKEN_RANGE_START, (match) =>
+    /^(?:five|ten)$/i.test(match[0]) && /^to$/i.test(match.groups?.join ?? "")
+      ? undefined
+      : String(hourOf(match[0].toLowerCase()))
+  );
   result = rewrite(result, CLOCK_WORDS, (match) => {
     const groups = match.groups ?? {};
     const hourRaw = (
@@ -1004,6 +1009,11 @@ const SPOKEN_MINUTE =
 /** "At twenty two forty", "oh three forty five": the 24-hour clock said in words. */
 const SPOKEN_24H = regExp(
   `(?:(?<=\\bat\\s+)(?<h>${OH_HOUR}|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty(?:[\\s-](?:one|two|three))?)|\\b(?<h0>${OH_HOUR}))\\s+(?<m>${SPOKEN_MINUTE})(?![\\w-])(?!\\s*(?:minutes?|mins?|seconds?|secs?|hours?|days?|weeks?|months?|years?|people|calls?|messages?|texts?|times?|records?|percent)\\b)(?!\\s+(?:past|after|to|before)\\s+(?:${HOUR_WORD}|\\d|noon|midnight)\\b)`,
+  "i"
+);
+/** The first hour of a range said in words that ends at an o'clock hour. */
+const SPOKEN_RANGE_START = regExp(
+  `(?<=\\b(?:from|between)\\s+)${HOUR_WORD}(?=\\s*(?<join>to|and|until|till|-|–)\\s*(?:${HOUR_WORD}|\\d{1,2})\\s+o['’]?clock\\b)`,
   "i"
 );
 const CLOCK_WORDS = regExp(

@@ -1072,3 +1072,77 @@ describe("The nth or last weekday of a quarter or another period is that day", (
     expect(misread(cases)).toEqual([]);
   });
 });
+
+describe("A range of hours with o'clock and no day offers both readings", () => {
+  /** The options of a question as local start, end and precision. */
+  const offered = (text: string, at: At, inView?: At["inView"]): string[] => {
+    const reading = readText(text, ZONE, at.clock, inView ?? at.inView);
+    if (reading?.kind !== "question" || reading.reason !== "bare-hour")
+      return [`not asked: ${shown(text, at)}`];
+    return reading.options.map(
+      (option) => `${option.start} ${option.end} ${option.precision}`
+    );
+  };
+  const ranges: readonly (readonly [string, number, number])[] = [
+    ["from 9 to 11 o'clock", 9, 11],
+    ["between 9 and 11 o'clock", 9, 11],
+    ["from 9 o'clock to 11 o'clock", 9, 11],
+    ["from 2 o'clock to 4", 2, 4],
+    ["between one and two o'clock", 1, 2],
+    ["from nine to eleven o'clock", 9, 11],
+    ["from 10 to 12 o'clock", 10, 12]
+  ];
+  const frames: readonly ((said: string) => string)[] = [
+    (said) => `calls ${said}`,
+    (said) => said,
+    (said) => `who rang her ${said}?`,
+    (said) => `${said}, who joined the meeting`
+  ];
+  const at = (day: string, hour: number): string =>
+    moment.tz(day, ZONE).add(hour, "hours").format("YYYY-MM-DD HH:mm");
+  const both = (day: string, from: number, to: number): string[] => {
+    const end = to % 12 <= from % 12 ? (to % 12) + 12 : to % 12;
+    return [0, 12].map((shift) =>
+      span(at(day, (from % 12) + shift), at(day, end + shift), "minute")
+    );
+  };
+
+  it("with no day, on today or on the day in view when it is one day", () => {
+    const oneDay = {
+      start: "2026-12-02T23:00:00.000Z",
+      end: "2026-12-03T22:59:59.999Z"
+    };
+    for (const clock of CLOCKS)
+      ranges.forEach(([said, from, to], index) => {
+        const text = frames[index % frames.length](said);
+        expect([text, offered(text, clock)]).toEqual([
+          text,
+          both(dayOf(clock, 0), from, to)
+        ]);
+        expect([text, offered(text, clock, oneDay)]).toEqual([
+          text,
+          both("2026-12-03", from, to)
+        ]);
+      });
+  });
+
+  it("with a day, on that day", () => {
+    ranges.forEach(([said, from, to], index) => {
+      const text = frames[index % frames.length](`${said} yesterday`);
+      expect([text, offered(text, MONDAY)]).toEqual([
+        text,
+        both(dayOf(MONDAY, -1), from, to)
+      ]);
+    });
+  });
+
+  it("without o'clock or a day, hours may count things and are no date", () => {
+    const cases = [
+      "calls from 9 to 11",
+      "from 9 to 11",
+      "pages between 10 and 12",
+      "seats from 2 to 4 please"
+    ].map((text) => [text, "none"] as const);
+    expect(misread(cases)).toEqual([]);
+  });
+});

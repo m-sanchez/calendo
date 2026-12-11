@@ -781,6 +781,10 @@ interface Context {
   readonly depth?: number;
 }
 
+/** O'clock typed in a range that reading the hours dropped: "from 9 to 11 o'clock". */
+const TYPED_CLOCK_RANGE_RE =
+  /^(?:\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s*(?:o['’]?clock\b|(?:to|and|until|till|through|thru|-|–)\s*(?:\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s*o['’]?clock\b)/i;
+
 const SURE_HOUR_RE = /(?:^|[^\d:.])(?:0\d|1[3-9]|2[0-3])[:h]\d{2}/;
 
 const CONTAINING = "(?:containing|(?:that|which)\\s+contains)";
@@ -5356,16 +5360,25 @@ const RULES: readonly Rule[] = [
   },
   {
     pattern: g(
-      `\\bat\\s+(\\d{1,2})(?:\\s*o['’]?clock)?(?![\\d:h.]|\\s*[ap]\\.?m)\\b|${B}(?:from|between)\\s+(\\d{1,2})${TO}(\\d{1,2})\\s*o['’]?clock\\b`
+      `\\bat\\s+(\\d{1,2})(?:\\s*o['’]?clock)?(?![\\d:h.]|\\s*[ap]\\.?m)\\b|${B}(?:from|between)\\s+(\\d{1,2})${TO}(\\d{1,2})(?<clock>\\s*o['’]?clock\\b)?(?![\\w:.])`
     ),
-    read: (match, _clause, ctx) =>
-      ask(
+    read: (match, _clause, ctx) => {
+      if (
+        !match[1] &&
+        !match.groups?.clock &&
+        !TYPED_CLOCK_RANGE_RE.test(
+          ctx.typedAfter?.(match.index + match[0].indexOf(match[2])) ?? ""
+        )
+      )
+        return undefined;
+      return ask(
         "bare-hour",
         bareHourChoices(
           match[1] ? [Number(match[1])] : [Number(match[2]), Number(match[3])],
           ` on ${dayText(dayInView(ctx) ?? ctx.today)}`
         )
-      )
+      );
+    }
   },
   {
     pattern: g(
