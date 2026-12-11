@@ -38,6 +38,10 @@ Calendo.js 0.2.1 fixes the 14 wrong dates above that were not conventions (the n
 
 This set is now a development set, because these fixes came from it. The 0.2.0 result above is the independent one; the numbers after 0.2.1 are not.
 
+## After 0.2.2
+
+Calendo.js 0.2.2 fixes more readings, several of them named after sentences of this set (the week and the month containing a day, minutes past midnight at the start of a day, two numeric dates it left silent), each as a rule in [RULES.md](../../RULES.md) with tests in its own wording. On this set it gets 1,302 right (86.8%), 7 wrong dates (0.5%), 191 needless questions (12.7%) and no silent answer, with no errors. The 7 wrong dates left are the same conventions.
+
 ## Run it yourself
 
 ```bash

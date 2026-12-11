@@ -2,6 +2,28 @@
 
 All notable changes to calendo are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.2.2 - 2026-12-11
+
+### Fixed
+
+Readings found wrong after 0.2.1, each fixed as a rule in RULES.md with generated tests:
+
+- A text in capitals reads as it does in small letters. "SHOW BRUNO DEVICE ACTIVITY JANUARY THROUGH JUNE 2025" asked from when and "CALLS FROM FEBRUARY TO APRIL 2026" read as April only, because a month before a capitalised word looked like a first name; a city before "time", "not" in a contrast, a verb that goes on and a label word before a number also matched only in small letters. In capitals a weekday or month is taken for a name only before a word no date rule uses ("SMS FROM SUNDAY BRIGHTWELL").
+- Minutes past or to midnight or noon are that minute: "five past midnight this morning" asked, and is 00:05 today; "five past midnight at the end of Friday" asked, and is 00:05 on Saturday; "at twenty five past midnight yesterday" read as 00:05 and "at twenty five to noon yesterday" as 11:55, because "at twenty five" was taken for 20:05; they are 00:25 and 11:35.
+- A date is never read without words that belong to it. "H1 2026 + Thursday TOTAL BY DEVICE PLEASE" read as H1 2026 and "fri 1may 2026 first thing first voicemail" as the whole day. A weekday joined to a date, before a named day or before a word in capitals is not a first name, and "first thing first" is the saying only when no noun follows. "A year earlier" after a date ("last week most a year earlier sales" read as last week), a named day before "Tokyo time", a month alone before a zone or a hedge ("calls june UTC"), a year before a zone ("on 3 May 2026 UTC" read as 20:26 UTC) and a label before a zone now read whole or ask, and so does a contrast whose part after "not" is another kind of period or has a year of its own; a decimal number after a contrast ("last week, not this week version 3.12.6") no longer makes it ask.
+- A bare hour with no day offers both readings: "at 5" asked with no options, and now offers 05:00 and 17:00 on the day in view when that is one day, otherwise today. With a day, 10, 11 and 12 offered one reading only ("at 11 yesterday" offered 23:00 alone) and "between 10 and 12 yesterday" offered 10:00 to 00:00 or 22:00 to 12:00; they offer both readings, and 10:00 to 12:00 or 22:00 to 00:00.
+- A length named after what lasts it reads from or to a day: "a 4 week course from 2 November" read as 2 November alone, and runs from 2 to 29 November; "a two-week trial to 30 November" ends on 30 November, and "the 5 day sale from Friday to his brother" keeps its five days.
+- The week, month, quarter or year containing a day is that whole unit: "the week containing the last day of September 2026" and "the month containing the first Monday of 2027" read nothing, because "containing" was taken for a search.
+- A numeric date keeps its year: "errors frm 7/7/26" read nothing, because a pair of the same number was taken for a ratio, and "train booking 01/06/27" read nothing, because a two-digit year did not count after a label noun. They read as 7 July 2026, and as a question between 1 June and 6 January 2027.
+- A year glued to a month inside a code is part of the code: "INV-2023feb" asked which dates "2023feb" meant, and is no date.
+- "A customer called Friday about the refund" read nothing; after called, a weekday followed by about, regarding, asking or to and a verb is the day someone phoned. "A customer called Friday" stays a name.
+
+On the fresh set, 0.2.2 reads 86.8% right with 0.5% wrong dates, 12.7% needless questions and no silent answer, where 0.2.1 read 83.8% right, 0.5% wrong dates, 15.3% needless questions and 0.4% silent. The seven wrong dates left are the conventions 0.2.1 kept.
+
+### Added
+
+- `basis` on every period: `explicit` when it was read as written, `relative` when it was counted from `now`, `inferred` when a part such as the year was filled in. A caller can now tell that "last week" was counted from now although its `rule` names the week start. The `rule` is unchanged, and so is every reading.
+
 ## 0.2.1 - 2026-12-10
 
 ### Fixed
