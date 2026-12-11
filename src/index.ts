@@ -78,6 +78,8 @@ export interface Period extends ExactPeriod {
   readonly kind: "period";
   readonly text: string;
   readonly rule: string;
+  /** As written, counted from `now`, or with a part such as the year inferred. */
+  readonly basis: "explicit" | "relative" | "inferred";
 }
 
 export interface Suggestion {
@@ -193,7 +195,8 @@ function readingOf(
       kind: "period",
       ...exactPeriod(outcome.range),
       text: outcome.clause,
-      rule: outcome.range.normalisation ?? BASIS_RULE[outcome.range.basis]
+      rule: outcome.range.normalisation ?? BASIS_RULE[outcome.range.basis],
+      basis: outcome.range.basis
     };
   const suggestion = suggestionFor(outcome, read, now, timeZone);
   return {

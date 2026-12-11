@@ -97,7 +97,7 @@
     "period": {
       "allOf": [{ "$ref": "#/definitions/exactPeriod" }],
       "type": "object",
-      "required": ["kind", "text", "rule"],
+      "required": ["kind", "text", "rule", "basis"],
       "properties": {
         "kind": { "const": "period" },
         "start": true,
@@ -113,6 +113,11 @@
         "rule": {
           "type": "string",
           "description": "How the words were read, in plain words."
+        },
+        "basis": {
+          "type": "string",
+          "enum": ["explicit", "relative", "inferred"],
+          "description": "As written, counted from now, or with a part such as the year inferred."
         }
       },
       "additionalProperties": false

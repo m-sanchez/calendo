@@ -65,7 +65,8 @@ describe("the result", () => {
       precision: "day",
       label: "6 May 2026",
       text: "on 6 May 2026",
-      rule: "as written"
+      rule: "as written",
+      basis: "explicit"
     });
   });
 

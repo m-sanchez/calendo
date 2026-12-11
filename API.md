@@ -12,7 +12,8 @@ read("orders from 1 to 5 May 2026", {
 });
 // { kind: "period", start: "2026-04-30T22:00:00.000Z", end: "2026-05-05T22:00:00.000Z",
 //   local: { start: "2026-05-01T00:00:00+02:00", end: "2026-05-06T00:00:00+02:00", ... },
-//   precision: "day", text: "from 1 to 5 May 2026", rule: "as written", label: "1 May 2026 to 5 May 2026" }
+//   precision: "day", text: "from 1 to 5 May 2026", rule: "as written", basis: "explicit",
+//   label: "1 May 2026 to 5 May 2026" }
 
 read("the invoice on 03/04/2026", {
   now: new Date(),
@@ -67,6 +68,7 @@ interface Period {
   label: string; // "6 May 2026", "1 May 2026 to 5 May 2026"
   text: string; // the words that were read
   rule: string; // the convention used, for example "weeks start on Monday"
+  basis: "explicit" | "relative" | "inferred"; // as written, counted from now, or with a part such as the year inferred
   holidays?: Holiday[]; // the named days it was read from, if any
 }
 

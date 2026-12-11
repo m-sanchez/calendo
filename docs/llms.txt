@@ -8,7 +8,7 @@ Install with `npm install calendo` (CommonJS & ES module builds with TypeScript 
 
 `read(text, options)` takes English text plus `{ now, timeZone, context?, conventions?, maxLength? }` (`now` requires a `Date`, epoch ms, or ISO 8601 string with `Z`/offset; `maxLength` defaults to `10,000`) and returns one of three discriminated results (`Reading`):
 
-- `kind: "period"`: unambiguous reading with exclusive `end` (`start`, `end` in UTC, `local`, `precision`, `label`, `text`, `rule`, optional `holidays`)
+- `kind: "period"`: unambiguous reading with exclusive `end` (`start`, `end` in UTC, `local`, `precision`, `label`, `text`, `rule`, `basis` as `explicit`, `relative` or `inferred`, optional `holidays`)
 - `kind: "question"`: ambiguous or partial reading (`reason`, `words`, `text`, `options` as exact periods, optional `suggestion`)
 - `kind: "none"`: no date present in `text`
 

@@ -66,7 +66,7 @@ read("upgrade to version 4.2.1", options);
 // { kind: "none" }
 ```
 
-Every period has an exclusive `end`, comes in UTC with the local times alongside, and carries a `rule` that says in plain words how it was read.
+Every period has an exclusive `end`, comes in UTC with the local times alongside, and carries a `rule` that says in plain words how it was read, and a `basis` that says whether it was read as written (`explicit`), counted from `now` (`relative`) or with a part such as the year inferred (`inferred`).
 
 `now` is a `Date`, milliseconds since 1970, or an ISO 8601 string with `Z` or an offset; a string without one throws a `RangeError`, since it names a different instant in each zone. Text longer than `maxLength` (10,000 characters by default) throws a `CalendoError` with the code `input-too-long`, and a text that names more dates than one reading can cover throws one with the code `complexity-limit`; a text is never cut short or read in part.
 
