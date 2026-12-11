@@ -525,7 +525,7 @@ const PAIRED_WORD =
 function people(text: string): string {
   let masked = text;
   const named = (word: string): boolean =>
-    !PART_NAME.test(word) || /^\p{Lu}/u.test(word);
+    !PART_NAME.test(word) || /^\p{Lu}\p{Ll}/u.test(word);
   const clauseOf = (at: number): string => {
     const before = text.slice(0, at);
     const cuts = [...before.matchAll(/[;?!]|\.(?=\s)/g)];
@@ -567,7 +567,7 @@ function people(text: string): string {
   )) {
     const end = match.index + match[0].length;
     if (!named(match[1])) continue;
-    const ahead = /^\s+to\s+(\p{L}+)/u.exec(text.slice(end));
+    const ahead = /^\s+to\s+(\p{L}+)/iu.exec(text.slice(end));
     if (
       ahead &&
       (forms().timeAt.test(ahead[1]) ||
@@ -666,7 +666,7 @@ const TITLE_AT = regExp(
 const SMALL_SPLIT = regExp(`(\\s+(?:${SMALL_WORD}\\s+)+)`, "u");
 const SMALL_END = regExp(`(?:\\s+${SMALL_WORD})*\\s*$`, "u");
 const OF_BETWEEN = /^\s+(?:(?:the|an?)\s+)*of\s+(?:(?:the|an?)\s+)*$/;
-const WORD_AT = /^(?:the\s+)?[\p{L}\p{N}'’-]+/u;
+const WORD_AT = /^(?:the\s+)?[\p{L}\p{N}'’-]+/iu;
 const PROPER_WORD = regExp(`^(?:${MONTH}|${WD})$`, "i");
 const ZONE_WORD = regExp(`^(?:${ZONE_ABBREVIATION})$`, "i");
 

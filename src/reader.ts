@@ -43,10 +43,13 @@ import {
   NAMING_VERB,
   NUMBER_WORD,
   ORDINAL_THING,
+  ORDINAL_WORDS,
   PAIR_NOUN,
+  TEN_WORDS,
   TIME_AHEAD,
   READ_ZONE,
   SHOWING_VERB,
+  UNIT_WORDS,
   WD,
   ZONE_ABBREVIATION,
   ZONE_OFFSETS,
@@ -237,6 +240,8 @@ const E = "(?![\\w/]|:\\S)";
 /** Things a number counts: a year-like number before one of them is a count. */
 const COUNTED_NOUN =
   "(?:calls?|sms|messages?|texts?|contacts?|records?|events?|times?|minutes?|hours?|seconds?|days?|people|persons?|numbers?|targets?|locations?|devices?|sims?|handsets?|phones?|photos?|pictures?|files?|e-?mails?|pings?|logins?|sessions?|entries|results?|rows?|items?|euros?|dollars?|pounds?|dirhams?|km|miles?|met(?:er|re)s?|bytes?|mb|gb|steps?|points?|units?|percent)\\b";
+const LABEL_WORD =
+  "(?:named|(?<=\\b(?:file|contact|someone|somebody|person|thing|group|chat|folder|document|app|account|channel|one|is|was|alarm|note|reminder|event|playlist|album|song|tag|list|ringtone|shortcut|page)\\s+)called|saved\\s+as|label(?:led)?|labelled|file|ref(?:erence)?|case|part|version|alias|serial(?:s+(?:no.?|number))?|model|sku|ticket(?:\\s+id)?|id|account|acct|parcel|imei|imsi|msisdn|number)";
 /** A unit followed by a word that shifts a date is a length, not a rate. */
 const NOT_SHIFTED = `(?!\\s+(?:ago|back|hence|(?:earlier|later)(?!\\s+(?:this|last|that|today|yesterday|than)\\b|\\s+(?:in|on)\\s+(?:the\\s+)?(?:\\d|${WD}\\b|${MONTH}(?![\\w]))))\\b)`;
 
@@ -262,7 +267,14 @@ const NOT_DATES = [
   /(?<!\b(?:and|for|hours?|hrs?|last|past|next|first|final)\s+)\b\d+(?:\.\d+)?\s*(?:seconds?|secs?|minutes?|mins?|hours?|hrs?)\s+(?:long|calls?|or\s+(?:more|longer|less))\b/gi,
   /\b(?:lasting|lasted)\s+\d+(?:\.\d+)?\s*(?:seconds?|secs?|minutes?|mins?|hours?|hrs?)\b/gi,
   /(?<![^\s"'])[^\s"']+\.(?:wav|mp3|m4a|mp4|mov|csv|pdf|xlsx?|docx?|txt|jpe?g|png|gif|apk|zip|json|log|html?)\b/gi,
-  /\b(?:named|(?<=\b(?:file|contact|someone|somebody|person|thing|group|chat|folder|document|app|account|channel|one|is|was|alarm|note|reminder|event|playlist|album|song|tag|list|ringtone|shortcut|page)\s+)called|saved\s+as|label(?:led)?|labelled|file|ref(?:erence)?|case|part|version|alias|serial(?:s+(?:no.?|number))?|model|sku|ticket(?:\s+id)?|id|account|acct|parcel|imei|imsi|msisdn|number)\s*(?:is\s+)?[#:]?\s*(?:"[^"]*"|[+\w./-]*\d[+\w./-]*|[A-Z][\w-]*(?:\s+[A-Z0-9][\w-]*)*)/g,
+  regExp(
+    `\\b${LABEL_WORD}\\s*(?:is\\s+)?[#:]?\\s*(?:"[^"]*"|[+\\w./-]*\\d[+\\w./-]*|[A-Z][\\w-]*(?:\\s+[A-Z0-9][\\w-]*)*)`,
+    "g"
+  ),
+  regExp(
+    `\\b${LABEL_WORD}\\s*(?:is\\s+)?[#:]?\\s*(?:"[^"]*"|[+\\w./-]*\\d[+\\w./-]*)`,
+    "gi"
+  ),
   /\b(?:named|saved\s+as|alias|(?<=\b(?:file|contact|someone|somebody|person|thing|group|chat|folder|document|app|account|channel|one|is|was|alarm|note|reminder|event|playlist|album|song|tag|list|ringtone|shortcut|page)\s+)called)\s+[A-Za-z]+(?:\s+\d{2,4}\b)?/gi,
   /\b(?:duration|length|talk\s+time|longer\s+than|shorter\s+than|more\s+than|less\s+than)\s+(?:of\s+)?\d{1,2}:\d{2}(?::\d{2})?\b/gi,
   /\b\d{1,2}:\d{2}(?::\d{2})?\s+(?:of\s+(?:talk|call|air)|long\b|minutes?\b)/gi,
@@ -635,6 +647,12 @@ const NAME_STOP = new Set([
   ..."of the a an and or to from at on in for with by who what which when where why how did does do was were is are has have had any all calls call sms texts text messages message please pls ago onwards onward last this next week weekend month year day morning afternoon evening night two three four five first second third fourth final only too again am pm noon midnight zulu local".split(
     " "
   ),
+  ..."through thru till til until up immediately directly following preceding prior every each between inclusive exclusive hundred thousand".split(
+    " "
+  ),
+  ...UNIT_WORDS,
+  ...TEN_WORDS.filter(Boolean),
+  ...Object.keys(ORDINAL_WORDS),
   ...Object.keys(ZONE_OFFSETS),
   ...AMBIGUOUS_ZONES
 ]);
@@ -658,7 +676,7 @@ function maskNames(text: string): string {
       if (named.some(([from, to]) => from <= offset && offset < to))
         return found;
       if (
-        /^\s+(?:\p{Lu}[\p{L}'’]+\s+){1,2}time\b/u.test(
+        /^\s+(?:\p{L}[\p{L}'’]+\s+){1,2}time\b/iu.test(
           text.slice(offset + found.length)
         )
       )
@@ -1175,7 +1193,7 @@ const offsetWords = (minutes: number): string => {
 function namedZones(source: Rewritten): Rewritten {
   const cities = rewrite(
     source,
-    /(?<!\p{L})((?:\p{L}+[ _]+){0,2}\p{L}+)\s+time(?:\s*zone)?\b/u,
+    /(?<!\p{L})((?:\p{L}+[ _]+){0,2}\p{L}+)\s+time(?:\s*zone)?\b/iu,
     (match) => {
       const words = match[1].split(/[ _]+/);
       for (let take = Math.min(3, words.length); take >= 1; take--) {
@@ -2082,7 +2100,9 @@ const ONE_RECORD_RE = regExp(
 );
 
 const STATE_BEFORE_RE =
-  /\b(?:he|she|they|it|we|i|you|who|\p{Lu}\p{Ll}+)\s+(?:had|has|kept|keeps|owned|owns|carried|carries)\b|\b(?:was|were|is|are|been|be)\s+\p{Ll}+ing\b/u;
+  /\b(?:(?:he|she|they|it|we|i|you|who)\s+(?:had|has|kept|keeps|owned|owns|carried|carries)|(?:was|were|is|are|been|be)\s+\p{L}+ing)\b/iu;
+const NAMED_STATE_BEFORE_RE =
+  /\b\p{Lu}\p{Ll}+\s+(?:had|has|kept|keeps|owned|owns|carried|carries)\b/u;
 
 /** "From" a period: the records of it, a start that goes on, or unclear. */
 function fromRole(before: string, after: string): FromRole {
@@ -2090,7 +2110,8 @@ function fromRole(before: string, after: string): FromRole {
   const clause = before.split(/[.;?!]/).pop() ?? "";
   if (
     /\b(?:starting|beginning|effective|counting)\s*$/i.test(clause) ||
-    STATE_BEFORE_RE.test(clause)
+    STATE_BEFORE_RE.test(clause) ||
+    NAMED_STATE_BEFORE_RE.test(clause)
   )
     return "ongoing";
   return /[\p{L}\p{N}'’)]\s*$/u.test(clause) &&
@@ -6731,7 +6752,7 @@ function asTyped(
 }
 
 const CONTRAST_RE =
-  /^(.*?\S)\s*,\s*(?:but\s+)?not\s+([^,;.?!]+?)\s*([,;.?!].*)?$/s;
+  /^(.*?\S)\s*,\s*(?:but\s+)?not\s+([^,;.?!]+?)\s*([,;.?!].*)?$/is;
 
 /** Work composed forms may do in one read, many times what a sentence needs. */
 const ANCHOR_LIMIT = 1_500;

@@ -76,7 +76,13 @@ carries the rule it used in `rule`, so the reading can be shown and corrected.
 
 ## How people type (applies to every row)
 
-- Letter case and missing punctuation never matter.
+- Letter case and missing punctuation never matter. A text in capitals reads as
+  it does in small letters: "SHOW BRUNO DEVICE ACTIVITY JANUARY THROUGH JUNE
+  2025" is January to June 2025, and every time word, month, weekday, joining
+  word, zone and city reads in capitals ("FROM FEBRUARY TO APRIL 2026", "AT 3
+  PM YESTERDAY SYDNEY TIME", "LAST WEEK, NOT THIS WEEK"). Capitals there mark
+  no name, except that a weekday or month right before a word no date rule
+  uses may be one, as in "SMS FROM SUNDAY BRIGHTWELL".
 - Glued tokens are split when the pieces are a date: "3may", "may3", "3may2026",
   "nov2025", "3days ago", "last7days", "lastweekend", "yesterday2pm",
   "14h30yesterday". A date word split by a space is joined: "yester day", "tod ay".
