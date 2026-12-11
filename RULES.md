@@ -100,7 +100,9 @@ carries the rule it used in `rule`, so the reading can be shown and corrected.
 - A year glued to a month, before or after it, with nothing or a hyphen, slash or
   dot between them, is that month: "2023feb", "feb2023", "2023-feb", "feb-2023",
   "2025/nov". A day glued after the month makes it that day: "2026dec3",
-  "2026-dec-25", "2026jun1-2026jun7".
+  "2026-dec-25", "2026jun1-2026jun7". Inside a code, after letters and a hyphen or
+  an underscore or glued to letters ("INV-2023feb", "SKU-2024mar-07",
+  "PO2023FEB"), it is part of the code and never a date.
 - Abbreviations read as the full word: wk, wks, yr, yrs, mth, mths, mo, mos, qtr,
   hr, hrs, h, min, mins, sec, secs; mon, tue, tues, wed, weds, thu, thur, thurs,
   fri, sat, sun; jan to dec with or without a full stop; yday, tday, 2day, 2moro,

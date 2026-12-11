@@ -91,7 +91,7 @@ const MONTH_SHORT = "jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec";
 const MONTH_WORDS = `${MONTH_NAMES}|${MONTH_SHORT}`;
 const GLUE_MONTH = `(?:${MONTH_WORDS})`;
 const YEAR_GLUED_RE = regExp(
-  `(?<![\\w/.:])(?:(?<year>(?:19|20)\\d{2})(?<join>[-/.]?)(?<month>${GLUE_MONTH})(?:\\k<join>(?<day>\\d{1,2})(?:st|nd|rd|th)?)?|(?<first>${GLUE_MONTH})[-/.](?<then>(?:19|20)\\d{2})(?![-/.]\\d))(?![a-z\\d])`,
+  `(?<![\\w/.:])(?<!\\p{L}[-_])(?:(?<year>(?:19|20)\\d{2})(?<join>[-/.]?)(?<month>${GLUE_MONTH})(?:\\k<join>(?<day>\\d{1,2})(?:st|nd|rd|th)?)?|(?<first>${GLUE_MONTH})[-/.](?<then>(?:19|20)\\d{2})(?![-/.]\\d))(?![a-z\\d])`,
   "i"
 );
 const UNIT =

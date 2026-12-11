@@ -827,3 +827,46 @@ describe("A numeric date is never taken for a ratio or a label when it has a yea
     expect(misread(cases)).toEqual([]);
   });
 });
+
+describe("A year glued to a month inside a code is part of the code", () => {
+  it("after letters and a hyphen or an underscore, or glued to letters", () => {
+    const codes = [
+      "INV-2023feb",
+      "SKU-2024mar",
+      "ORD_2025nov",
+      "INV-2023feb-07",
+      "INV-feb2023",
+      "PO2023FEB",
+      "batch-2026dec3a"
+    ];
+    const frames: readonly ((code: string) => string)[] = [
+      (code) => code,
+      (code) => `show ${code}`,
+      (code) => `which customer paid ${code}?`,
+      (code) => `${code}: refund status`
+    ];
+    const dated: readonly ((code: string) => string)[] = [
+      (code) => `show ${code} last week`,
+      (code) => `which customer paid ${code} last week?`
+    ];
+    const cases = codes.flatMap((code, index) => [
+      [frames[index % frames.length](code), "none"] as const,
+      [
+        dated[index % dated.length](code),
+        span("2026-11-30", "2026-12-07", "week")
+      ] as const
+    ]);
+    expect(misread(cases)).toEqual([]);
+  });
+
+  it("a year and a month glued with nothing else around them stay that month", () => {
+    const cases = [
+      ["orders 2023feb", span("2023-02-01", "2023-03-01", "month")],
+      ["sales feb-2023", span("2023-02-01", "2023-03-01", "month")],
+      ["in 2023-feb", span("2023-02-01", "2023-03-01", "month")],
+      ["invoices from 2026dec3", span("2026-12-03", "2026-12-04", "day")],
+      ["2026jun1-2026jun7", span("2026-06-01", "2026-06-08", "day")]
+    ] as const;
+    expect(misread(cases)).toEqual([]);
+  });
+});
