@@ -1146,3 +1146,57 @@ describe("A range of hours with o'clock and no day offers both readings", () => 
     expect(misread(cases)).toEqual([]);
   });
 });
+
+describe("A year said with thousand after a day word is a year, not a time", () => {
+  const days = [
+    "today",
+    "yesterday",
+    "tomorrow",
+    "on Friday",
+    "on monday night"
+  ];
+  const years: readonly (readonly [string, string])[] = [
+    ["two thousand and five", "2005"],
+    ["two thousand five", "2005"],
+    ["two thousand and twenty six", "2026"],
+    ["two thousand twenty-four", "2024"]
+  ];
+  const frames: readonly ((said: string) => string)[] = [
+    (said) => `calls ${said}`,
+    (said) => `what did she send ${said}?`,
+    (said) => `${said}: the messages`
+  ];
+
+  it("reads as the same words with in and the year in digits", () => {
+    for (const at of CLOCKS) {
+      const cases = days.flatMap((day, index) =>
+        years.map(([spoken, digits], turn) => {
+          const frame = frames[(index + turn) % frames.length];
+          return [
+            frame(`${day} ${spoken}`),
+            shown(frame(`${day} in ${digits}`), at)
+          ] as const;
+        })
+      );
+      expect(misread(cases, at)).toEqual([]);
+      expect(
+        cases.filter(([text]) => / minute$/.test(shown(text, at)))
+      ).toEqual([]);
+    }
+  });
+
+  it("a year after a month or alone, and a 24-hour time, stay as they were", () => {
+    const friday = lastWeekday(MONDAY, 5);
+    const cases = [
+      [
+        "on 3 May two thousand and five",
+        span("2005-05-03", "2005-05-04", "day")
+      ],
+      ["in two thousand and five", span("2005-01-01", "2006-01-01", "year")],
+      ["calls today 1430", minuteSpan(`${dayOf(MONDAY, 0)} 14:30`)],
+      ["calls on Friday 1430", minuteSpan(`${friday} 14:30`)],
+      ["calls today twenty oh five", minuteSpan(`${dayOf(MONDAY, 0)} 20:05`)]
+    ] as const;
+    expect(misread(cases)).toEqual([]);
+  });
+});

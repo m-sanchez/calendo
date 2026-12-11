@@ -113,6 +113,9 @@ carries the rule it used in `rule`, so the reading can be shown and corrected.
 - Spoken numbers, years and clock times read as digits: "July fourth twenty
   nineteen", "two thousand and twenty-four", "half past ten in the morning",
   "eleven oh one last night", "eighteen hundred hours", "three thirty pee em".
+  Four digits right after a day word are a 24-hour time ("today 1430"), but a
+  year said with thousand there stays a year: "today two thousand and five"
+  reads as "today in 2005" does, and asks which is meant.
 - One wrong, missing, extra or swapped letter in a date word is corrected when
   only one date word is that close and the corrected words form a date: "last
   wek", "yesterdy", "3 novmber 2026", "tommorow", "lsat week", "3 dys ago". A word

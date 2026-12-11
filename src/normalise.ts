@@ -627,6 +627,11 @@ function spokenYears(source: Rewritten): Rewritten {
       return undefined;
     if (/^two\s+thousand$/i.test(match[0]) && /^\s+and\b/i.test(after))
       return undefined;
+    if (
+      /\bthousand\b/i.test(match[0]) &&
+      DAY_WORD_BEFORE_RE.test(source.text.slice(0, match.index))
+    )
+      return `in ${year}`;
     const sure =
       /^two\s+thousand\s+\S|^(?:nineteen|twenty)[\s-](?:oh\b|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)/i.test(
         match[0]
@@ -1044,6 +1049,11 @@ const CLOCK_PREPOSITION =
 
 const WEEKDAY_WORD =
   "(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tues?|wed|thu(?:rs?)?|fri|sat|sun)";
+/** After these, four digits are a 24-hour time, so a spoken year needs "in". */
+const DAY_WORD_BEFORE_RE = regExp(
+  `\\b(?:${WEEKDAY_WORD}|today|yesterday|tomorrow|tonight|night)\\s+$`,
+  "i"
+);
 const PART_RE = regExp(
   `\\b(?:(?:in|during|on)\\s+the\\s+|at\\s+(?=night\\b))?(?:(?<lead>this|last|yesterday|tomorrow|today|that\\s+same|that|the\\s+following|the\\s+next|(?:(?:last|this|next)\\s+)?${WEEKDAY_WORD})\\s+)?(?<part>morning|afternoon|evening|night)(?<tail>,?\\s+(?:of\\s+)?(?:last|this|next)\\s+week)?\\b|\\b(?<tonight>tonight)\\b`,
   "gi"
