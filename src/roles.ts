@@ -372,7 +372,7 @@ function thingNames(text: string): string {
 }
 
 /** Capitals mark a name in sentence case; in title case only a place noun does. */
-function sentenceCase(text: string): boolean {
+export function sentenceCase(text: string): boolean {
   if (!/\p{Ll}/u.test(text)) return false;
   if (/^[^\p{L}]*\p{Ll}/u.test(text)) return true;
   const later = (text.match(/\p{L}[\p{L}'’]*/gu) ?? [])
@@ -390,6 +390,7 @@ const NOT_A_NAME = regExp(
   `^(?:${FUNCTION_WORD}|${ZONE_ABBREVIATION}|${[...UNIT_WORDS, ...TEN_WORDS.filter(Boolean), ...Object.keys(ORDINAL_WORDS)].join("|")}|hundred|thousand|ago|hence|plus|minus|ending|starting|onwards?|earlier|later|last|this|next|past|previous|every|each|coming|following|preceding|final|calls?|texts?|sms|messages?|records?|data|logs?|pings?|activity|show|list|find|give|get|pull|check|tell|search|map|count|display|export|please|pls|thanks|ok|okay|yes|no|local|time|times|zone|morning|afternoon|evening|night|day|eve)$`,
   "i"
 );
+const RELATIVE_WORD_BEFORE = /\b(?:last|this|next|past|previous|coming)\s+$/i;
 const TEMPORAL_BEFORE =
   /\b(?:on|at|in|during|since|until|till|before|after|by|from|through|throughout|over|around|for|of|to|last|this|next|every|each)\s+$/i;
 
@@ -409,7 +410,11 @@ function capitalNames(text: string): string {
     if (/^\s+time\b/i.test(after.slice(name.length))) continue;
     const before = text.slice(0, match.index);
     const named = thing.test(name);
-    if (titled && (!named || VERB_NOUN.test(name))) continue;
+    if (
+      titled &&
+      (!named || VERB_NOUN.test(name) || RELATIVE_WORD_BEFORE.test(before))
+    )
+      continue;
     if (
       named &&
       VERB_NOUN.test(name) &&
@@ -535,6 +540,13 @@ const RANGE_WORD_BEFORE = regExp(
 );
 
 const PART_NAME = /^(?:dawn|dusk|noon|summer|autumn|winter|eve)$/i;
+const MINUTES = `(?:\\d{1,2}|(?:a\\s+)?quarter|half|${NUMBER_WORD})(?:\\s+minutes?)?`;
+/** "Five to Noon" is a clock time, not a message to someone named Noon. */
+const MINUTES_BEFORE = regExp(`\\b${MINUTES}\\s+$`, "i");
+const CLOCK_WORD_BEFORE = regExp(
+  `\\b${MINUTES}\\s+(?:to|till|past|after|before)\\s+$`,
+  "i"
+);
 const LASTING_BEFORE = regExp(`\\b${LASTING_THING}\\s+$`, "i");
 /** Weekdays stay times beside a name: "for Otso and Friday". */
 const PAIRED_WORD =
@@ -560,6 +572,8 @@ function people(text: string): string {
     if (!named(match[1])) continue;
     if (DATE_PART_AHEAD.test(text.slice(end))) continue;
     if (RANGE_WORD_BEFORE.test(before)) continue;
+    if (/^(?:noon|midnight)$/i.test(match[1]) && MINUTES_BEFORE.test(before))
+      continue;
     if (!COMMUNICATION.test(clauseOf(match.index))) continue;
     mark(match.index, end);
   }
@@ -627,6 +641,7 @@ function people(text: string): string {
     )) {
       const before = text.slice(0, match.index);
       if (!before.trim() || /[.?!]\s*$/.test(before)) continue;
+      if (CLOCK_WORD_BEFORE.test(before)) continue;
       if (inNamedDay(text, match.index, match.index + match[0].length - 1))
         continue;
       if (

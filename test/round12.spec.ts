@@ -1203,3 +1203,71 @@ describe("A year said with thousand after a day word is a year, not a time", () 
     expect(misread(cases)).toEqual([]);
   });
 });
+
+describe("A text in title case reads as it does in small letters", () => {
+  const SMALL = /^(?:a|an|the|and|or|of|in|on|at|to|for|by|from|with)$/;
+  const TITLED: readonly ((text: string) => string)[] = [
+    (text) =>
+      text.replace(
+        /(?<![\p{L}\p{N}])\p{L}[\p{L}'’]*/gu,
+        (word) => word[0].toUpperCase() + word.slice(1)
+      ),
+    (text) =>
+      text.replace(/(?<![\p{L}\p{N}])\p{L}[\p{L}'’]*/gu, (word, at: number) =>
+        at > 0 && SMALL.test(word)
+          ? word
+          : word[0].toUpperCase() + word.slice(1)
+      )
+  ];
+  const sentences = [
+    "calls at five to noon yesterday",
+    "texts at a quarter to midnight on friday",
+    "check support messages from twenty five past eleven until five to noon this morning",
+    "last wk sales total??",
+    "calls from the second tuesday of last month through the friday that follows",
+    "arond march she changed phones right?",
+    "who called at half past noon yesterday",
+    "calls from 9 to 11 o'clock",
+    "calls at ten to midnight on friday",
+    "logins from monday to wednesday last week",
+    "the first tuesday of q4 2026",
+    "sms at 5 to noon on 3 march"
+  ];
+
+  it("with every word or every long word capitalised", () => {
+    for (const at of CLOCKS) {
+      const cases = sentences.flatMap((text) =>
+        TITLED.map((titled) => [titled(text), shown(text, at)] as const)
+      );
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+
+  it("after minutes, a capitalised noon or midnight is a clock word", () => {
+    const yesterday = dayOf(MONDAY, -1);
+    const cases = [
+      ["calls at five to Noon yesterday", minuteSpan(`${yesterday} 11:55`)],
+      ["calls at half past Noon yesterday", minuteSpan(`${yesterday} 12:30`)],
+      ["Five To Noon", "ask clock-day"]
+    ] as const;
+    expect(misread(cases)).toEqual([]);
+  });
+
+  it("a word that may be a name reads as in the typed sentence", () => {
+    const cases = [
+      ["Who Put Sunday Under Favourites?", "none"],
+      [
+        "Find Invoices From The Supplier Registered As Sunday Trading Limited.",
+        "none"
+      ],
+      ["Which Orders Include The Paint Colour September Mist?", "none"],
+      ["Sms From Sunday Brightwell", "none"],
+      ["Is 3rd March Avenue In His Saved Places?", "none"],
+      [
+        "Texts To Noon Yesterday",
+        span(dayOf(MONDAY, -1), dayOf(MONDAY, 0), "day")
+      ]
+    ] as const;
+    expect(misread(cases)).toEqual([]);
+  });
+});

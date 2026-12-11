@@ -93,7 +93,13 @@ carries the rule it used in `rule`, so the reading can be shown and corrected.
   word, zone and city reads in capitals ("FROM FEBRUARY TO APRIL 2026", "AT 3
   PM YESTERDAY SYDNEY TIME", "LAST WEEK, NOT THIS WEEK"). Capitals there mark
   no name, except that a weekday or month right before a word no date rule
-  uses may be one, as in "SMS FROM SUNDAY BRIGHTWELL".
+  uses may be one, as in "SMS FROM SUNDAY BRIGHTWELL". A text in title case,
+  every word or every long word capitalised, reads the same way: capitals on a
+  clock, joining or time word mark no name ("Calls At Five To Noon Yesterday"
+  is 11:55 yesterday, "Last Wk Sales Total" is last week), while a word that may
+  be a name reads as it does in the typed sentence ("Who Put Sunday Under
+  Favourites?" has no date). After minutes, noon and midnight are clock words
+  in any lettering: "five to Noon".
 - Glued tokens are split when the pieces are a date: "3may", "may3", "3may2026",
   "nov2025", "3days ago", "last7days", "lastweekend", "yesterday2pm",
   "14h30yesterday". A date word split by a space is joined: "yester day", "tod ay".

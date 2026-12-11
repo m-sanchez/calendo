@@ -17,7 +17,7 @@ import {
   type Rewritten
 } from "./normalise";
 import { compose, type ComposeHost, type Span } from "./compose";
-import { maskRoles } from "./roles";
+import { maskRoles, sentenceCase } from "./roles";
 import {
   strayTimeWords,
   unaccountedSpan,
@@ -333,7 +333,10 @@ const NOT_DATES = [
   /\b(?:with\s+(?:the\s+)?title|subject(?:\s+line)?(?:\s+(?:is|reads|says))?|heading|caption)\s*:?\s*(?:(?:re|fwd?)\s*:\s*)?["']?[\w']+/gi,
   /\b(?:reads?|literally\s+(?:says?|said)|the\s+word)\s+["']?[\w']+["']?(?=\s+(?:in\s+(?:capitals|caps|full)|with\s+the|as\s+an?\b|spelled|written))/gi,
   /\b(?:uses?|used)\s+[\w']+(?=\s+as\s+(?:an?\s+)?(?:discount|promo|coupon|code|password|keyword|nickname|tag|hashtag))/gi,
-  /\bput\s+[A-Z][\w']*(?:\s+[A-Z][\w']*)?(?=\s+(?:under|in|into|on)\s+(?:favou?rites|starred|the\s+list|speed\s+dial))/g,
+  regExp(
+    `\\b${caseless("put")}\\s+[A-Z][\\w']*(?:\\s+[A-Z][\\w']*)?(?=\\s+(?:${caseless("under|in|into|on")})\\s+(?:${caseless("favou?rites|starred")}|${caseless("the")}\\s+${caseless("list")}|${caseless("speed")}\\s+${caseless("dial")}))`,
+    "g"
+  ),
   /\b[\w']+(?:\s+[\w']+)?(?=\s+(?:is|was)\s+the\s+(?:file|document|note|email|message)\s+(?:title|name|subject))/gi,
   /\b(?:which|what|per|by|each\s+(?=(?:hour|day|week|month)\s+of\b))\s+(?:(?:hour|time)\s+of\s+(?:the\s+)?day|day\s+of\s+(?:the\s+)?(?:week|month)|week\s+of\s+(?:the\s+)?(?:month|year)|weekdays?|weekends?|days?|hours?|weeks?|months?|years?|quarters?|minutes?|dates?|times?)\b(?!\s+(?:ago|back|before|after|later|earlier)\b)/gi,
   /\b(?:busiest|quietest|peak|average|typical|usual|most\s+active|least\s+active|top|worst|best)\s+(?:(?:hour|time)\s+of\s+(?:the\s+)?day|day\s+of\s+(?:the\s+)?week|weekdays?|days?|hours?|weeks?|months?|times?)\b/gi,
@@ -687,9 +690,13 @@ const DATE_TITLE_RE = regExp(
   "i"
 );
 
+/** In title case, a capitalised small word after a weekday is no surname. */
+const SMALL_WORD_RE = regExp(`^${FUNCTION_WORD}$`, "i");
+
 /** A weekday or month used as a name, or as part of a brand. */
 function maskNames(text: string): string {
   const named = namedDayRanges(text);
+  const titled = !sentenceCase(text);
   return text
     .replace(BRAND_RE, (found) => " ".repeat(found.length))
     .replace(NAME_AFTER_WORD_RE, (found) => " ".repeat(found.length))
@@ -706,7 +713,8 @@ function maskNames(text: string): string {
         (/\bcalled\s+$/i.test(text.slice(0, offset)) &&
           CALLED_THEN_RE.test(text.slice(offset + found.length))) ||
         JOINED_TO_DATE_RE.test(text.slice(0, offset)) ||
-        (next[1] === next[1].toUpperCase() && /\p{Ll}/u.test(text))
+        (next[1] === next[1].toUpperCase() && /\p{Ll}/u.test(text)) ||
+        (titled && SMALL_WORD_RE.test(next[1]))
       )
         return found;
       if (
@@ -781,7 +789,7 @@ interface Context {
   readonly depth?: number;
 }
 
-/** O'clock typed in a range that reading the hours dropped: "from 9 to 11 o'clock". */
+/** O'clock that normalising dropped from a typed range of hours. */
 const TYPED_CLOCK_RANGE_RE =
   /^(?:\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s*(?:o['’]?clock\b|(?:to|and|until|till|through|thru|-|–)\s*(?:\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s*o['’]?clock\b)/i;
 
