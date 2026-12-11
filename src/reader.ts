@@ -32,6 +32,7 @@ import {
   CONTACT_FIELD,
   FRACTION_NOUN,
   FUNCTION_WORD,
+  HEDGE_TAIL,
   LABEL_NOUN,
   LASTING_THING,
   LISTED_WORD,
@@ -187,8 +188,7 @@ const RELATIVE_DAY =
 const MONTH_END = `(?:the\\s+)?(?:first|1st|last|final)\\s+day\\s+of\\s+(?:the\\s+month\\s+of\\s+)?(?:${MONTH}(?:,?\\s+${YEAR})?|(?:this|last|next|previous|the\\s+previous|the\\s+current|the)\\s+month)`;
 /** A date word that stands alone ends at a mark or a word it cannot count. */
 const FREE_AFTER = `(?![\\w])(?=\\s*(?:$|[,;:?!()]|\\.(?:\\s|$)|(?!of\\b)${FUNCTION_WORD}\\b))`;
-const ALONE_AFTER =
-  "(?![\\w])(?=\\s*(?:$|[,;:?!()]|\\.(?:\\s|$)|(?:with|near|for|via|per|versus|vs|please|pls|thanks|which|who|whom|whose|what|where|why|how|when|while|if|but|because|also|too|again|only|just|still|yet|though|although|unless|whether|without|against|did|does|do)\\b))";
+const ALONE_AFTER = `(?![\\w])(?=\\s*(?:$|[,;:?!()]|\\.(?:\\s|$)|(?:with|near|for|via|per|versus|vs|please|pls|thanks|which|who|whom|whose|what|where|why|how|when|while|if|but|because|also|too|again|only|just|still|yet|though|although|unless|whether|without|against|did|does|do)\\b|${ZONE_ABBREVIATION}(?![\\w])|@[A-Za-z_]+\\/|[+-]\\d{1,2}(?::?\\d{2})?(?![\\w])|${HEDGE_TAIL}(?![\\w-])))`;
 const MONTH_DAY_ALONE = `(?:(?:the\\s+)?\\d{1,2}(?:st|nd|rd|th)(?=\\s*(?:$|[.,;:?!()]|(?:at|from|between|and|to|until|till|through|onwards?|on|give|show|list|pull|get|find|tell|which|what|who|how|did|was|were|any)\\b))|(?<=\\b(?:(?:on|since|until|till|from|by|before|after|through|between|for)\\s+|(?:\\d{1,2}(?:st|nd|rd|th)|yesterday|today|tomorrow|${WD}|${MONTH})\\s*(?:to|and|&|-|–)\\s+)(?:the\\s+)?)(?:the\\s+)?\\d{1,2}(?:st|nd|rd|th)(?![\\w])(?!\\s+${ORDINAL_THING}))`;
 const COUNT_WORD = `(?:\\d{1,4}|${NUMBER_WORD})`;
 const WD_LONG =
@@ -268,11 +268,11 @@ const NOT_DATES = [
   /\b(?:lasting|lasted)\s+\d+(?:\.\d+)?\s*(?:seconds?|secs?|minutes?|mins?|hours?|hrs?)\b/gi,
   /(?<![^\s"'])[^\s"']+\.(?:wav|mp3|m4a|mp4|mov|csv|pdf|xlsx?|docx?|txt|jpe?g|png|gif|apk|zip|json|log|html?)\b/gi,
   regExp(
-    `\\b${LABEL_WORD}\\s*(?:is\\s+)?[#:]?\\s*(?:"[^"]*"|[+\\w./-]*\\d[+\\w./-]*|[A-Z][\\w-]*(?:\\s+[A-Z0-9][\\w-]*)*)`,
+    `\\b${LABEL_WORD}\\s{0,3}(?:is\\s+)?[#:]?\\s{0,3}(?:"[^"]*"|[+\\w./-]*\\d[+\\w./-]*|[A-Z][\\w-]*(?:\\s+[A-Z0-9][\\w-]*)*)`,
     "g"
   ),
   regExp(
-    `\\b${LABEL_WORD}\\s*(?:is\\s+)?[#:]?\\s*(?:"[^"]*"|[+\\w./-]*\\d[+\\w./-]*)`,
+    `\\b${LABEL_WORD}\\s{0,3}(?:is\\s+)?[#:]?\\s{0,3}(?:"[^"]*"|[+\\w./-]*\\d[+\\w./-]*)`,
     "gi"
   ),
   /\b(?:named|saved\s+as|alias|(?<=\b(?:file|contact|someone|somebody|person|thing|group|chat|folder|document|app|account|channel|one|is|was|alarm|note|reminder|event|playlist|album|song|tag|list|ringtone|shortcut|page)\s+)called)\s+[A-Za-z]+(?:\s+\d{2,4}\b)?/gi,
@@ -647,7 +647,7 @@ const NAME_STOP = new Set([
   ..."of the a an and or to from at on in for with by who what which when where why how did does do was were is are has have had any all calls call sms texts text messages message please pls ago onwards onward last this next week weekend month year day morning afternoon evening night two three four five first second third fourth final only too again am pm noon midnight zulu local".split(
     " "
   ),
-  ..."through thru till til until up immediately directly following preceding prior every each between inclusive exclusive hundred thousand".split(
+  ..."through thru till til until up immediately directly following preceding prior every each between inclusive exclusive hundred thousand iso".split(
     " "
   ),
   ...UNIT_WORDS,
@@ -656,6 +656,10 @@ const NAME_STOP = new Set([
   ...Object.keys(ZONE_OFFSETS),
   ...AMBIGUOUS_ZONES
 ]);
+const JOINED_TO_DATE_RE = regExp(
+  `(?:[+&]\\s*|\\bplus\\s+|(?:\\d|\\b(?:${LISTED_WORD}|${WD}|${MONTH}|today|yesterday|tomorrow|tonight|last))\\S*\\s+(?:and|or)\\s+)$`,
+  "i"
+);
 const BRAND_RE = regExp(`\\b${WD}(?:day)?\\.(?:com|net|org|io|ae|fr)\\b`, "gi");
 const DATE_TITLE_RE = regExp(
   `^(?:${MONTH}|${WD}|last|this|next|at|on|in|from|to|until|and|or|morning|afternoon|evening|night|week|weekend|the|between|before|after|since)$`,
@@ -674,6 +678,13 @@ function maskNames(text: string): string {
       );
       if (!next || !/^[A-Z]/.test(found)) return found;
       if (named.some(([from, to]) => from <= offset && offset < to))
+        return found;
+      const at = offset + found.length + next[0].length - next[1].length;
+      if (
+        named.some(([from]) => from === at) ||
+        JOINED_TO_DATE_RE.test(text.slice(0, offset)) ||
+        (next[1] === next[1].toUpperCase() && /\p{Ll}/u.test(text))
+      )
         return found;
       if (
         /^\s+(?:\p{L}[\p{L}'’]+\s+){1,2}time\b/iu.test(
@@ -6804,6 +6815,10 @@ function readDatesOnce(
     if (
       kept?.status === "resolved" &&
       dropped?.status === "resolved" &&
+      dropped.range.precision === kept.range.precision &&
+      !(
+        kept.range.basis === "inferred" && dropped.range.basis === "explicit"
+      ) &&
       (Date.parse(dropped.range.start) >= Date.parse(kept.range.endExclusive) ||
         Date.parse(dropped.range.endExclusive) <= Date.parse(kept.range.start))
     )

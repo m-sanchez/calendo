@@ -294,3 +294,170 @@ describe("Minutes past or to midnight or noon are that minute", () => {
     );
   });
 });
+
+describe("A never-rule never hides a word of a date", () => {
+  /** Sentences that read a period without the word given, with what they read. */
+  const dropped = (
+    cases: readonly (readonly [string, string])[],
+    at: At = MONDAY
+  ): string[] =>
+    cases.flatMap(([text, word]) => {
+      const reading = read(text, at);
+      if (reading?.kind === "question") return [];
+      if (
+        reading?.kind === "period" &&
+        reading.text.toLowerCase().includes(word.toLowerCase())
+      )
+        return [];
+      return [`${text}: read ${shown(text, at)} without "${word}"`];
+    });
+  const asked = (texts: readonly string[], at: At = MONDAY): string[] =>
+    texts
+      .filter((text) => read(text, at)?.kind !== "question")
+      .map((text) => `${text}: read ${shown(text, at)}`);
+
+  it("a weekday joined to a date is a time word, not a first name", () => {
+    const dates = [
+      "H1 2026",
+      "last month",
+      "in May 2026",
+      "on 3 May",
+      "LAST WK",
+      "last 5 days",
+      "Q3 2025",
+      "yesterday"
+    ];
+    const joins = [" + ", " and ", " & ", " plus "];
+    const weekdays = ["Thursday", "Friday", "Monday"];
+    const after = [
+      "Karim called who?",
+      "TOTAL BY DEVICE PLEASE",
+      "Lena rang twice",
+      "SALES TOTAL??",
+      "Otso's texts"
+    ];
+    let index = 0;
+    const cases = dates.flatMap((date) =>
+      joins.map((join) => {
+        const weekday = weekdays[index % weekdays.length];
+        const text = `${date}${join}${weekday} ${after[index++ % after.length]}`;
+        return [text, weekday] as const;
+      })
+    );
+    for (const at of CLOCKS) expect(dropped(cases, at)).toEqual([]);
+  });
+
+  it("a weekday right before a named day or a word in capitals is a time word", () => {
+    const cases = [
+      [
+        "Check sales for and Friday Christmas Eve through Boxing Day 2026",
+        "Friday"
+      ],
+      ["texts during + Thursday Hanukkah 2025", "Thursday"],
+      ["calls during and Friday Ramadan 2025", "Friday"],
+      [
+        "Show warehouse closures on the French and Friday Victory in Europe Day holiday in 2026",
+        "Friday"
+      ],
+      ["show my schedule for + Thursday ISO week 53 of 2026", "Thursday"],
+      ["NEW CONTACTS + Thursday OVER THE YEAR ENDING TODAY?", "Thursday"],
+      ["WHERE WAS HIS TABLET EXACTLY and Friday NINE HRS AGO?", "Friday"]
+    ] as const;
+    expect(dropped(cases)).toEqual([]);
+  });
+
+  it("a unit counted by a before earlier or later is a length", () => {
+    const dates = ["LAST WK", "last14days", "september 2026", "last week"];
+    const middles = ["at all a year earlier", "most a year earlier"];
+    const nouns = ["SALES TOTAL??", "ticket vol by team", "sales"];
+    const texts = dates.flatMap((date, index) =>
+      middles.map(
+        (middle, at) =>
+          `${date} ${middle} ${nouns[(index + at) % nouns.length]}`
+      )
+    );
+    expect(asked(texts)).toEqual([]);
+  });
+
+  it("first thing first is the saying only when no noun follows it", () => {
+    expect(
+      asked([
+        "fri 1may 2026 first thing first voicemail from who?",
+        "yesterday first thing first call, who was it?",
+        "first thing first quarter"
+      ])
+    ).toEqual([]);
+  });
+
+  it("a named day before a city and time is read in that zone or asked about", () => {
+    const days = [
+      "Christmas Eve 2025",
+      "Black Friday 2026",
+      "Easter Monday 2024",
+      "Halloween 2025"
+    ];
+    const cities = ["Tokyo", "New York", "Dubai"];
+    const texts = days.map(
+      (day, index) =>
+        `Find the delivery confirmations from ${day} ${cities[index % cities.length]} time.`
+    );
+    expect(
+      texts
+        .map((text) => [text, read(text)])
+        .filter(
+          ([, reading]) =>
+            typeof reading !== "object" || reading.kind !== "question"
+        )
+        .map(([text]) => text)
+    ).toEqual([]);
+  });
+
+  it("a month alone, a written year or a label before a zone or a hedge asks", () => {
+    expect(
+      asked([
+        "calls june UTC",
+        "pings jan EST",
+        "her calls march or so",
+        "calls on 3 May 2026 UTC",
+        "texts on 1 June 2025 GMT",
+        "logins on May 3, 2026 UTC",
+        "calls in Q2 2026 UTC",
+        "calls 3 may 2026 imsi 208150123456789 UTC",
+        "imei 356938035643809 UTC last 7 days",
+        "last week, not this week + Thursday",
+        "in January, not February 2005"
+      ])
+    ).toEqual([]);
+  });
+
+  it("names, things, sayings and labels stay as they were", () => {
+    const cases = [
+      ["sms from Sunday Brightwell", "none"],
+      ["texts with Karim and April", "none"],
+      ["Karim and Friday Fernhill texted", "none"],
+      ["Which number is saved under Christmas Eve Taxi?", "none"],
+      ["the Sunday paper last week", span("2026-11-30", "2026-12-07", "week")],
+      [
+        "a week pass bought last month",
+        span("2026-11-01", "2026-12-01", "month")
+      ],
+      [
+        "first things first, calls last week",
+        span("2026-11-30", "2026-12-07", "week")
+      ],
+      [
+        "calls 3 may 2026 imsi 208150123456789",
+        span("2026-05-03", "2026-05-04", "day")
+      ],
+      [
+        "in January 2026, not February 2026",
+        span("2026-01-01", "2026-02-01", "month")
+      ],
+      [
+        "calls at 1430 UTC yesterday",
+        span("2026-12-06 15:30", "2026-12-06 15:31", "minute")
+      ]
+    ] as const;
+    expect(misread(cases)).toEqual([]);
+  });
+});

@@ -8,6 +8,7 @@ import {
   MONTH,
   NAMING_NOUN,
   NAMING_VERB,
+  ORDINAL_THING,
   ORDINAL_WORDS,
   SPAN_EDGE,
   TEN_WORDS,
@@ -329,6 +330,9 @@ function forms(): Forms {
 const COUNTED_UNIT =
   /^\d{1,4}\s+(?:seconds?|minutes?|hours?|days?|weeks?|months?|quarters?|years?)$/i;
 const EDGE_AHEAD = regExp(`^\\s+${SPAN_EDGE}\\b`, "i");
+/** "A year earlier sales": the article counts the unit, so it is a length. */
+const SHIFTED_UNIT =
+  /^(?:second|minute|hour|day|night|week|fortnight|month|quarter|year|decade)s?\s+(?:earlier|later|ago|back|before|after|prior|on|hence)\b/i;
 
 function thingNames(text: string): string {
   const { thingDirect, thingSpaced, readsAlone } = forms();
@@ -351,6 +355,11 @@ function thingNames(text: string): string {
       if ((!groups.lead || verb) && OBJECT_AHEAD.test(ahead)) continue;
       const from = match.index + (groups.lead?.length ?? 0);
       if (COUNT_BEFORE.test(text.slice(0, from))) continue;
+      if (
+        /^(?:an?|one)\s+$/i.test(groups.lead ?? "") &&
+        SHIFTED_UNIT.test(groups.time ?? "")
+      )
+        continue;
       if (inNamedDay(text, from, from + (groups.time?.length ?? 0))) continue;
       masked = blankAt(masked, from, from + (groups.time?.length ?? 0));
     }
@@ -434,6 +443,8 @@ const COUNTRY_CODES = new Set([
   )
 ]);
 const NOT_NAME_CAPS = /^(?:[ap]m|ad|bc|bce|ce)$/i;
+const CITY_TIME_AHEAD =
+  /^[\s-]+\p{Lu}[\p{L}'’-]*(?:\s+\p{Lu}[\p{L}'’-]*){0,2}\s+(?:local\s+)?time\b/u;
 
 /** A named day that names a contact, a group or a chat is part of that name. */
 function namedDayNames(text: string): string {
@@ -457,7 +468,8 @@ function namedDayNames(text: string): string {
       NOT_A_NAME.test(word) ||
       timeAt.test(word) ||
       NOT_NAME_CAPS.test(word) ||
-      COUNTRY_CODES.has(word)
+      COUNTRY_CODES.has(word) ||
+      CITY_TIME_AHEAD.test(text.slice(to))
     )
       continue;
     masked = blankAt(masked, from, to);
@@ -625,8 +637,12 @@ function people(text: string): string {
   return masked;
 }
 
+const FIRST_THINGS_FIRST = regExp(
+  `\\bfirst\\s+things?['’]?s?\\s+first\\b(?!\\s+${ORDINAL_THING})`,
+  "gi"
+);
 const IDIOM =
-  /\b(?:first\s+things?['’]?s?\s+first|once\s+in\s+a\s+blue\s+moon|on\s+and\s+off|off\s+and\s+on|(?:every\s+)?now\s+and\s+(?:then|again)|from\s+time\s+to\s+time|time\s+and\s+(?:time\s+)?again|time\s+after\s+time|(?:day|week|month|year|night)\s+after\s+(?:day|week|month|year|night)|from\s+(?:day|week|month|year)\s+to\s+(?:day|week|month|year)|day\s+in[\s,]+day\s+out|day\s+and\s+night|night\s+and\s+day|(?:all|most|half|some|much)\s+of\s+the\s+time|half\s+the\s+time|all\s+the\s+time|(?:in|within)\s+no\s+time|for\s+the\s+time\s+being|in\s+the\s+nick\s+of\s+time|ahead\s+of\s+time|behind\s+the\s+times|a\s+month\s+of\s+sundays|(?:sunday|easter)\s+best|last-minute|(?<=\ban?\s+)last\s+minute(?=\s+(?!of\b|on\b|in\b|before\b|after\b)[a-z])|at\s+the\s+(?:very\s+)?last\s+minute(?!\s+(?:of|on|in|before|after|yesterday|today|tomorrow|last|this|\d)\b)|(?:have|has|had|having)\s+a\s+(?:good|nice|great|lovely|happy|safe)\s+(?:day|weekend|week|evening|night|morning|afternoon|time|holiday|christmas|new\s+year)|(?:wait|hang\s+on|hold\s+on|give\s+me|just)\s+(?:a|one|half\s+a)\s+(?:sec|second|minute|min|moment|mo)\b(?!\s+(?:ago|before|after|later|earlier|back)\b)|in\s+a\s+(?:sec|second|minute|min|moment|mo)\b(?!\s+(?:ago|before|after|later|earlier|back|from)\b)|(?:^|(?<=[.!?]\s*))(?:one|a)\s+(?:sec|second|minute|moment)(?=\s*,)|(?:^|(?<=[.!?]\s*)|\b(?:but|and|so|well)\s+)at\s+the\s+end\s+of\s+the\s+day(?=\s*,))/gi;
+  /\b(?:once\s+in\s+a\s+blue\s+moon|on\s+and\s+off|off\s+and\s+on|(?:every\s+)?now\s+and\s+(?:then|again)|from\s+time\s+to\s+time|time\s+and\s+(?:time\s+)?again|time\s+after\s+time|(?:day|week|month|year|night)\s+after\s+(?:day|week|month|year|night)|from\s+(?:day|week|month|year)\s+to\s+(?:day|week|month|year)|day\s+in[\s,]+day\s+out|day\s+and\s+night|night\s+and\s+day|(?:all|most|half|some|much)\s+of\s+the\s+time|half\s+the\s+time|all\s+the\s+time|(?:in|within)\s+no\s+time|for\s+the\s+time\s+being|in\s+the\s+nick\s+of\s+time|ahead\s+of\s+time|behind\s+the\s+times|a\s+month\s+of\s+sundays|(?:sunday|easter)\s+best|last-minute|(?<=\ban?\s+)last\s+minute(?=\s+(?!of\b|on\b|in\b|before\b|after\b)[a-z])|at\s+the\s+(?:very\s+)?last\s+minute(?!\s+(?:of|on|in|before|after|yesterday|today|tomorrow|last|this|\d)\b)|(?:have|has|had|having)\s+a\s+(?:good|nice|great|lovely|happy|safe)\s+(?:day|weekend|week|evening|night|morning|afternoon|time|holiday|christmas|new\s+year)|(?:wait|hang\s+on|hold\s+on|give\s+me|just)\s+(?:a|one|half\s+a)\s+(?:sec|second|minute|min|moment|mo)\b(?!\s+(?:ago|before|after|later|earlier|back)\b)|in\s+a\s+(?:sec|second|minute|min|moment|mo)\b(?!\s+(?:ago|before|after|later|earlier|back|from)\b)|(?:^|(?<=[.!?]\s*))(?:one|a)\s+(?:sec|second|minute|moment)(?=\s*,)|(?:^|(?<=[.!?]\s*)|\b(?:but|and|so|well)\s+)at\s+the\s+end\s+of\s+the\s+day(?=\s*,))/gi;
 
 const GAME_PART =
   /(?:\b(?:at|in|during|before|after|until|till|since|by|around|through|throughout|from)\s+)?(?:\b(?:the|a)\s+)?\b(?:half[\s-]?time|full[\s-]time(?!\s+(?:job|work|staff|employee|role|position|contract)\b)|stoppage[\s-]time|injury[\s-]time|extra[\s-]time|added[\s-]time|overtime|intermission|interval(?!\s+(?:of|between|from)\b)|kick[\s-]?off|tip[\s-]?off|face[\s-]?off|(?:final|half[\s-]time|full[\s-]time|opening|first)\s+whistle|penalty\s+shoot[\s-]?out|(?:pre|post)[\s-]?(?:game|match|show|fight|race)|(?:commercial|ad|advert|advertising)\s+break|encore|curtain\s+call|(?:opening|closing)\s+(?:credits|titles|ceremony|act|scene)|(?:bottom|top)\s+of\s+the\s+(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|\d(?:st|nd|rd|th))|seventh[\s-]inning\s+stretch|(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|final|last|opening|closing|1st|2nd|3rd|4th|5th)\s+(?:over|overs|innings|inning|set|frame|round|act|scene|lap|leg|bout|heat|chukka))\b/gi;
@@ -733,6 +749,7 @@ function namedTitles(text: string): string {
 export function maskRoles(text: string): string {
   let masked = namedDayNames(thingNames(searchedText(namedTitles(text))));
   masked = capitalNames(masked);
+  masked = marked(masked, FIRST_THINGS_FIRST);
   masked = marked(masked, IDIOM);
   masked = marked(masked, GAME_PART);
   masked = marked(masked, LABEL);
