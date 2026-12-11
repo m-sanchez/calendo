@@ -370,7 +370,10 @@ Left alone, with no question:
   ("the report May 2025" stays May 2025). A zone is never part of a name ("Tokyo
   time", "UTC"), and a real date elsewhere in the sentence still reads: "the
   report titled The Last Seven Days from last week" is last week, "the report
-  titled Budget on Friday" is Friday.
+  titled Budget on Friday" is Friday. After called, a weekday followed by about,
+  regarding, concerning, asking, or to and a verb is the day someone phoned, not
+  a name: "a customer called Friday about the refund" is Friday, while "a
+  customer called Friday" stays a name.
 - Text that is searched for: after containing, mentioning, matching, quoting, the
   word, the words, the phrase, the term, keyword, "literally says", a message
   "saying"; before literally, verbatim, word for word, "exact match" ("show texts

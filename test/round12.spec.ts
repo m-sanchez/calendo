@@ -870,3 +870,60 @@ describe("A year glued to a month inside a code is part of the code", () => {
     expect(misread(cases)).toEqual([]);
   });
 });
+
+describe("Called with a weekday and about, regarding or to a verb is the day someone phoned", () => {
+  const callers = ["a customer", "someone", "the contact", "she", "a user"];
+  const afters = [
+    "about the refund",
+    "regarding the invoice",
+    "concerning the delivery",
+    "asking for a new card",
+    "to cancel the order",
+    "to complain"
+  ];
+  const weekdays: readonly (readonly [string, number])[] = [
+    ["Friday", 5],
+    ["Tuesday", 2],
+    ["Wednesday", 3],
+    ["Saturday", 6]
+  ];
+
+  it("reads the weekday", () => {
+    for (const at of CLOCKS) {
+      let index = 0;
+      const cases = callers.flatMap((caller) =>
+        afters.map((after) => {
+          const [day, number] = weekdays[index++ % weekdays.length];
+          const text = LETTERINGS[index % LETTERINGS.length](
+            `${caller} called ${day} ${after}`
+          );
+          const date = lastWeekday(at, number);
+          return [
+            text,
+            span(
+              date,
+              moment.tz(date, ZONE).add(1, "day").format("YYYY-MM-DD"),
+              "day"
+            )
+          ] as const;
+        })
+      );
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+
+  it("with nothing of the kind after it, or after a thing, the weekday stays a name", () => {
+    const names = [
+      "a customer called Friday",
+      "A CUSTOMER CALLED FRIDAY",
+      "the contact called Friday",
+      "is there a contact called Friday?",
+      "a customer called Friday Brown",
+      "the song called Friday about love",
+      "a bot called Monday",
+      "someone called Friday",
+      "he called Friday to the office"
+    ];
+    expect(misread(names.map((text) => [text, "none"] as const))).toEqual([]);
+  });
+});

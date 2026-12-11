@@ -241,8 +241,21 @@ const E = "(?![\\w/]|:\\S)";
 /** Things a number counts: a year-like number before one of them is a count. */
 const COUNTED_NOUN =
   "(?:calls?|sms|messages?|texts?|contacts?|records?|events?|times?|minutes?|hours?|seconds?|days?|people|persons?|numbers?|targets?|locations?|devices?|sims?|handsets?|phones?|photos?|pictures?|files?|e-?mails?|pings?|logins?|sessions?|entries|results?|rows?|items?|euros?|dollars?|pounds?|dirhams?|km|miles?|met(?:er|re)s?|bytes?|mb|gb|steps?|points?|units?|percent)\\b";
-const LABEL_WORD =
-  "(?:named|(?<=\\b(?:file|contact|someone|somebody|person|thing|group|chat|folder|document|app|account|channel|one|is|was|alarm|note|reminder|event|playlist|album|song|tag|list|ringtone|shortcut|page)\\s+)called|saved\\s+as|label(?:led)?|labelled|file|ref(?:erence)?|case|part|version|alias|serial(?:s+(?:no.?|number))?|model|sku|ticket(?:\\s+id)?|id|account|acct|parcel|imei|imsi|msisdn|number)";
+/** Matches the words in any letter case, also inside a pattern read with case. */
+const caseless = (words: string): string =>
+  words.replace(
+    /[a-z]/gi,
+    (letter) => `[${letter.toLowerCase()}${letter.toUpperCase()}]`
+  );
+const CALLED_FOR = "about|regarding|re|concerning|asking|wanting|complaining";
+const CALLED_NOT_TO = "the|an?|his|her|their|my|our|your|its|him|them|me|us";
+/** "Called Friday about the refund" phoned on Friday; it does not name Friday. */
+const CALLED_ON = `(?!\\s+${caseless(WD)}\\s+(?:${caseless(CALLED_FOR)}|${caseless("to")}\\s+(?!(?:${caseless(CALLED_NOT_TO)})\\b)[a-zA-Z]+)\\b)`;
+const CALLED_THEN_RE = regExp(
+  `^\\s+(?:${CALLED_FOR}|to\\s+(?!(?:${CALLED_NOT_TO})\\b)[a-z]+)\\b`,
+  "i"
+);
+const LABEL_WORD = `(?:named|(?<=\\b(?:file|contact|someone|somebody|person|thing|group|chat|folder|document|app|account|channel|one|is|was|alarm|note|reminder|event|playlist|album|song|tag|list|ringtone|shortcut|page)\\s+)called${CALLED_ON}|saved\\s+as|label(?:led)?|labelled|file|ref(?:erence)?|case|part|version|alias|serial(?:s+(?:no.?|number))?|model|sku|ticket(?:\\s+id)?|id|account|acct|parcel|imei|imsi|msisdn|number)`;
 /** A unit followed by a word that shifts a date is a length, not a rate. */
 const NOT_SHIFTED = `(?!\\s+(?:ago|back|hence|(?:earlier|later)(?!\\s+(?:this|last|that|today|yesterday|than)\\b|\\s+(?:in|on)\\s+(?:the\\s+)?(?:\\d|${WD}\\b|${MONTH}(?![\\w]))))\\b)`;
 
@@ -280,7 +293,10 @@ const NOT_DATES = [
     `\\b${LABEL_WORD}\\s{0,3}(?:is\\s+)?[#:]?\\s{0,3}(?:"[^"]*"|[+\\w./-]*\\d[+\\w./-]*)`,
     "gi"
   ),
-  /\b(?:named|saved\s+as|alias|(?<=\b(?:file|contact|someone|somebody|person|thing|group|chat|folder|document|app|account|channel|one|is|was|alarm|note|reminder|event|playlist|album|song|tag|list|ringtone|shortcut|page)\s+)called)\s+[A-Za-z]+(?:\s+\d{2,4}\b)?/gi,
+  regExp(
+    `\\b(?:named|saved\\s+as|alias|(?<=\\b(?:file|contact|someone|somebody|person|thing|group|chat|folder|document|app|account|channel|one|is|was|alarm|note|reminder|event|playlist|album|song|tag|list|ringtone|shortcut|page)\\s+)called${CALLED_ON})\\s+[A-Za-z]+(?:\\s+\\d{2,4}\\b)?`,
+    "gi"
+  ),
   /\b(?:duration|length|talk\s+time|longer\s+than|shorter\s+than|more\s+than|less\s+than)\s+(?:of\s+)?\d{1,2}:\d{2}(?::\d{2})?\b/gi,
   /\b\d{1,2}:\d{2}(?::\d{2})?\s+(?:of\s+(?:talk|call|air)|long\b|minutes?\b)/gi,
   /\ban?\s+\d{1,2}:\d{2}\s+(?:call|conversation)/gi,
@@ -641,7 +657,7 @@ export function leavesAlone(
     : undefined;
 }
 const NAME_AFTER_WORD_RE = regExp(
-  `\\b(?:called|named|saved\\s+as|contact|user|subscriber|mr\\.?|mrs\\.?|ms\\.?|dr\\.?)\\s+(?:${WD}|${MONTH})(?![\\w])`,
+  `\\b(?:called${CALLED_ON}|named|saved\\s+as|contact|user|subscriber|mr\\.?|mrs\\.?|ms\\.?|dr\\.?)\\s+(?:${WD}|${MONTH})(?![\\w])`,
   "gi"
 );
 const NAME_WORD_RE = regExp(
@@ -687,6 +703,8 @@ function maskNames(text: string): string {
       const at = offset + found.length + next[0].length - next[1].length;
       if (
         named.some(([from]) => from === at) ||
+        (/\bcalled\s+$/i.test(text.slice(0, offset)) &&
+          CALLED_THEN_RE.test(text.slice(offset + found.length))) ||
         JOINED_TO_DATE_RE.test(text.slice(0, offset)) ||
         (next[1] === next[1].toUpperCase() && /\p{Ll}/u.test(text))
       )
