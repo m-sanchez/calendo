@@ -108,6 +108,9 @@ const CLOSE =
   "(?:immediately\\s+|right\\s+|directly\\s+|just\\s+|straight\\s+)";
 const ORDINAL = `(?:\\d{1,2}(?:st|nd|rd|th)|(?:twenty|thirty)[\\s-](?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)|${Object.keys(ORDINAL_WORDS).join("|")})`;
 const FIRST = "first|1st|opening|initial|earliest";
+const NTH_DAY =
+  "first|1st|second|2nd|third|3rd|fourth|4th|fifth|5th|last|final";
+const WEEKDAY_STARTS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 const LAST = "last|final|closing|latest";
 
 const TIMED_RE = regExp(
@@ -1092,6 +1095,42 @@ class Composer {
     );
   }
 
+  private weekdaysOfPeriod(): void {
+    this.each(
+      `${START}${LEAD}${ARTICLE}(?<nth>${NTH_DAY})\\s+(?<wd>${WD})\\s+(?:of|in)\\s+`,
+      (match, end) => {
+        const groups = match.groups ?? {};
+        const anchor = this.anchor(end);
+        if (!anchor || anchor.kind !== "period") return undefined;
+        if (!this.midnight(anchor.lower) || !this.midnight(anchor.upper))
+          return undefined;
+        const wanted = WEEKDAY_STARTS.indexOf(
+          (groups.wd ?? "").toLowerCase().slice(0, 3)
+        );
+        const days: moment.Moment[] = [];
+        for (
+          const day = this.at(anchor.lower);
+          day.toISOString() < anchor.upper;
+          day.add(1, "day")
+        )
+          if (day.day() === wanted) days.push(day.clone());
+        const nth = (groups.nth ?? "").toLowerCase();
+        const day = /^(?:last|final)$/.test(nth)
+          ? days[days.length - 1]
+          : days[ordinalOf(nth) - 1];
+        if (!day) return undefined;
+        return this.span(
+          day.toISOString(),
+          day.clone().add(1, "day").toISOString(),
+          "day",
+          match.index,
+          anchor.end,
+          "that weekday counted in the period named"
+        );
+      }
+    );
+  }
+
   private wholeUnits(): void {
     const whole = "(?:(?:complete|full|whole|calendar|entire|clock)\\s+){1,3}";
     this.each(
@@ -1483,6 +1522,7 @@ class Composer {
   run(): Composed[] {
     this.wholeUnits();
     this.parts();
+    this.weekdaysOfPeriod();
     this.windowsEnding();
     this.windowsAroundAnchor();
     this.windowsStarting();

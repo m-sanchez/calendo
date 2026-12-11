@@ -963,3 +963,112 @@ describe("A contrast or a length window keeps its reading before a number or a p
     expect(misread(cases)).toEqual([]);
   });
 });
+
+describe("The nth or last weekday of a quarter or another period is that day", () => {
+  const NAMES = [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday"
+  ];
+  const nths: readonly (readonly [string, number])[] = [
+    ["first", 1],
+    ["second", 2],
+    ["third", 3],
+    ["last", -1],
+    ["final", -1]
+  ];
+  const frames: readonly ((said: string) => string)[] = [
+    (said) => `Show payments recorded on ${said}.`,
+    (said) => `which calls came in on ${said}?`,
+    (said) => `${said}: the refunds`,
+    (said) => `list staff on leave ${said} please`
+  ];
+  /** The nth such weekday from a start up to an end, or the last one. */
+  const dayIn = (
+    first: moment.Moment,
+    end: moment.Moment,
+    weekday: number,
+    nth: number
+  ): string => {
+    const days: string[] = [];
+    for (const day = first.clone(); day.isBefore(end); day.add(1, "day"))
+      if (day.day() === weekday) days.push(day.format("YYYY-MM-DD"));
+    return nth < 0 ? days[days.length - 1] : days[nth - 1];
+  };
+  const oneDay = (day: string): string =>
+    span(day, moment.tz(day, ZONE).add(1, "day").format("YYYY-MM-DD"), "day");
+  const quarters: readonly (readonly [string, string])[] = [
+    ["Q4 2026", "2026-10-01"],
+    ["the first quarter of 2025", "2025-01-01"],
+    ["Q2 2024", "2024-04-01"],
+    ["the third quarter of 2027", "2027-07-01"]
+  ];
+
+  it.each(quarters.map((quarter) => [quarter[0], quarter] as const))(
+    "of %s",
+    (_said, [said, start]) => {
+      const first = moment.tz(start, ZONE);
+      const end = first.clone().add(3, "months");
+      const cases = nths.flatMap(([nth, count], index) =>
+        [index, index + 3].map((turn) => {
+          const weekday = turn % 7;
+          return [
+            frames[turn % frames.length](
+              `the ${nth} ${NAMES[weekday]} of ${said}`
+            ),
+            oneDay(dayIn(first, end, weekday, count))
+          ] as const;
+        })
+      );
+      for (const at of CLOCKS) expect(misread(cases, at)).toEqual([]);
+    }
+  );
+
+  it("of this quarter, next quarter and last week, counted from the clock", () => {
+    for (const at of CLOCKS) {
+      const quarter = moment.tz(at.clock, ZONE).startOf("quarter");
+      const next = quarter.clone().add(3, "months");
+      const week = moment.tz(at.clock, ZONE).startOf("isoWeek");
+      const cases = [
+        [
+          "calls on the first Monday of this quarter",
+          oneDay(dayIn(quarter, next, 1, 1))
+        ],
+        [
+          "texts on the last Friday of next quarter",
+          oneDay(dayIn(next, next.clone().add(3, "months"), 5, -1))
+        ],
+        [
+          "who called on the last Friday of last week?",
+          oneDay(dayIn(week.clone().subtract(1, "week"), week, 5, -1))
+        ]
+      ] as const;
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+
+  it("inside the unit containing it, and as before for a month or a year", () => {
+    const cases = [
+      [
+        "Find my travel receipts for the month containing the first Tuesday of Q4 2026.",
+        span("2026-10-01", "2026-11-01", "month")
+      ],
+      [
+        "the week containing the last Friday of Q1 2025",
+        span("2025-03-24", "2025-03-31", "week")
+      ],
+      ["the first Monday of May 2026", span("2026-05-04", "2026-05-05", "day")],
+      ["the first Monday of 2027", span("2027-01-04", "2027-01-05", "day")],
+      [
+        "the last Sunday in October 2026",
+        span("2026-10-25", "2026-10-26", "day")
+      ],
+      ["the first Monday of every month", "ask several-dates"]
+    ] as const;
+    expect(misread(cases)).toEqual([]);
+  });
+});
