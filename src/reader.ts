@@ -6809,7 +6809,7 @@ function asTyped(
 }
 
 const CONTRAST_RE =
-  /^(.*?\S)\s*,\s*(?:but\s+)?not\s+([^,;.?!]+?)\s*([,;.?!].*)?$/is;
+  /^(.*?\S)\s*,\s*(?:but\s+)?not\s+((?:[^,;.?!]|\.(?=\d))+?)\s*((?:[,;?!]|\.(?!\d)).*)?$/is;
 
 /** Work composed forms may do in one read, many times what a sentence needs. */
 const ANCHOR_LIMIT = 1_500;

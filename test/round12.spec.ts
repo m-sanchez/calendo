@@ -327,7 +327,7 @@ describe("A never-rule never hides a word of a date", () => {
       "Q3 2025",
       "yesterday"
     ];
-    const joins = [" + ", " and ", " & ", " plus "];
+    const joins = ["and", "+", "&", "plus"].map((word) => ` ${word} `);
     const weekdays = ["Thursday", "Friday", "Monday"];
     const after = [
       "Karim called who?",
@@ -925,5 +925,41 @@ describe("Called with a weekday and about, regarding or to a verb is the day som
       "he called Friday to the office"
     ];
     expect(misread(names.map((text) => [text, "none"] as const))).toEqual([]);
+  });
+});
+
+describe("A contrast or a length window keeps its reading before a number or a person", () => {
+  it("a decimal point does not end the part after not", () => {
+    const cases = [
+      [
+        "last week, not this week version 3.12.6",
+        span("2026-11-30", "2026-12-07", "week")
+      ],
+      [
+        "yesterday, not today costing €12.24",
+        span("2026-12-06", "2026-12-07", "day")
+      ],
+      [
+        "in January 2026, not February 2026 on firmware 3.1.2",
+        span("2026-01-01", "2026-02-01", "month")
+      ]
+    ] as const;
+    expect(misread(cases)).toEqual([]);
+  });
+
+  it("from a day after a thing that lasts is its start, also before a person", () => {
+    const friday = lastWeekday(MONDAY, 5);
+    const cases = [
+      [
+        "the 5 day sale from Friday to his brother",
+        span(
+          friday,
+          moment.tz(friday, ZONE).add(5, "days").format("YYYY-MM-DD"),
+          "day"
+        )
+      ],
+      ["messages from June to her sister", "none"]
+    ] as const;
+    expect(misread(cases)).toEqual([]);
   });
 });

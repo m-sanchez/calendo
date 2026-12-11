@@ -4,6 +4,7 @@ import {
   CODE_NOUN,
   FUNCTION_WORD,
   LABEL_NOUN,
+  LASTING_THING,
   LISTED_WORD,
   MONTH,
   NAMING_NOUN,
@@ -534,6 +535,7 @@ const RANGE_WORD_BEFORE = regExp(
 );
 
 const PART_NAME = /^(?:dawn|dusk|noon|summer|autumn|winter|eve)$/i;
+const LASTING_BEFORE = regExp(`\\b${LASTING_THING}\\s+$`, "i");
 /** Weekdays stay times beside a name: "for Otso and Friday". */
 const PAIRED_WORD =
   "(?:january|february|march|april|may|june|july|august|september|october|november|december|dawn|dusk|noon|summer|autumn|winter|eve)";
@@ -583,6 +585,7 @@ function people(text: string): string {
   )) {
     const end = match.index + match[0].length;
     if (!named(match[1])) continue;
+    if (LASTING_BEFORE.test(text.slice(0, match.index))) continue;
     const ahead = /^\s+to\s+(\p{L}+)/iu.exec(text.slice(end));
     if (
       ahead &&
