@@ -40,7 +40,7 @@ This set is now a development set, because these fixes came from it. The 0.2.0 r
 
 ## After 0.2.2
 
-Calendo.js 0.2.2 fixes more readings, several of them named after sentences of this set (the week and the month containing a day, minutes past midnight at the start of a day, two numeric dates it left silent), each as a rule in [RULES.md](../../RULES.md) with tests in its own wording. On this set it gets 1,302 right (86.8%), 7 wrong dates (0.5%), 191 needless questions (12.7%) and no silent answer, with no errors. The 7 wrong dates left are the same conventions.
+Calendo.js 0.2.2 fixes more readings, several of them named after sentences of this set (the week and the month containing a day, the weekday of a quarter, minutes past midnight at the start of a day, two numeric dates it left silent), each as a rule in [RULES.md](../../RULES.md) with tests in its own wording. On this set it gets 1,308 right (87.2%), 7 wrong dates (0.5%), 185 needless questions (12.3%) and no silent answer, with no errors. The 7 wrong dates left are the same conventions.
 
 ## Run it yourself
 

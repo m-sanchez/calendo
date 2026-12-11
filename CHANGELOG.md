@@ -17,8 +17,12 @@ Readings found wrong after 0.2.1, each fixed as a rule in RULES.md with generate
 - A numeric date keeps its year: "errors frm 7/7/26" read nothing, because a pair of the same number was taken for a ratio, and "train booking 01/06/27" read nothing, because a two-digit year did not count after a label noun. They read as 7 July 2026, and as a question between 1 June and 6 January 2027.
 - A year glued to a month inside a code is part of the code: "INV-2023feb" asked which dates "2023feb" meant, and is no date.
 - "A customer called Friday about the refund" read nothing; after called, a weekday followed by about, regarding, asking or to and a verb is the day someone phoned. "A customer called Friday" stays a name.
+- A text in title case reads as it does in small letters: "Calls At Five To Noon Yesterday" offered 05:00 or 17:00 and is 11:55 yesterday, and "Last Wk Sales Total" read nothing and is last week, because capitals on a clock, joining or time word were taken for a name. Capitals before such a word no longer make a name either ("THE FRIDAY THAT FOLLOWS"), while a word that may be a name keeps its reading ("Who Put Sunday Under Favourites?" has no date).
+- A year said with thousand after a day word is a year: "today two thousand and five" read as 20:05, a wrong date, and asks whether today or 2005 is meant, as "today in 2005" does.
+- A range of hours with o'clock and no day offers both readings: "from 9 to 11 o'clock" read nothing and offers 09:00 to 11:00 and 21:00 to 23:00 on the day in view or today.
+- The nth or last weekday of a quarter or another period is that day: "the first Tuesday of Q4 2026" asked and is 6 October 2026, so "the month containing the first Tuesday of Q4 2026" is October 2026.
 
-On the fresh set, 0.2.2 reads 86.8% right with 0.5% wrong dates, 12.7% needless questions and no silent answer, where 0.2.1 read 83.8% right, 0.5% wrong dates, 15.3% needless questions and 0.4% silent. The seven wrong dates left are the conventions 0.2.1 kept.
+On the fresh set, 0.2.2 reads 87.2% right with 0.5% wrong dates, 12.3% needless questions and no silent answer, where 0.2.1 read 83.8% right, 0.5% wrong dates, 15.3% needless questions and 0.4% silent. The seven wrong dates left are the conventions 0.2.1 kept.
 
 ### Added
 
