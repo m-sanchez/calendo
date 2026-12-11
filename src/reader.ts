@@ -761,6 +761,8 @@ interface Context {
 
 const SURE_HOUR_RE = /(?:^|[^\d:.])(?:0\d|1[3-9]|2[0-3])[:h]\d{2}/;
 
+const CONTAINING = "(?:containing|(?:that|which)\\s+contains)";
+
 const BARE_WEEKDAY_RE = regExp(`^\\s*(?:the\\s+)?${WD}\\s*$`, "i");
 
 /** A weekday that ends a range is the first such day after the start. */
@@ -4169,7 +4171,7 @@ const COVERAGE_RULES: readonly Rule[] = [
   },
   {
     pattern: g(
-      `${B}(?:(?:over|during|on|for|in)\\s+)?(?:the\\s+)?(?:weekend\\s+ending\\s+(?:on\\s+)?(?<end>${DAY})|weekend\\s+of\\s+(?:(?:sat(?:urday)?|sun(?:day)?)\\s+)?(?<day>${DAY})${SAT_SUN})${E}`
+      `${B}(?:(?:over|during|on|for|in)\\s+)?(?:the\\s+)?(?:weekend\\s+ending\\s+(?:on\\s+)?(?<end>${DAY})|weekend\\s+(?:of|${CONTAINING})\\s+(?:(?:sat(?:urday)?|sun(?:day)?)\\s+)?(?<day>${DAY})${SAT_SUN})${E}`
     ),
     read: (match, clause, ctx) => {
       const groups = groupsOf(match);
@@ -5795,7 +5797,7 @@ const RULES: readonly Rule[] = [
   },
   {
     pattern: g(
-      `${B}${LEAD}(?:the\\s+)?week\\s+(?:of|commencing|beginning|starting)\\s+(?:on\\s+)?(?:the\\s+)?(${DAY})${E}`
+      `${B}${LEAD}(?:the\\s+)?week\\s+(?:of|commencing|beginning|starting|${CONTAINING})\\s+(?:on\\s+)?(?:the\\s+)?(${DAY})${E}`
     ),
     read: (match, clause, ctx) => {
       const day = readDay(match[1], ctx);
@@ -5919,6 +5921,12 @@ const RULES: readonly Rule[] = [
       `${B}(?:(?:on|for)\\s+)?(?:(last|previous|this|next|coming)\\s+)?(${WD})(?:'s)?\\b(?!\\s*,?\\s*(?:the\\s+)?\\d)`
     ),
     read: (match, clause, ctx) => weekdayDay(match[1], match[2], clause, ctx)
+  },
+  {
+    pattern: g(
+      `${B}(?:the\\s+)?(?:week|month|quarter|year)\\s+${CONTAINING}${E}`
+    ),
+    read: () => ask("unread")
   }
 ];
 

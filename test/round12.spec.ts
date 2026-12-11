@@ -653,3 +653,110 @@ describe("A length named after what lasts it, from or to a day, is exactly that 
     expect(misread(cases)).toEqual([]);
   });
 });
+
+describe("The week, weekend, month, quarter or year containing a day is that whole unit", () => {
+  const days: readonly (readonly [string, string])[] = [
+    ["16 November 2026", "2026-11-16"],
+    ["the last day of September 2026", "2026-09-30"],
+    ["the first Monday of 2027", "2027-01-04"],
+    ["Easter Sunday 2026", "2026-04-05"],
+    ["the final Friday of 2024", "2024-12-27"],
+    ["February 29, 2024", "2024-02-29"],
+    ["the day before 1 January 2026", "2025-12-31"]
+  ];
+  const units: readonly (readonly [
+    string,
+    moment.unitOfTime.StartOf,
+    string
+  ])[] = [
+    ["week", "isoWeek", "week"],
+    ["calendar week", "isoWeek", "week"],
+    ["month", "month", "month"],
+    ["calendar month", "month", "month"],
+    ["quarter", "quarter", "month"],
+    ["year", "year", "year"]
+  ];
+  const frames: readonly ((said: string) => string)[] = [
+    (said) => `Show my expenses for ${said}.`,
+    (said) => `which deliveries arrived in ${said}?`,
+    (said) => `${said}: list the refunds`,
+    (said) => `staff absences during ${said} please`
+  ];
+  const whole = (
+    day: string,
+    unit: moment.unitOfTime.StartOf
+  ): [string, string] => {
+    const first = moment.tz(day, ZONE).startOf(unit);
+    const next = first
+      .clone()
+      .add(
+        1,
+        unit === "isoWeek"
+          ? "week"
+          : (unit as moment.unitOfTime.DurationConstructor)
+      );
+    return [first.format("YYYY-MM-DD"), next.format("YYYY-MM-DD")];
+  };
+
+  it.each(units.map((unit) => [unit[0], unit] as const))(
+    "the %s",
+    (_said, [said, unit, precision]) => {
+      const cases = days.map(([day, iso], index) => {
+        const verb = index % 3 === 2 ? "that contains" : "containing";
+        const [first, next] = whole(iso, unit);
+        return [
+          frames[index % frames.length](`the ${said} ${verb} ${day}`),
+          span(first, next, precision)
+        ] as const;
+      });
+      for (const at of CLOCKS) expect(misread(cases, at)).toEqual([]);
+    }
+  );
+
+  it("a weekend of a Saturday or Sunday, a unit after another and a day with no year", () => {
+    const cases = [
+      [
+        "Show me staffing costs for the weekend containing Halloween 2026.",
+        span("2026-10-31", "2026-11-02", "day")
+      ],
+      [
+        "the weekend containing New Year's Day 2023",
+        span("2022-12-31", "2023-01-02", "day")
+      ],
+      [
+        "Show meeting invitations for the week after the week containing 16 November 2026.",
+        span("2026-11-23", "2026-11-30", "week")
+      ],
+      [
+        "expenses for the month after the month containing 17 September 2026",
+        span("2026-10-01", "2026-11-01", "month")
+      ],
+      [
+        "the month containing 17 September",
+        span("2026-09-01", "2026-10-01", "month")
+      ]
+    ] as const;
+    expect(misread(cases)).toEqual([]);
+  });
+
+  it("something that is not one day is asked about, and a search stays a search", () => {
+    expect(
+      [
+        "the month containing last week",
+        "the weekend containing 9 December 2026"
+      ].map((text) => [text, read(text)?.kind ?? "none"])
+    ).toEqual([
+      ["the month containing last week", "question"],
+      ["the weekend containing 9 December 2026", "question"]
+    ]);
+    const searches = [
+      ["Find orders containing exactly 365 items.", "none"],
+      ["Find documents containing the phrase march in formation.", "none"],
+      [
+        "texts containing see you Friday sent last week",
+        span("2026-11-30", "2026-12-07", "week")
+      ]
+    ] as const;
+    expect(misread(searches)).toEqual([]);
+  });
+});

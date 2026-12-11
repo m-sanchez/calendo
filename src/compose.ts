@@ -653,6 +653,26 @@ class Composer {
     );
   }
 
+  private unitsContaining(): void {
+    this.each(
+      `${START}(?:the\\s+)?(?<unit>week|month|quarter|year)\\s+(?:containing|(?:that|which)\\s+contains)\\s+`,
+      (match, end) => {
+        const unit = unitOf(match.groups?.unit ?? "");
+        const anchor = this.anchor(end, "day");
+        if (!anchor || anchor.kind !== "day") return undefined;
+        const first = startOfUnit(this.at(anchor.lower), unit);
+        return this.span(
+          first.toISOString(),
+          first.clone().add(1, unit).toISOString(),
+          unit === "week" || unit === "year" ? unit : "month",
+          match.index,
+          anchor.end,
+          `the ${unit} that contains it`
+        );
+      }
+    );
+  }
+
   private windowsStarting(): void {
     const from =
       "starting|beginning|commencing|counted\\s+from|counting\\s+from|from|(?:that|which)\\s+(?:started|began|starts|begins)";
@@ -1466,6 +1486,7 @@ class Composer {
     this.windowsEnding();
     this.windowsAroundAnchor();
     this.windowsStarting();
+    this.unitsContaining();
     this.shifts();
     this.ranges();
     this.toDate();
