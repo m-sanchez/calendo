@@ -8,9 +8,11 @@ import {
   MONTH,
   NAMING_NOUN,
   NAMING_VERB,
+  NUMBER_WORD,
   ORDINAL_THING,
   ORDINAL_WORDS,
   SPAN_EDGE,
+  SPAN_JOIN,
   TEN_WORDS,
   UNIT_WORDS,
   WD,
@@ -327,9 +329,11 @@ function forms(): Forms {
 }
 
 /** "The 3 month subscription that started on 1 June" is a length, not a name. */
-const COUNTED_UNIT =
-  /^\d{1,4}\s+(?:seconds?|minutes?|hours?|days?|weeks?|months?|quarters?|years?)$/i;
-const EDGE_AHEAD = regExp(`^\\s+${SPAN_EDGE}\\b`, "i");
+const COUNTED_UNIT = regExp(
+  `^(?:\\d{1,4}|${NUMBER_WORD})[\\s-]+(?:seconds?|minutes?|hours?|days?|weeks?|months?|quarters?|years?)$`,
+  "i"
+);
+const EDGE_AHEAD = regExp(`^\\s+(?:${SPAN_EDGE}\\b|${SPAN_JOIN})`, "i");
 /** "A year earlier sales": the article counts the unit, so it is a length. */
 const SHIFTED_UNIT =
   /^(?:second|minute|hour|day|night|week|fortnight|month|quarter|year|decade)s?\s+(?:earlier|later|ago|back|before|after|prior|on|hence)\b/i;

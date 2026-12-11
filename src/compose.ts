@@ -615,8 +615,7 @@ class Composer {
   }
 
   private windowsEnding(): void {
-    const included =
-      "ending(?:\\s+(?:at|on|with))?|ended|finishing|finished|(?:that|which)\\s+(?:ended|finished|ends|finishes)(?:\\s+(?:at|on|with))?|up\\s+to\\s+and\\s+including|up\\s+to|until|till";
+    const included = `ending(?:\\s+(?:at|on|with))?|ended|finishing|finished|(?:that|which)\\s+(?:ended|finished|ends|finishes)(?:\\s+(?:at|on|with))?|up\\s+to\\s+and\\s+including|up\\s+to|until|till|(?<=\\b${LASTING_THING}\\s+)(?:to|through|thru)`;
     const excluded = `leading\\s+up\\s+to|running\\s+up\\s+to|${CLOSE}?(?:before|preceding|prior\\s+to)`;
     this.each(
       `${START}${LEAD}(?<the>${ARTICLE})${ADJECTIVE}(?<len>${SIZE})\\s+${NOUN}(?:(?<in>${included})|(?<out>${excluded}))\\s+`,
@@ -659,7 +658,7 @@ class Composer {
       "starting|beginning|commencing|counted\\s+from|counting\\s+from|from|(?:that|which)\\s+(?:started|began|starts|begins)";
     const after = `${CLOSE}?(?:after|following)`;
     this.each(
-      `${START}${LEAD}(?<the>${ARTICLE})${ADJECTIVE}(?<len>${SIZE})\\s+${NOUN}(?:(?<from>${from})(?:\\s+(?:at|on|with|from))?|(?<after>${after}))\\s+`,
+      `${START}${LEAD}(?<the>${ARTICLE})${ADJECTIVE}(?<len>${SIZE})\\s+(?<noun>${NOUN})(?:(?<from>${from})(?:\\s+(?:at|on|with|from))?|(?<after>${after}))\\s+`,
       (match, end) => {
         const groups = match.groups ?? {};
         const length = lengthOf(groups.len ?? "");
@@ -678,6 +677,7 @@ class Composer {
         if (small(length.unit) && anchor.kind !== "instant") return undefined;
         if (
           /^from$/i.test(groups.from ?? "") &&
+          !groups.noun &&
           !small(length.unit) &&
           /^\s*(?:(?:right\s+)?now|today)\b/i.test(this.text.slice(end))
         )

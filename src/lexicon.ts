@@ -217,6 +217,9 @@ export const LASTING_THING =
 /** Words that tie a span to the day it starts or ends on. */
 export const SPAN_EDGE =
   "(?:starting|beginning|commencing|ending|ended|finishing|finished|(?:that|which)\\s+(?:started|began|starts|begins|ended|ends|finished|finishes))";
+const SPAN_DAY = `(?:the\\s+)?(?:\\d|(?:${MONTH})(?![\\w])|${WD}\\b|(?:today|yesterday|tomorrow|tonight|now|last|this|next)\\b)`;
+/** From or to a day, after a thing that lasts: "a 4 week course from 2 November". */
+export const SPAN_JOIN = `(?:from\\s+(?![^,.;?!]*\\b(?:to|until|till|through|thru)\\s+${SPAN_DAY})|(?:to|until|till|through|thru)\\s+)${SPAN_DAY}`;
 /** Verbs that quote what a screen or a record shows. */
 export const SHOWING_VERB = "(?:says|reads|shows|showed|displays|displayed)";
 /** A time word comes next, after its articles. */

@@ -542,3 +542,114 @@ describe("A bare or uncertain hour offers both readings as exact times", () => {
     ]);
   });
 });
+
+describe("A length named after what lasts it, from or to a day, is exactly that length", () => {
+  const lengths: readonly (readonly [
+    string,
+    number,
+    moment.unitOfTime.Base
+  ])[] = [
+    ["4 week", 4, "week"],
+    ["four-week", 4, "week"],
+    ["two week", 2, "week"],
+    ["3 month", 3, "month"],
+    ["10-day", 10, "day"],
+    ["12-month", 12, "month"]
+  ];
+  const things = [
+    "course",
+    "contract",
+    "free trial",
+    "trip",
+    "notice period",
+    "holiday",
+    "subscription",
+    "sale"
+  ];
+  const days = ["2 November 2026", "1 August 2025", "15 March 2025"];
+  const frames: readonly ((said: string) => string)[] = [
+    (said) => `invoices for ${said}`,
+    (said) => `she took ${said}, which calls?`,
+    (said) => `${said}: list the payments`,
+    (said) => `show me everything for ${said} please`
+  ];
+  const iso = (day: string): string =>
+    moment.tz(day, "D MMMM YYYY", true, ZONE).format("YYYY-MM-DD");
+  const ends = ["to", "until", "till", "through"];
+
+  it.each(lengths.map((length) => [length[0], length] as const))(
+    "%s",
+    (_said, [said, count, unit]) => {
+      let index = 0;
+      const cases: [string, string][] = [];
+      for (const [at, thing] of things.entries())
+        for (const day of days) {
+          const first = iso(day);
+          const article = index % 2 ? "the" : "a";
+          const end = ends[(at + index) % ends.length];
+          cases.push(
+            [
+              frames[index++ % frames.length](
+                `${article} ${said} ${thing} from ${day}`
+              ),
+              span(
+                first,
+                moment.tz(first, ZONE).add(count, unit).format("YYYY-MM-DD"),
+                "day"
+              )
+            ],
+            [
+              frames[index++ % frames.length](
+                `${article} ${said} ${thing} ${end} ${day}`
+              ),
+              span(
+                moment
+                  .tz(first, ZONE)
+                  .add(1, "day")
+                  .subtract(count, unit)
+                  .format("YYYY-MM-DD"),
+                moment.tz(first, ZONE).add(1, "day").format("YYYY-MM-DD"),
+                "day"
+              )
+            ]
+          );
+        }
+      expect(misread(cases)).toEqual([]);
+    }
+  );
+
+  it("a day counted from now works the same", () => {
+    const cases = [
+      [
+        "a 2 day course from today",
+        span(dayOf(MONDAY, 0), dayOf(MONDAY, 2), "day")
+      ],
+      [
+        "the 5 day sale from Friday",
+        span(lastWeekday(MONDAY, 5), dayOf(MONDAY, 2), "day")
+      ],
+      [
+        "the 90-day notice period to yesterday",
+        span(dayOf(MONDAY, -90), dayOf(MONDAY, 0), "day")
+      ]
+    ] as const;
+    expect(misread(cases)).toEqual([]);
+  });
+
+  it("a written range, a length from now and a length with no day read as before", () => {
+    const cases = [
+      [
+        "a 4 week course from 2 November 2026 to 30 November 2026",
+        span("2026-11-02", "2026-12-01", "day")
+      ],
+      [
+        "two weeks from today",
+        span(dayOf(MONDAY, 14), dayOf(MONDAY, 15), "day")
+      ],
+      ["a 3 day trip from Paris", "none"],
+      ["a 4 week course", "none"],
+      ["texts about the 3-month contract", "none"]
+    ] as const;
+    expect(misread(cases)).toEqual([]);
+  });
+});
