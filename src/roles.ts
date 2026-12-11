@@ -653,7 +653,7 @@ const GAME_PART =
 
 const LABEL_OWNER = `(?:${LABEL_NOUN}|${CODE_NOUN}|line|lines|track|platform|unit|block|plot|cell|stop|stand|table|desk|court|pitch|hole|level|stage|phase|item|question|part|volume|case|lot|route|routes)`;
 const LABEL = regExp(
-  `\\b${LABEL_OWNER}\\s+(?:no\\.?\\s*|number\\s+|#\\s*)?(?!\\d{4}[-/.]\\d{1,2}[-/.]\\d{1,2}|\\d{1,2}[-/.]\\d{1,2}[-/.]\\d{4})(\\d+(?:\\s*[/.:-]\\s*\\d+)+[a-z]?)(?![\\w/:]|\\.\\d)`,
+  `\\b${LABEL_OWNER}\\s+(?:no\\.?\\s*|number\\s+|#\\s*)?(?!\\d{4}[-/.]\\d{1,2}[-/.]\\d{1,2}|\\d{1,2}[-/.]\\d{1,2}[-/.](?:\\d{4}|\\d{2}(?!\\d)))(\\d+(?:\\s*[/.:-]\\s*\\d+)+[a-z]?)(?![\\w/:]|\\.\\d)`,
   "gi"
 );
 

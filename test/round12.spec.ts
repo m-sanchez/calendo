@@ -760,3 +760,70 @@ describe("The week, weekend, month, quarter or year containing a day is that who
     expect(misread(searches)).toEqual([]);
   });
 });
+
+describe("A numeric date is never taken for a ratio or a label when it has a year", () => {
+  const frames: readonly ((said: string) => string)[] = [
+    (said) => `errors frm ${said} get all`,
+    (said) => `which calls on ${said}?`,
+    (said) => `${said}: the failed payments`,
+    (said) => `pls pull the orders from ${said}`
+  ];
+
+  it("a day and month that are the same number read either way", () => {
+    const cases: [string, string][] = [];
+    for (const day of [1, 3, 7, 10, 12])
+      for (const [year, written] of [
+        [2026, "26"],
+        [2025, "2025"],
+        [2019, "19"]
+      ] as const) {
+        const iso = `${year}-${String(day).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+        const said = `${day}/${day}/${written}`;
+        cases.push([
+          frames[cases.length % frames.length](said),
+          span(
+            iso,
+            moment.tz(iso, ZONE).add(1, "day").format("YYYY-MM-DD"),
+            "day"
+          )
+        ]);
+      }
+    for (const at of CLOCKS) expect(misread(cases, at)).toEqual([]);
+  });
+
+  it("a date with a two-digit year after a label noun stays a date", () => {
+    expect(
+      misread([
+        [
+          "train booking 13/06/27 need details",
+          span("2027-06-13", "2027-06-14", "day")
+        ],
+        [
+          "flight 25/12/26 seat changes",
+          span("2026-12-25", "2026-12-26", "day")
+        ]
+      ])
+    ).toEqual([]);
+    expect(
+      ["train booking 01/06/27 need details", "flight 3/4/26 who flew"].map(
+        (text) => [text, shown(text)]
+      )
+    ).toEqual([
+      ["train booking 01/06/27 need details", "ask numeric-order"],
+      ["flight 3/4/26 who flew", "ask numeric-order"]
+    ]);
+  });
+
+  it("ratios and labels with no year stay as they were", () => {
+    const cases = [
+      "the ratio is 50/50",
+      "a 7/7 split of the bill",
+      "24/7 support line",
+      "booking 01/06 confirmed",
+      "bus route 12/5",
+      "gate 12-05",
+      "ticket 3051"
+    ].map((text) => [text, "none"] as const);
+    expect(misread(cases)).toEqual([]);
+  });
+});

@@ -159,7 +159,7 @@ carries the rule it used in `rule`, so the reading can be shown and corrected.
 | A day of the month alone                                                     | "on the 5th"                                                                                            | the most recent such day not after today (default)                                                                                                                                                                             |
 | A day of a relative month                                                    | "the 3rd of last month", "on the 15th last month"                                                       | that day                                                                                                                                                                                                                       |
 | The first or last day of a period                                            | "the last day of March 2026", "the first day of last week", "the last day of 2025"                      | that day; with no year, the no-year rule                                                                                                                                                                                       |
-| A numeric date with one possible order                                       | "13/05/2026", "2026/05/13", "6.5.2026" (dots: day first), "2026-5-6", "13/5 - 17/5"                     | that day or range; in a range, a part with one possible order settles the other                                                                                                                                                |
+| A numeric date with one possible order                                       | "13/05/2026", "2026/05/13", "6.5.2026" (dots: day first), "2026-5-6", "13/5 - 17/5", "7/7/26"           | that day or range; in a range, a part with one possible order settles the other. A day and month that are the same number read the same either way ("12/12/2025")                                                              |
 | A two-digit year                                                             | "13/05/26", "6 May 26", "1 sep 25"                                                                      | 20yy                                                                                                                                                                                                                           |
 | Other separators                                                             | "Oct.12,2024", "04 / 05 / 2026", "12..14 February", "Sep/9/2024"                                        | as the normal form                                                                                                                                                                                                             |
 | On or after a day                                                            | "on or after 1 June 2024"                                                                               | as since that day                                                                                                                                                                                                              |
@@ -340,14 +340,16 @@ Left alone, with no question:
   2:15 call", "that 4:40 call" with no day word.
 - Phone numbers, device and account identifiers, version numbers, network
   addresses, coordinates, prices, speeds, sizes, percentages, ratios and
-  fractions ("3/4", "50/50", "1-2 sims", "2 out of 3", "24/7").
+  fractions ("3/4", "50/50", "1-2 sims", "2 out of 3", "24/7"); a pair of the same
+  number is a ratio only with no year after it ("7/7/26" is 7 July 2026).
 - Labels with a number (a room, gate, port, model or mode: "night mode", "the 12h
   toggle", "1st May Ave"), text inside a file name or a reference (after named,
   called, saved as, label, file, ref, part, version, alias; "Last Friday.wav"),
   and a place name that contains a date ("6th of October City").
 - A label or an id with digits and marks after its noun: "bus route 12/5", "build
   4.2.1", "ticket 3051", "gate 12-05". A written date with its year after the
-  noun stays a date.
+  noun stays a date, also with a two-digit year ("train booking 01/06/27" asks
+  which order).
 - Quoted text and text that is named: after subject, title, caption, nickname,
   playlist, alarm, note, code, says, reads, the word, the text, typed; anything in
   quotation marks.

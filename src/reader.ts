@@ -285,7 +285,7 @@ const NOT_DATES = [
   /-?\b\d+\.\d+\s*(?:north|south|east|west|[NSEW]\b)/gi,
   /(?:[£$€]\s*\d+(?:\.\d+)?|\b\d+\.\d{2}\s*(?:euros?|dollars?|pounds?|dirhams?|aed|usd|eur|gbp)\b|\b(?:price|priced|cost|costs|paid|pay|quoting|quoted)\s+(?:of\s+)?\d+\.\d{2}\b|\bfor\s+\d+\.\d{2}(?![.\d])(?:\s*(?:euros?|dollars?|pounds?|dirhams?|aed|usd|eur|gbp)\b)?(?!\s*(?:[ap]\.?m|on|yesterday|today|tomorrow)\b))/gi,
   /\b\d+(?:\.\d+)?\s*(?:km\/h|kmh|kph|mph|m\/s|km|kilomet(?:er|re)s?|miles?)\b/gi,
-  /\b\d{1,3}\s*\/\s*\d{1,3}(?=\s+(?:of|split|ratio)\b)|\b(\d{1,3})\/\1\b/gi,
+  /\b\d{1,3}\s*\/\s*\d{1,3}(?=\s+(?:of|split|ratio)\b)|(?<![\d/.-])\b(\d{1,3})\/\1\b(?![/.-]\d)/gi,
   /\b(?:score|scored|rated|rating)\s+\d+\s*[-/]\s*\d+\b/gi,
   /(?<![\d/.:-])\d{1,2}\s*-\s*\d{1,2}(?=\s+(?:sims?|phones?|devices?|people|contacts?|numbers?|calls?|messages?|times?)\b)/gi,
   /\b(?:(?:(?:about|around)\s+)?(?:the\s+)?(?:first|second|third|fourth|final|last|opening|closing|1st|2nd|3rd|4th)\s+)?(?:quarter|half|period|innings|set|round)\s+of\s+(?:the|a|this|that|his|her|their)\s+(?:match|game|fixture|final)\b|\b(?:score|goals?|points?)\s+(?:from|in)\s+the\s+(?:first|second|third|fourth|final)\s+(?:quarter|half|period)\b/gi,
