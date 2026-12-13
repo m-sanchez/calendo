@@ -4076,6 +4076,66 @@ const COVERAGE_RULES: readonly Rule[] = [
   ...composedRules(),
   {
     pattern: g(
+      `${B}${COUNT}\\s+calendar\\s+(days?|weeks?|months?|quarters?|years?)\\s+(?:ago|back)${E}`
+    ),
+    read: (match, clause, ctx) => {
+      const count = numberOf(match[1]);
+      const unit = match[2].toLowerCase();
+      const today = ctx.today;
+      if (!(count > 0)) return ask("unread");
+      const rule = `the calendar ${unit.replace(/s$/, "")} ${count} back from the current one`;
+      if (/^d/.test(unit)) {
+        const day = shiftDays(today, -count);
+        return period(wholeDays(day, day, ctx.zone), clause, "day", true, [
+          rule
+        ]);
+      }
+      if (/^w/.test(unit))
+        return period(
+          unitPeriod(shiftDays(today, -7 * count), "week", ctx.zone),
+          clause,
+          "week",
+          true,
+          [rule]
+        );
+      if (/^m/.test(unit))
+        return period(
+          unitPeriod(
+            shiftMonths({ ...today, day: 1 }, -count),
+            "month",
+            ctx.zone
+          ),
+          clause,
+          "month",
+          true,
+          [rule]
+        );
+      if (/^q/.test(unit)) {
+        const index = today.year * 4 + quarterOf(today) - 1 - count;
+        return quarterReading(
+          (index % 4) + 1,
+          Math.floor(index / 4),
+          clause,
+          ctx,
+          true,
+          rule
+        );
+      }
+      return period(
+        unitPeriod(
+          { year: today.year - count, month: 1, day: 1 },
+          "year",
+          ctx.zone
+        ),
+        clause,
+        "year",
+        true,
+        [rule]
+      );
+    }
+  },
+  {
+    pattern: g(
       `${B}between\\s+${NOW}\\s+and\\s+(?:(?<clock>${CLOCK})\\s+(?:on\\s+)?(?:the\\s+)?(?<day>${DAY})|(?<day2>${DAY})(?:,?\\s+at\\s+(?<clock2>${CLOCK}))?)${E}`
     ),
     read: (match, clause, ctx) => {

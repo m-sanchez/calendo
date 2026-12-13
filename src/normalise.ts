@@ -158,6 +158,15 @@ const MISSPELLINGS: readonly (readonly [RegExp, string])[] = [
     /(?<=(?:days?|dys|weeks?|wekes|wks?|months?|mths?|years?|yrs?|hours?|hrs?|minutes?|mins?)\s+)(?:ag|agp|aog)\b/i,
     "ago"
   ],
+  [/\b(\d{1,4})\s?d(?=\s+(?:ago|back|before|b4|earlier|prior)\b)/i, "$1 days"],
+  [
+    /\bgo(?:ing)?\s+back\s+exactly\s+((?:\S+\s+){1,3}?(?:days?|weeks?|fortnights?|months?|years?))\s+from\s+today\b/i,
+    "exactly $1 ago"
+  ],
+  [
+    /\bgo(?:ing)?\s+back\s+((?:\S+\s+){1,3}?(?:days?|weeks?|fortnights?|months?|years?))\s+from\s+today(?=,?\s+(?:and\s+)?(?:\w+\s+){0,3}that\s+(?:day|date)\b)/i,
+    "$1 ago to the day"
+  ],
   [/\b(?:wek|weke)\b/i, "week"],
   [/\bmidnite\b/i, "midnight"],
   [/\btonite\b/i, "tonight"],
@@ -301,6 +310,10 @@ const WORDS: readonly (readonly [RegExp, string])[] = [
     /(?<=\b(?:days?|weeks?|months?|quarters?|years?|decades?)\s+)(?:back\b(?!\s+to\s+(?:\d|the\s+(?:start|beginning|end|day|week|month|year)|last|this|when|then|now|today|yesterday)\b)|(?<!\b(?:last|previous|past|preceding|full|complete|whole|calendar)\s+(?:\w+\s+){0,3})before\s+today\b|prior\b(?!\s+to\b(?!\s+(?:his|her|their|its|my|our|your|him|them|me|us|you)\b)))/i,
     "ago"
   ],
+  [
+    /(?<=\b(?:seconds?|secs?|minutes?|mins?|hours?|hrs?)\s+)back\b(?!\s+(?:to|from|in|into|at|on|then|when|of|home|up)\b)/i,
+    "ago"
+  ],
   [/\bthru\b/i, "through"],
   [/\btil\b/i, "until"],
   [/\bw\/c\b/i, "week commencing"],
@@ -348,7 +361,7 @@ const WORDS: readonly (readonly [RegExp, string])[] = [
     ""
   ],
   [
-    /(?<=\b\d{1,4}\s+)calendar\s+(?=(?:days?|weeks?|months?|years?)\b)/i,
+    /(?<=\b\d{1,4}\s+)calendar\s+(?=(?:days?|weeks?|months?|years?)\b)(?!\w+\s+(?:ago|back)\b)/i,
     "full "
   ],
   [/\bthe\s+(?:preceding|prior)\s+(month|year|quarter)\b/i, "last $1"],

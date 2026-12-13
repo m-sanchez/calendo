@@ -1072,3 +1072,88 @@ describe("A correction reads the corrected part only", () => {
     }
   });
 });
+describe("A count back from today is one day or unit", () => {
+  it("reads days counted back from today as that day", () => {
+    for (const at of CLOCKS)
+      for (const count of [2, 9, 14, 30]) {
+        const day = span(dayOf(at, -count), dayOf(at, 1 - count), "day");
+        const wrong = [
+          `${count}d b4 today`,
+          `${count}d ago`,
+          `${count} d back`,
+          `${count} days before today`,
+          `${count} calendar days ago`,
+          `${count} calendar days back`,
+          `go back exactly ${count} days from today`,
+          `go back ${count} days from today and look at that day`
+        ].filter((text) => shown(text, at) !== day);
+        expect(wrong).toEqual([]);
+      }
+  });
+
+  it("reads a fortnight and days as days", () => {
+    for (const at of CLOCKS)
+      expect(shown(`a fortnight and two days ago`, at)).toBe(
+        span(dayOf(at, -16), dayOf(at, -15), "day")
+      );
+  });
+
+  it("pins a month or year counted back exactly", () => {
+    for (const at of CLOCKS)
+      for (const count of [1, 2, 3])
+        for (const unit of [`months`, `years`])
+          expect(shown(`go back exactly ${count} ${unit} from today`, at)).toBe(
+            shown(`exactly ${count} ${unit} ago`, at)
+          );
+  });
+
+  it("reads hours, minutes and seconds back as that instant", () => {
+    for (const at of CLOCKS)
+      for (const count of [1, 4, 45]) {
+        expect(shown(`${count} hrs back`, at)).toBe(
+          shown(`${count} hours ago`, at)
+        );
+        expect(shown(`${count} hours back`, at)).toBe(
+          shown(`${count} hours ago`, at)
+        );
+        expect(shown(`${count} mins back`, at)).toBe(
+          shown(`${count} minutes ago`, at)
+        );
+        expect(shown(`${count} secs back`, at)).toBe(
+          shown(`${count} seconds ago`, at)
+        );
+      }
+  });
+
+  it("reads calendar units counted back as that unit", () => {
+    for (const at of CLOCKS) {
+      for (const count of [1, 2, 3]) {
+        for (const unit of [`months`, `years`]) {
+          expect(shown(`${count} calendar ${unit} back`, at)).toBe(
+            shown(`${count} ${unit} ago`, at)
+          );
+          expect(shown(`${count} calendar ${unit} ago`, at)).toBe(
+            shown(`${count} ${unit} ago`, at)
+          );
+        }
+        expect(shown(`${count} calendar yrs back`, at)).toBe(
+          shown(`${count} years ago`, at)
+        );
+        expect(shown(`${count} calendar quarters back`, at)).toBe(
+          shown(`${count} quarters ago`, at)
+        );
+      }
+      expect(shown(`1 calendar week ago`, at)).toBe(shown(`last week`, at));
+      expect(shown(`2 calendar weeks ago`, at)).toBe(
+        shown(`the week before last`, at)
+      );
+    }
+  });
+
+  it("keeps a range that goes back from today", () => {
+    for (const at of CLOCKS)
+      expect(shown(`going back 10 days from today`, at)).toBe(
+        span(dayOf(at, -10), dayOf(at, 0), "day")
+      );
+  });
+});
