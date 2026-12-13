@@ -344,3 +344,59 @@ describe("An organisation's own period is asked about, never read as its year", 
     expect(misread(cases)).toEqual([]);
   });
 });
+
+describe("A condition on an event after a date is asked about, never dropped", () => {
+  const dates = [
+    "since Tuesday",
+    "from Monday onward",
+    "yesterday",
+    "last week",
+    "since 1 May",
+    "from 3 May onwards",
+    "on Friday"
+  ];
+  const conditions = [
+    "but only while she was roaming",
+    "only at the times he was online",
+    "when the phone was off",
+    "but just while he was driving",
+    "only on days he worked",
+    "only when roaming",
+    "while roaming",
+    "but only if he was abroad"
+  ];
+  const frames: readonly ((date: string, condition: string) => string)[] = [
+    (date, condition) => `calls ${date} ${condition}`,
+    (date, condition) => `show the texts ${date}, ${condition}`,
+    (date, condition) => `which cells did he use ${date} ${condition}?`
+  ];
+
+  it("with any date before it", () => {
+    for (const at of CLOCKS) {
+      const cases = dates.flatMap((date, index) =>
+        conditions.map(
+          (condition, turn) =>
+            [
+              frames[(index + turn) % frames.length](date, condition),
+              "ask event-relative"
+            ] as const
+        )
+      );
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+
+  it("no date before it, an exclusion, or the speaker's own request stays as it was", () => {
+    const yesterday = span(dayOf(MONDAY, -1), dayOf(MONDAY, 0), "day");
+    const cases: readonly (readonly [string, string])[] = [
+      ["calls when he was abroad", "none"],
+      ["calls to 5 numbers when he was abroad", "none"],
+      ["When did he call yesterday?", yesterday],
+      ["When he called yesterday, where was he?", yesterday],
+      ["calls yesterday when I asked", yesterday],
+      ["Calls this week except when he was abroad", "ask exclusion"],
+      ["calls yesterday but not when he was at home", "ask exclusion"]
+    ];
+    expect(misread(cases)).toEqual([]);
+  });
+});

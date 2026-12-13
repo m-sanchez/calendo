@@ -612,10 +612,24 @@ const ORGANISATION_PERIOD_RE = regExp(
   `\\b(?:(?:(?:the|in|during|for|over|throughout|since|until|till|from|before|after|by)\\s+)+(?:${ORGANISATION_ORDINAL}\\s+)?|${ORGANISATION_ORDINAL}\\s+)${ORGANISATION_NOUN}(?:\\s*(?:#|no\\.?\\s*)?\\d{1,3})?${ORGANISATION_OF}(?![\\w-])|\\b${ORGANISATION_NOUN}(?:\\s*(?:#|no\\.?\\s*)?\\d{1,3}${ORGANISATION_OF}|\\s+(?:of|in|for)\\s+(?:(?:19|20)\\d{2}|(?:this|last|next)\\s+year))(?![\\w-])|\\b(?:sprint|iteration)\\s*(?:#|no\\.?\\s*|number\\s+)?\\d{1,3}${ORGANISATION_OF}(?![\\w.:/-])|\\b(?:the\\s+)?(?:(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|\\d{1,2}(?:st|nd|rd|th))\\s+period|period\\s*(?:#|no\\.?\\s*)?\\d{1,2})\\s+(?:of|in|for)\\s+(?:(?:19|20)\\d{2}|(?:this|last|next|the\\s+current)\\s+(?:fiscal\\s+|financial\\s+)?year)\\b`,
   "i"
 );
+const CONDITION_SUBJECT =
+  "(?:he|she|they|it|we|you|i|(?:the|his|her|their|its|this|that)\\s+[a-z]+)";
+const CONDITION_VERB =
+  "(?:was|were|is|are|had|has|did|got|went|stayed|kept|used|worked|drove|could|would|left|came|met|saw|spoke|sent|took|made|rang|flew|slept|ran|[a-z]+ed)";
+const CONDITION_LEAD =
+  "(?:while|whilst|when|whenever|(?:at|during)\\s+(?:the\\s+)?times?(?:\\s+(?:when|that))?|on\\s+(?:the\\s+)?days?(?:\\s+(?:when|that))?)";
+const CONDITION_STATE =
+  "(?!(?:morning|evening|lunch|dinner|breakfast)\\b)(?:roaming|online|offline|abroad|connected|disconnected|away|[a-z]+ing)\\b";
+/** "Since Tuesday, only while he was online": a condition after a date narrows it to an event. */
+const CONDITION_RE = regExp(
+  `(?<!\\b(?:except|excepting|excluding|apart\\s+from|other\\s+than|besides|not|unless)\\s+)\\b(?:(?:but\\s+)?(?:only|just)\\s+(?:if\\s+|${CONDITION_LEAD}\\s+)|${CONDITION_LEAD}\\s+)(?!(?:i|we|you)\\s+(?:asked|said|told|requested|mentioned|wrote|meant|wanted|needed|explained|ordered)\\b)${CONDITION_SUBJECT}\\s+${CONDITION_VERB}\\b|(?<!\\b(?:except|excepting|excluding|apart\\s+from|other\\s+than|besides|not|unless)\\s+)\\b(?:(?:only|just)\\s+(?:while|whilst|when|whenever|during|if)|while|whilst|whenever)\\s+${CONDITION_STATE}`,
+  "i"
+);
 const EARLY_ASKS: readonly (readonly [RegExp, QuestionReason])[] = [
   [NAME_OR_DAY_RE, "name-or-day"],
   [PORTION_RE, "vague-period"],
   [ORGANISATION_PERIOD_RE, "named-period"],
+  [CONDITION_RE, "event-relative"],
   [/\b(?:last|past|previous|next|first|final)\s+\d{2,3}s\b/i, "part-of-period"],
   [/\bT\s*[+-]\s*\d+\b|\bT\s+(?:minus|plus)\s+\d+/, "event-relative"],
   [
@@ -6284,11 +6298,14 @@ interface Scanned {
 const blanked = (text: string, start: number, end: number): string =>
   text.slice(0, start) + " ".repeat(end - start) + text.slice(end);
 
+/** These narrow a date said before them, so alone they ask nothing. */
+const AFTER_A_DATE: ReadonlySet<RegExp> = new Set([CONDITION_RE]);
 const EARLY_ASKS_EACH = EARLY_ASKS.map(
   ([pattern, reason]) =>
     [
       regExp(pattern.source, `${pattern.flags.replace("g", "")}g`),
-      reason
+      reason,
+      AFTER_A_DATE.has(pattern)
     ] as const
 );
 
@@ -6298,9 +6315,11 @@ function earlyAsk(
   found: readonly Found[]
 ): readonly [RegExpExecArray, QuestionReason] | undefined {
   const composed = found.filter((entry) => entry.composed);
-  for (const [pattern, reason] of EARLY_ASKS_EACH)
+  for (const [pattern, reason, afterDate] of EARLY_ASKS_EACH)
     for (const match of text.matchAll(pattern)) {
       const end = match.index + match[0].length;
+      if (afterDate && !found.some((entry) => entry.end <= match.index))
+        continue;
       if (
         !composed.some(
           (entry) => entry.start <= match.index && end <= entry.end
