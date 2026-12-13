@@ -465,3 +465,66 @@ describe("An event at one end of a range is asked about, never the start in view
     expect(misread(cases)).toEqual([]);
   });
 });
+
+describe("Two periods joined by and are two periods, each offered with the words they share", () => {
+  const month = (year: number, index: number): string =>
+    span(
+      `${year}-${String(index).padStart(2, "0")}-01`,
+      moment
+        .tz(`${year}-${String(index).padStart(2, "0")}-01`, ZONE)
+        .add(1, "month")
+        .format("YYYY-MM-DD"),
+      "month"
+    );
+  const cases: readonly (readonly [string, readonly string[]])[] = [
+    ["during February and April of 2025", [month(2025, 2), month(2025, 4)]],
+    ["calls in March & May of 2024 only", [month(2024, 3), month(2024, 5)]],
+    [
+      "texts in Q1 and Q3 2025",
+      [
+        span("2025-01-01", "2025-04-01", "month"),
+        span("2025-07-01", "2025-10-01", "month")
+      ]
+    ],
+    [
+      "logins in 2023 and 2025",
+      [
+        span("2023-01-01", "2024-01-01", "year"),
+        span("2025-01-01", "2026-01-01", "year")
+      ]
+    ],
+    [
+      "on 2025-03-01T08:00Z and 2025-03-01T10:00Z only",
+      [
+        `${"2025-03-01T08:00:00.000Z"} ${"2025-03-01T08:01:00.000Z"} minute`,
+        `${"2025-03-01T10:00:00.000Z"} ${"2025-03-01T10:01:00.000Z"} minute`
+      ]
+    ],
+    [
+      "the 2nd & 4th of this month only",
+      [
+        span("2026-12-02", "2026-12-03", "day"),
+        span("2026-12-04", "2026-12-05", "day")
+      ]
+    ],
+    [
+      "calls on 3 May 2026 at 08:00 and 22:00",
+      [hourOn("2026-05-03", 8), hourOn("2026-05-03", 22)]
+    ]
+  ];
+
+  it.each(cases)("%s", (text, options) => {
+    expect(offered(text, MONDAY, "several-dates")).toEqual(options);
+  });
+
+  it("periods that touch, a range and a length stay as they were", () => {
+    const rows: readonly (readonly [string, string])[] = [
+      ["calls on 4 and 5 May", span("2026-05-04", "2026-05-06", "day")],
+      ["calls yesterday and today", span("2026-12-06", "2026-12-08", "day")],
+      ["calls in 2024 and 2025", span("2024-01-01", "2026-01-01", "year")],
+      ["between 2023 and 2025", span("2023-01-01", "2026-01-01", "year")],
+      ["a fortnight and two days ago", span("2026-11-21", "2026-11-22", "day")]
+    ];
+    expect(misread(rows)).toEqual([]);
+  });
+});

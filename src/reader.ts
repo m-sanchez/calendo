@@ -6995,6 +6995,121 @@ export function readDates(
   }
 }
 
+const LIST_JOIN_RE = /\s+(?:and|&)\s+/gi;
+const COMPOUND_LENGTH_RE =
+  /\b(?:ago|back|earlier|later|hence|from\s+now|before\s+(?:today|now)|after\s+(?:today|now))\b|\band\s+a\s+(?:half|quarter)\b|\bhundred\s+and\b/i;
+const LIST_UNIT =
+  "(?:seconds?|secs?|minutes?|mins?|hours?|hrs?|days?|weeks?|wks?|fortnights?|months?|mths?|years?|yrs?)";
+const LENGTH_JOIN_RE = regExp(
+  `\\b(?:an?|${COUNT_WORD})\\s*${LIST_UNIT}\\s*,?\\s+(?:and|&)\\s+(?:an?|${COUNT_WORD})\\s*${LIST_UNIT}\\b`,
+  "i"
+);
+const LENGTH_SIDE_RE = regExp(
+  `^(?:(?:the|a|an)\\s+)?(?:(?:last|past|next|previous|first|coming)\\s+)?(?:an?|${COUNT_WORD}|\\d+)?\\s*(?:${LEN_UNIT})s?$`,
+  "i"
+);
+const SHARED_TAIL_RE = regExp(
+  `^(?:(?:of|in|on)\\s+\\S.*|(?:19|20)\\d{2}|(?:last|this|next)\\s+(?:week|month|year|quarter)|${MONTH}(?:,?\\s+(?:19|20)\\d{2})?)$`,
+  "i"
+);
+const LIST_LEAD_RE = /^(?:in|on|during|for|at|over|throughout)\s+/i;
+const LIST_LEAD_BEFORE_RE = /\b(?:in|on|during|for|at|over|throughout)\s+$/i;
+const CLOCK_ONLY_RE = /^\d{1,2}(?::\d{2})?\s*(?:[ap]\.?m\.?)?$/i;
+const LAST_CLOCK_RE =
+  /^(.*?\S)\s+(?:at\s+)?\d{1,2}(?::\d{2})?\s*(?:[ap]\.?m\.?)?$/i;
+
+/** "February and April of 2025": two periods, each read with the words they share. */
+function listedPeriods(
+  reading: Outcome,
+  original: string,
+  zone: string,
+  referenceClock: Date,
+  inView?: ContextRange
+): Outcome | undefined {
+  if (
+    reading.status === "clarify" &&
+    reading.reason !== "several-dates" &&
+    reading.reason !== "unread"
+  )
+    return undefined;
+  const span = reading.status === "resolved" ? reading.clause : reading.span;
+  const joins = [...span.matchAll(LIST_JOIN_RE)];
+  if (
+    joins.length !== 1 ||
+    COMPOUND_LENGTH_RE.test(span) ||
+    LENGTH_JOIN_RE.test(span)
+  )
+    return undefined;
+  const at = original.indexOf(span);
+  if (
+    at < 0 ||
+    /\b(?:between|from)\b/i.test(span) ||
+    /\b(?:between|from)\s+(?:the\s+)?$/i.test(original.slice(0, at))
+  )
+    return undefined;
+  const left = span.slice(0, joins[0].index).trim();
+  const right = span.slice(joins[0].index + joins[0][0].length).trim();
+  if (!left || !right || LENGTH_SIDE_RE.test(left)) return undefined;
+  const read = (text: string): Outcome | undefined =>
+    readDates(text, zone, referenceClock, inView);
+  const head = CLOCK_ONLY_RE.test(right) ? LAST_CLOCK_RE.exec(left) : null;
+  const lead =
+    LIST_LEAD_RE.exec(left)?.[0] ??
+    LIST_LEAD_BEFORE_RE.exec(original.slice(0, at))?.[0] ??
+    "";
+  const readPart = (text: string): readonly [string, Outcome | undefined] => {
+    const alone = read(text);
+    return alone?.status === "resolved" || !lead || text.startsWith(lead)
+      ? [text, alone]
+      : [`${lead}${text}`, read(`${lead}${text}`)];
+  };
+  const [secondText, second] = readPart(
+    head ? `${head[1]} at ${right}` : right
+  );
+  if (second?.status !== "resolved") return undefined;
+  const words = right.split(/\s+/);
+  let firstPart: readonly [string, Outcome | undefined] | undefined;
+  for (let index = 1; index < words.length && !firstPart; index++) {
+    const tail = words.slice(index).join(" ");
+    if (!SHARED_TAIL_RE.test(tail)) continue;
+    const outcome = read(`${left} ${tail}`);
+    if (outcome?.status === "resolved")
+      firstPart = [`${left} ${tail}`, outcome];
+  }
+  const [firstText, first] = firstPart ?? readPart(left);
+  if (first?.status !== "resolved") return undefined;
+  const parts = [
+    [firstText, first.range],
+    [secondText, second.range]
+  ] as const;
+  const [one, two] = [first.range, second.range];
+  const apart =
+    Date.parse(one.endExclusive) < Date.parse(two.start) ||
+    Date.parse(two.endExclusive) < Date.parse(one.start);
+  if (!apart && reading.status === "resolved") return undefined;
+  const asked = reading.status === "clarify" ? (reading.choices ?? []) : [];
+  if (
+    asked.length === parts.length &&
+    asked.every((choice, index) => {
+      const again = read(choice);
+      return (
+        again?.status === "resolved" &&
+        again.range.start === parts[index][1].start &&
+        again.range.endExclusive === parts[index][1].endExclusive
+      );
+    })
+  )
+    return undefined;
+  const labels = parts.map(([text]) => text.replace(LIST_LEAD_RE, ""));
+  return {
+    status: "clarify",
+    span: span.trim(),
+    reason: "several-dates",
+    choices: labels,
+    offered: parts.map(([, range], index) => ({ label: labels[index], range }))
+  };
+}
+
 function readDatesOnce(
   original: string,
   zone: string,
@@ -7035,6 +7150,9 @@ function readDatesOnce(
   );
   if (sink.ask && (!reading || (reading.status === "resolved" && sink.framed)))
     return sink.ask;
+  const listed =
+    reading && listedPeriods(reading, original, zone, referenceClock, inView);
+  if (listed) return listed;
   if (reading?.status !== "clarify" || reading.reason !== "unread")
     return reading;
   const visible = maskNames(
