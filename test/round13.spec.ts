@@ -1474,3 +1474,28 @@ describe("A year and a month in digits next to a record word is that month", () 
     }
   });
 });
+
+describe("A count of seconds back from now keeps second precision", () => {
+  it("whether the count is written in words or digits", () => {
+    for (const at of CLOCKS) {
+      const now = moment.tz(at.clock, ZONE);
+      const back = (seconds: number): string =>
+        span(
+          now
+            .clone()
+            .subtract(seconds, "seconds")
+            .format("YYYY-MM-DD HH:mm:ss"),
+          now.format("YYYY-MM-DD HH:mm:ss"),
+          "second"
+        );
+      const cases: readonly (readonly [string, string])[] = [
+        ["In the last sixty seconds", back(60)],
+        ["calls in the last 60 seconds", back(60)],
+        ["the past ninety seconds", back(90)],
+        ["texts over the last 120 seconds", back(120)],
+        ["in the last thirty secs", back(30)]
+      ];
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+});
