@@ -1654,3 +1654,59 @@ describe("A hedged hour asks which hours, whatever the day is spelt", () => {
         expect(shown(text, at)).toBe("ask bare-hour");
   });
 });
+
+describe("A meal or a routine with pre or post, or in short forms, narrows the day", () => {
+  const routines = [
+    "pre lunch",
+    "post lunch",
+    "pre-dinner",
+    "post-dinner",
+    "before brekkie",
+    "after brekkie",
+    "pre brekkie",
+    "after the school run",
+    "after school run",
+    "pre dinner"
+  ];
+  const days = [
+    "thurs this wk",
+    "tues",
+    "yesterday",
+    "yday",
+    "on Monday",
+    "tmrw",
+    "last Friday"
+  ];
+
+  it("before or after the day", () => {
+    for (const at of CLOCKS) {
+      const cases = routines.flatMap((routine, index) =>
+        days.flatMap((day, turn) => [
+          [
+            `${["Omar's cell sites", "calls", "texts"][(index + turn) % 3]} ${day} ${routine}`,
+            "ask part-of-day"
+          ] as const,
+          [`calls ${routine} ${day}`, "ask part-of-day"] as const
+        ])
+      );
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+
+  it("not before another noun, so the words name a thing", () => {
+    expect(
+      misread([
+        ["the pre-lunch meeting notes from 3 May", shown("on 3 May")],
+        ["post-dinner drinks on Friday", shown("on Friday")],
+        ["post lunch walk yesterday", shown("yesterday")]
+      ])
+    ).toEqual([]);
+  });
+
+  it("asks about the short form that the first version read as the day", () => {
+    for (const at of CLOCKS)
+      expect(shown("Omar's cell sites thurs this wk pre dinner", at)).toBe(
+        "ask part-of-day"
+      );
+  });
+});

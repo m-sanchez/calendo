@@ -163,7 +163,8 @@ export const DAY_PART_PHRASE =
   "(?:small|wee|early|late)\\s+hours|(?:business|office|working|opening|school|peak|visiting)\\s+hours|after[\\s-]hours|out[\\s-]of[\\s-]hours|rush\\s+hour|close\\s+of\\s+business|mid[\\s-]?(?:morning|afternoon|evening)|(?:lunch|dinner|tea|breakfast|supper|bed)[\\s-]?time|after\\s+dark|(?:early|late)[\\s-]?ish|night[\\s-]?time|day[\\s-]?time)";
 export const DAY_PART_WORD =
   "(?:mornings?|afternoons?|evenings?|nights?|tonight|overnight|dawn|dusk|daybreak|sunrise|sunset|nightfall)";
-export const MEAL_WORD = "(?:lunch|dinner|breakfast|brunch|supper)";
+export const MEAL_WORD =
+  "(?:lunch|dinner|breakfast|brunch|supper|brekk(?:ie|y))";
 
 /** How a clause begins that names an event, not a time. */
 export const CLAUSE_START =
