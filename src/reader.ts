@@ -793,6 +793,65 @@ interface Context {
 const TYPED_CLOCK_RANGE_RE =
   /^(?:\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s*(?:o['’]?clock\b|(?:to|and|until|till|through|thru|-|–)\s*(?:\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s*o['’]?clock\b)/i;
 
+const SPOKEN_HOURS = [
+  "one",
+  "two",
+  "three",
+  "four",
+  "five",
+  "six",
+  "seven",
+  "eight",
+  "nine",
+  "ten",
+  "eleven",
+  "twelve"
+];
+const SPOKEN_HOUR = `(?:${SPOKEN_HOURS.join("|")})`;
+const HEDGE_BEFORE = "(?:around|about|roughly|approximately|approx\\.?|circa)";
+const HEDGED_DAY_AFTER = `(?:yesterday|today|tonight|tomorrow|tmrw|yday|(?:this|last|next)\\s+(?:${WD}|morning|afternoon|evening|night)|(?:on\\s+)?(?:the\\s+)?(?:${WD}|${MONTH}|\\d{1,2}(?:st|nd|rd|th)?\\s+${MONTH}|\\d{4}-\\d{2}-\\d{2})|in\\s+the\\s+(?:morning|afternoon|evening)|at\\s+night)(?![\\w])`;
+const HEDGED_HOUR_RE = regExp(
+  `(?<![\\w:.$£€/-])(?:at\\s+)?(?:(?:${HEDGE_BEFORE}\\s+(?:at\\s+)?)?(?<hour>\\d{1,2}|${SPOKEN_HOUR})\\s*-?\\s*ish(?![\\w-])(?=\\s*(?:[ap]\\.?\\s?m\\.?(?![\\w])|$|[,;:?!)]|\\.(?:\\s|$)|${HEDGED_DAY_AFTER}))|${HEDGE_BEFORE}\\s+(?:at\\s+)?(?<near>\\d{1,2}|${SPOKEN_HOUR})(?![\\w:.])(?!\\s+(?:of\\s+)?${MONTH})(?=\\s+${HEDGED_DAY_AFTER}))`,
+  "i"
+);
+
+/** "Around 3ish today": the hour with its hedge is asked about, never dropped. */
+function hedgedHour(
+  original: string,
+  zone: string,
+  referenceClock: Date,
+  inView?: ContextRange
+): Outcome | undefined {
+  const hedged = HEDGED_HOUR_RE.exec(original);
+  if (!hedged) return undefined;
+  const hour = hedged.groups!.hour ?? hedged.groups!.near;
+  const value = /^\d/.test(hour)
+    ? Number(hour)
+    : SPOKEN_HOURS.indexOf(hour.toLowerCase()) + 1;
+  if (value > 23) return undefined;
+  const said =
+    value > 12 || value === 0
+      ? `at ${String(value).padStart(2, "0")}:00`
+      : `at ${hour}`;
+  const reread = readDates(
+    original.slice(0, hedged.index) +
+      said +
+      original.slice(hedged.index + hedged[0].length),
+    zone,
+    referenceClock,
+    inView
+  );
+  const typed = (span: string): string =>
+    span.includes(said) ? span.replace(said, hedged[0].trim()) : hedged[0];
+  if (reread?.status === "clarify")
+    return { ...reread, span: typed(reread.span) };
+  if (reread && /^(?:minute|second)$/.test(reread.range.precision))
+    return clarifyOf(typed(reread.clause), "vague-period", [
+      reread.range.label
+    ]);
+  return clarifyOf(hedged[0], "bare-hour");
+}
+
 const SURE_HOUR_RE = /(?:^|[^\d:.])(?:0\d|1[3-9]|2[0-3])[:h]\d{2}/;
 
 const CONTAINING = "(?:containing|(?:that|which)\\s+contains)";
@@ -6870,6 +6929,8 @@ function readDatesOnce(
   referenceClock: Date,
   inView?: ContextRange
 ): Outcome | undefined {
+  const hedged = hedgedHour(original, zone, referenceClock, inView);
+  if (hedged) return hedged;
   const contrast = CONTRAST_RE.exec(original);
   if (contrast) {
     const kept = readDates(

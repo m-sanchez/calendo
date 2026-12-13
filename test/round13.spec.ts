@@ -1,0 +1,167 @@
+import { describe, expect, it } from "@jest/globals";
+import moment from "moment-timezone";
+import { readText, type Answer } from "./support";
+
+const ZONE = "Europe/Paris";
+const MONDAY = {
+  clock: new Date("2026-12-07T11:00:00.000Z"),
+  inView: { start: "2026-11-30T23:00:00.000Z", end: "2026-12-07T22:59:59.999Z" }
+};
+const THURSDAY = {
+  clock: new Date("2026-10-15T14:45:00.000Z"),
+  inView: { start: "2026-10-08T22:00:00.000Z", end: "2026-10-15T21:59:59.999Z" }
+};
+type At = typeof MONDAY;
+const CLOCKS = [MONDAY, THURSDAY] as const;
+
+const read = (text: string, at: At = MONDAY): Answer | undefined =>
+  readText(text, ZONE, at.clock, at.inView);
+
+const local = (text: string): string =>
+  moment
+    .tz(
+      text,
+      [
+        "YYYY-MM-DD HH:mm:ss.SSS",
+        "YYYY-MM-DD HH:mm:ss",
+        "YYYY-MM-DD HH:mm",
+        "YYYY-MM-DD"
+      ],
+      true,
+      ZONE
+    )
+    .toISOString();
+
+const shown = (text: string, at: At = MONDAY): string => {
+  const reading = read(text, at);
+  if (!reading) return "none";
+  return reading.kind === "period"
+    ? `${reading.start} ${reading.end} ${reading.precision}`
+    : `ask ${reading.reason}`;
+};
+
+const span = (from: string, to: string, precision: string): string =>
+  `${local(from)} ${local(to)} ${precision}`;
+
+/** Sentences whose reading is not the one wanted, with what they read as. */
+const misread = (
+  cases: readonly (readonly [string, string])[],
+  at: At = MONDAY
+): string[] =>
+  cases
+    .map(([text, want]) => [text, want, shown(text, at)])
+    .filter(([, want, got]) => want !== got)
+    .map(([text, want, got]) => `${text}: wanted ${want}, read ${got}`);
+
+/** The options a question offers, or what was read instead. */
+const offered = (text: string, at: At = MONDAY, reason?: string): string[] => {
+  const reading = read(text, at);
+  if (reading?.kind !== "question" || (reason && reading.reason !== reason))
+    return [`not asked${reason ? ` ${reason}` : ""}: ${shown(text, at)}`];
+  return reading.options.map(
+    (option) => `${option.start} ${option.end} ${option.precision}`
+  );
+};
+
+const dayOf = (at: At, days: number): string =>
+  moment.tz(at.clock, ZONE).add(days, "days").format("YYYY-MM-DD");
+/** The most recent such weekday before today, 0 for Sunday. */
+const lastWeekday = (at: At, weekday: number): string => {
+  const today = moment.tz(at.clock, ZONE).startOf("day");
+  const back = (today.day() - weekday + 7) % 7 || 7;
+  return today.subtract(back, "days").format("YYYY-MM-DD");
+};
+const plusMinutes = (minute: string, count: number): string =>
+  moment
+    .tz(minute, "YYYY-MM-DD HH:mm", ZONE)
+    .add(count, "minutes")
+    .format("YYYY-MM-DD HH:mm");
+const minuteSpan = (minute: string): string =>
+  span(minute, plusMinutes(minute, 1), "minute");
+const hourOn = (day: string, hour: number): string =>
+  minuteSpan(`${day} ${String(hour).padStart(2, "0")}:00`);
+
+describe("An hour with a hedge is asked about, never dropped", () => {
+  const hedges: readonly ((hour: string) => string)[] = [
+    (hour) => `around ${hour}ish`,
+    (hour) => `about ${hour}-ish`,
+    (hour) => `at around ${hour} ish`,
+    (hour) => `${hour}ish`,
+    (hour) => `roughly ${hour}`,
+    (hour) => `circa ${hour}`,
+    (hour) => `approximately ${hour}`
+  ];
+  const hours: readonly (readonly [string, number])[] = [
+    ["2", 2],
+    ["4", 4],
+    ["9", 9],
+    ["11", 11],
+    ["three", 3],
+    ["ten", 10]
+  ];
+  const frames: readonly ((said: string) => string)[] = [
+    (said) => `calls ${said}`,
+    (said) => `which towers did his phone use ${said}?`,
+    (said) => `${said}: the messages please`
+  ];
+
+  it("an hour that may be morning or afternoon offers both on the day read", () => {
+    for (const at of CLOCKS) {
+      const days: readonly (readonly [string, string])[] = [
+        ["yesterday", dayOf(at, -1)],
+        ["today", dayOf(at, 0)],
+        ["on 3 May 2026", "2026-05-03"],
+        ["last Saturday", lastWeekday(at, 6)]
+      ];
+      hedges.forEach((hedge, index) =>
+        hours.forEach(([said, hour], turn) => {
+          const [words, day] = days[(index + turn) % days.length];
+          const text = frames[(index + 2 * turn) % frames.length](
+            `${hedge(said)} ${words}`
+          );
+          expect([text, offered(text, at, "bare-hour")]).toEqual([
+            text,
+            [hourOn(day, hour), hourOn(day, hour + 12)]
+          ]);
+        })
+      );
+    }
+  });
+
+  it("with ish and no day, on today", () => {
+    for (const at of CLOCKS)
+      for (const [said, hour] of hours) {
+        const text = `calls at ${said}ish`;
+        expect([text, offered(text, at, "bare-hour")]).toEqual([
+          text,
+          [hourOn(dayOf(at, 0), hour), hourOn(dayOf(at, 0), hour + 12)]
+        ]);
+      }
+  });
+
+  it("a certain hour asks with that time as the choice", () => {
+    const yesterday = dayOf(MONDAY, -1);
+    const cases: readonly (readonly [string, string])[] = [
+      ["calls around 4ish pm yesterday", hourOn(yesterday, 16)],
+      ["texts about 15ish yesterday", hourOn(yesterday, 15)],
+      ["messages 7ish tonight", hourOn(dayOf(MONDAY, 0), 19)],
+      ["logins around 9ish in the morning yesterday", hourOn(yesterday, 9)]
+    ];
+    for (const [text, choice] of cases)
+      expect([text, offered(text, MONDAY, "vague-period")]).toEqual([
+        text,
+        [choice]
+      ]);
+  });
+
+  it("a number that counts things, or a day and month, stays as it was", () => {
+    const yesterday = span(dayOf(MONDAY, -1), dayOf(MONDAY, 0), "day");
+    const cases: readonly (readonly [string, string])[] = [
+      ["about 10 calls yesterday", yesterday],
+      ["around 40ish people yesterday", yesterday],
+      ["we need about 9 on the team", "none"],
+      ["calls around 5 May", "ask vague-period"]
+    ];
+    expect(misread(cases)).toEqual([]);
+  });
+});
