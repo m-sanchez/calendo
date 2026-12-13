@@ -4041,7 +4041,7 @@ const COVERAGE_RULES: readonly Rule[] = [
   },
   {
     pattern: g(
-      `${B}(?:(?<since>since|from)\\s+)?(?:at\\s+)?(?:this|the\\s+same)\\s+(?:same\\s+)?(?:time|minute|hour\\s+and\\s+minute)(?:\\s+as\\s+now)?,?\\s+(?:(?<same>${DAY})|(?<ago>${AGO_PHRASE})|(?:last|previous)\\s+(?<unit>week|month|year))(?![\\w/]|:\\d)|${B}(?<ago2>${AGO_PHRASE}),?\\s+at\\s+(?:this|the\\s+same)\\s+(?:time|minute)(?:\\s+of\\s+day)?(?![\\w/]|:\\d)`
+      `${B}(?:(?<since>since|from)\\s+)?(?:at\\s+)?(?:exactly\\s+)?(?:this\\s+(?:(?:exact|very|same|precise)\\s+)?|the\\s+(?:(?:exact|very|precise)\\s+)?same\\s+|same\\s+)(?:time|minute|hour\\s+and\\s+minute)(?:\\s+as\\s+now)?,?\\s+(?:(?:on\\s+)?(?<same>${DAY})|(?<ago>${AGO_PHRASE})|(?:last|previous)\\s+(?<unit>week|month|year))(?![\\w/]|:\\d)|${B}(?<ago2>${AGO_PHRASE}),?\\s+at\\s+(?:this|the\\s+same)\\s+(?:time|minute)(?:\\s+of\\s+day)?(?![\\w/]|:\\d)`
     ),
     read: (match, clause, ctx) => {
       const raw = groupsOf(match);

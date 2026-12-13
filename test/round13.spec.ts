@@ -671,3 +671,37 @@ describe("Midnight on a day asks start or end, also with a length before or afte
     }
   });
 });
+
+describe("This exact time on a day is the minute of now on that day", () => {
+  const sayings = [
+    "at this exact time",
+    "same time",
+    "at this very time",
+    "at the exact same time",
+    "this same time",
+    "at exactly this time"
+  ];
+
+  it("reads the clock of now on the day named", () => {
+    for (const at of CLOCKS) {
+      const now = moment.tz(at.clock, ZONE).format("HH:mm");
+      const days: readonly (readonly [string, string])[] = [
+        ["three days ago", dayOf(at, -3)],
+        ["yesterday", dayOf(at, -1)],
+        ["last Saturday", lastWeekday(at, 6)],
+        ["on 3 May 2026", "2026-05-03"],
+        ["last week", dayOf(at, -7)]
+      ];
+      const cases = sayings.flatMap((saying, index) =>
+        days
+          .filter((_, turn) => (index + turn) % 2 === 0)
+          .map(
+            ([words, day]) =>
+              [`calls ${saying} ${words}`, minuteSpan(`${day} ${now}`)] as const
+          )
+      );
+      expect(misread(cases, at)).toEqual([]);
+      expect(shown("around this time yesterday", at)).toBe("ask vague-period");
+    }
+  });
+});
