@@ -7367,6 +7367,9 @@ const MARKER_RE = regExp(
   `\\s${FIX_MARKER}\\b|\\b(?:rather\\s+than|instead\\s+of)\\b`,
   "i"
 );
+/** New words after a correction marker longer than this are read as they are. */
+const FIX_WORDS = 24;
+const LEADING_FIX_RE = regExp(`^(?:${FIX_MARKER}[,;:]?\\s+)+`, "i");
 const INSTEAD_RE =
   /^(?<kept>.*?\S)\s*,?\s+(?:rather\s+than|instead\s+of)\s+(?<dropped>\S.*?)\s*[.?!]*$/i;
 const OPEN_FIX_RE = /^(?:maybe|perhaps|possibly|probably|or|i\s+think)\s+/i;
@@ -7408,6 +7411,48 @@ const readsAsDate = (outcome: Outcome | undefined): outcome is Outcome =>
   outcome !== undefined &&
   (outcome.status === "resolved" || outcome.reason !== "unread");
 
+const FIX_HOUR =
+  "(?:\\d{1,2}(?:[:.]\\d{2})?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?:\\s?[ap]\\.?m\\b\\.?)?";
+const FIX_HOURS = `${FIX_HOUR}\\s*(?:-|–|to|until|till|through|thru)\\s*${FIX_HOUR}`;
+const FIX_RANGE_RE = regExp(
+  `^(?:from\\s+)?(?<hours>${FIX_HOURS})(?![\\w:])(?:\\s+(?<rest>.+))?$`,
+  "i"
+);
+const HOURS_RE = regExp(`(?<![\\w:.])${FIX_HOURS}(?![\\w:])`, "gi");
+/** The parts of a date a correction can leave out, so they carry over. */
+const DATE_PARTS: readonly RegExp[] = [
+  regExp(
+    `(?:\\b(?:of|in)\\s+)?\\b(?:(?:19|20)\\d{2}(?![\\d:.])|(?:last|this|next|previous|coming)\\s+year\\b)`,
+    "i"
+  ),
+  regExp(`(?:\\bof\\s+)?\\b${MONTH}(?![\\w])`, "i"),
+  regExp(
+    `\\b(?:on\\s+)?(?:(?:last|this|next)\\s+)?${WD}\\b|\\b(?:today|yesterday|tomorrow)\\b`,
+    "i"
+  ),
+  /(?:\bin\s+the\s+)?\b(?:morning|afternoon|evening)\b|\b(?:at\s+)?night\b|\btonight\b/i,
+  /(?:\bat\s+)?\b\d{1,2}(?::\d{2})?\s?[ap]\.?m\b\.?|(?:\bat\s+)?\b\d{1,2}:\d{2}\b/i
+];
+
+/** The parts of a date in the replaced words that the correction does not restate. */
+function carried(old: string, fixed: string): readonly string[] {
+  return DATE_PARTS.flatMap((part) => {
+    const found = part.test(fixed) ? null : part.exec(old);
+    return found && found[0].trim() !== old.trim()
+      ? [[found.index, found[0].trim()] as const]
+      : [];
+  })
+    .sort(([one], [other]) => one - other)
+    .map(([, text]) => text);
+}
+
+const restates = (text: string): boolean =>
+  DATE_PARTS.some((part) => part.test(text));
+const TWO_SIDED_RE =
+  /\b(?:from|between)\b.*\b(?:to|through|thru|until|till|and)\b|\S\s*(?:[-–]|\b(?:through|thru|to|until|till)\b)\s*\S/i;
+const CLAUSE_LEAD_RE =
+  /^(?:on|in|at|during|for|since|by|until|till|before|after|from)\s+/i;
+
 /** "Four hours ago, no make that six": the said part with the correction put in. */
 function corrected(
   said: Outcome,
@@ -7415,6 +7460,21 @@ function corrected(
   fixed: string,
   read: (text: string) => Outcome | undefined
 ): Repair | undefined {
+  const fitted = (
+    head: string,
+    put: string,
+    old: string,
+    tail = ""
+  ): string => {
+    const extra = carried(old, put);
+    if (!extra.length) return `${head}${put}${tail}`;
+    const own = read(put);
+    const words = own && (own.status === "resolved" ? own.clause : own.span);
+    const at = words ? put.indexOf(words) : -1;
+    const cut = at >= 0 && words ? at + words.length : put.length;
+    const full = `${head}${put.slice(0, cut)} ${extra.join(" ")}${put.slice(cut)}${tail}`;
+    return readsAsDate(read(full)) ? full : `${head}${put}${tail}`;
+  };
   const words = saidText.split(/\s+/);
   const lower = words.map((word) => word.toLowerCase());
   const first = fixed.split(/\s+/)[0].toLowerCase();
@@ -7425,9 +7485,23 @@ function corrected(
     -1
   );
   if (FIX_KEYWORD_RE.test(first) && at >= 0) {
+    const head = words.slice(0, at).join(" ");
     return {
-      text: [...words.slice(0, at), fixed].join(" "),
+      text: fitted(head ? `${head} ` : "", fixed, words.slice(at).join(" ")),
       old: words.slice(at).join(" ")
+    };
+  }
+  const hours = FIX_RANGE_RE.exec(fixed)?.groups;
+  const span = hours && [...saidText.matchAll(HOURS_RE)].pop();
+  if (hours && span?.index !== undefined) {
+    const after = saidText.slice(span.index + span[0].length);
+    const rest = hours.rest ?? "";
+    const head = saidText.slice(0, span.index);
+    return {
+      text: restates(rest)
+        ? fitted(head, `${hours.hours} ${rest}`, after)
+        : `${head}${hours.hours}${after}${rest ? ` ${rest}` : ""}`,
+      old: span[0]
     };
   }
   const number = FIX_NUMBER_RE.exec(fixed)?.groups;
@@ -7440,9 +7514,13 @@ function corrected(
       const meridiem =
         /^\s?[ap]\.?m\b\.?/i.exec(saidText.slice(end))?.[0] ?? "";
       const after = saidText.slice(end + meridiem.length);
-      const tail = `${after}${rest && !attached ? ` ${rest}` : ""}`;
+      const head = saidText.slice(0, last.index);
+      const hour = `${number.count}${number.meridiem ?? ""}`;
       return {
-        text: `${saidText.slice(0, last.index)}${number.count}${number.meridiem ?? ""}${attached ? ` ${rest}` : ""}${tail}`,
+        text:
+          rest && !attached && restates(rest)
+            ? fitted(head, `${hour} ${rest}`, after)
+            : `${head}${hour}${attached ? ` ${rest}` : ""}${after}${rest && !attached ? ` ${rest}` : ""}`,
         old: `${last[0]}${meridiem}`
       };
     }
@@ -7453,14 +7531,36 @@ function corrected(
       text: saidText.replace(clause, `${fixed} ${clause}`),
       old: clause
     };
+  const whole = saidText.indexOf(clause);
+  if (
+    whole >= 0 &&
+    (said.status === "resolved" || said.reason !== "several-dates") &&
+    !TWO_SIDED_RE.test(clause) &&
+    readsAsDate(read(fixed))
+  ) {
+    const lead = CLAUSE_LEAD_RE.exec(clause)?.[0] ?? "";
+    const text = fitted(
+      saidText.slice(0, whole),
+      CLAUSE_LEAD_RE.test(fixed) ? fixed : `${lead}${fixed}`,
+      clause,
+      saidText.slice(whole + clause.length)
+    );
+    if (readsAsDate(read(text))) return { text, old: clause };
+  }
   for (let at = words.length - 1; at >= Math.max(0, words.length - 6); at--) {
     const part = words.slice(at).join(" ");
-    if (LONE_UNIT_RE.test(part) || !readsAsDate(read(part))) continue;
+    if (
+      part.toLowerCase() === fixed.toLowerCase() ||
+      LONE_UNIT_RE.test(part) ||
+      !readsAsDate(read(part))
+    )
+      continue;
     const lead = FIX_LEAD_RE.exec(part);
     const leads =
       lead && !FIX_LEAD_RE.test(fixed) ? [lead[0]] : ["", "in ", "on "];
+    const head = words.slice(0, at).join(" ");
     for (const word of leads) {
-      const text = [...words.slice(0, at), `${word}${fixed}`].join(" ");
+      const text = fitted(head ? `${head} ` : "", `${word}${fixed}`, part);
       const outcome = read(text);
       if (!readsAsDate(outcome)) continue;
       if (
@@ -7474,7 +7574,6 @@ function corrected(
   }
   return undefined;
 }
-
 const sameRange = (one?: Outcome, other?: Outcome): boolean =>
   one?.status === "resolved" &&
   other?.status === "resolved" &&
@@ -7516,7 +7615,7 @@ function correction(
   const read = (text: string): Outcome | undefined =>
     readDates(text, zone, referenceClock, inView);
   const instead = INSTEAD_RE.exec(original)?.groups;
-  if (instead) {
+  if (instead && !MARKER_RE.test(instead.dropped)) {
     const kept = read(instead.kept);
     if (readsAsDate(kept) && readsAsDate(read(instead.dropped))) {
       const rolling =
@@ -7538,10 +7637,18 @@ function correction(
     }
   }
   const fix = CORRECTION_RE.exec(original)?.groups;
-  const said = fix && read(fix.said);
-  if (!fix || !readsAsDate(said)) return plain();
-  const open = OPEN_FIX_RE.exec(fix.fixed);
-  const fixed = fix.fixed.slice(open?.[0].length ?? 0);
+  const words = fix?.fixed.replace(LEADING_FIX_RE, "");
+  if (
+    !fix ||
+    !words ||
+    MARKER_RE.test(` ${words}`) ||
+    words.split(/\s+/).length > FIX_WORDS
+  )
+    return plain();
+  const said = read(fix.said);
+  if (!readsAsDate(said)) return plain();
+  const open = OPEN_FIX_RE.exec(words);
+  const fixed = words.slice(open?.[0].length ?? 0);
   const saidClause = said.status === "resolved" ? said.clause : said.span;
   const span = original
     .slice(Math.max(0, original.indexOf(saidClause)))
@@ -7567,9 +7674,17 @@ function readDatesOnce(
 ): Outcome | undefined {
   const plain = (): Outcome | undefined =>
     readDatesPlain(original, zone, referenceClock, inView);
-  return MARKER_RE.test(original)
-    ? correction(original, zone, referenceClock, inView, plain)
-    : plain();
+  if (!MARKER_RE.test(original)) return plain();
+  const spent = anchors;
+  try {
+    return correction(original, zone, referenceClock, inView, plain);
+  } catch (error) {
+    if (!(error instanceof CalendoError) || error.code !== "complexity-limit")
+      throw error;
+    // A correction that runs out of work falls back to the reading without it.
+    anchors = spent;
+    return plain();
+  }
 }
 
 const UNKNOWN_UNIT_RE =

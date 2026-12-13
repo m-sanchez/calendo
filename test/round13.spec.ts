@@ -1071,6 +1071,82 @@ describe("A correction reads the corrected part only", () => {
       );
     }
   });
+  it("keeps what the correction does not say and replaces a whole date", () => {
+    const corrections: readonly (readonly [string, string, string])[] = [
+      [
+        `from 3 March through 20 March last year`,
+        `through 19 March`,
+        `from 3 March through 19 March last year`
+      ],
+      [`on 3 May 2025`, `4 May`, `on 4 May 2025`],
+      [`in March 2025`, `April`, `in April 2025`],
+      [`yesterday at 5pm`, `today`, `today at 5pm`],
+      [`at 5pm on Friday`, `at 6pm`, `at 6pm on Friday`],
+      [
+        `yesterday evening from 6 to 9`,
+        `6 to 8`,
+        `yesterday evening from 6 to 8`
+      ],
+      [`on Tuesday from 9 to 11`, `9 to 10`, `on Tuesday from 9 to 10`],
+      [`on 3 March last year`, `on the 4th`, `on the 4th March last year`],
+      [
+        `yesterday at 9 in the morning`,
+        `at 10`,
+        `yesterday at 10 in the morning`
+      ],
+      [`on Friday at 3pm`, `Thursday`, `on Thursday at 3pm`],
+      [`the day after tomorrow`, `tomorrow`, `tomorrow`],
+      [`the week before last`, `last week`, `last week`],
+      [
+        `the day after tomorrow`,
+        `the day before yesterday`,
+        `the day before yesterday`
+      ],
+      [`next week`, `this week`, `this week`],
+      [`at 6 PM on Friday`, `6 AM on Friday`, `at 6 AM on Friday`],
+      [`at nine tonight`, `nine this morning`, `at nine this morning`],
+      [`at 10pm yesterday`, `10am yesterday`, `at 10am yesterday`]
+    ];
+    for (const at of CLOCKS)
+      for (const [said, fixed, meant] of corrections) {
+        const wrong = markers
+          .map((mark) => mark(said, fixed))
+          .filter((text) => shown(text, at) !== shown(meant, at));
+        expect(wrong).toEqual([]);
+      }
+  });
+
+  it("reads text with a second correction or too much work as written", () => {
+    const many = Array.from({ length: 60 }, () => "4 May").join(" and ");
+    expect(shown(`on 3 May, sorry, ${many}`)).toBe("ask several-dates");
+    let code: unknown;
+    try {
+      read("on 3 May, sorry, 4 May and ".repeat(150));
+    } catch (error) {
+      code = (error as { code?: unknown }).code;
+    }
+    expect(code).toBe("complexity-limit");
+  });
+
+  it("reads the corrections that the first version got wrong", () => {
+    const cases: readonly (readonly [string, string])[] = [
+      [
+        `from 3 March through 20 March last year, wait, through 19 March`,
+        `from 3 March through 19 March last year`
+      ],
+      [`on Tuesday from 9 to 11, sorry, 9 to 10`, `on Tuesday from 9 to 10`],
+      [`the day after tomorrow, sorry, tomorrow`, `tomorrow`],
+      [`the week before last, sorry, last week`, `last week`],
+      [
+        `At 6 PM on Monday, sorry I mean 6 AM on Monday, did he call`,
+        `At 6 AM on Monday, did he call`
+      ],
+      [`at nine tonight, I mean nine this morning`, `at nine this morning`]
+    ];
+    for (const at of CLOCKS)
+      for (const [text, meant] of cases)
+        expect([text, shown(text, at)]).toEqual([text, shown(meant, at)]);
+  });
 });
 describe("A count back from today is one day or unit", () => {
   it("reads days counted back from today as that day", () => {

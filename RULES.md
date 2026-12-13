@@ -144,6 +144,14 @@ carries the rule it used in `rule`, so the reading can be shown and corrected.
   replaced words are never read: "today at eleven, sorry, eleven thirty", "from 2
   June through 9 June, wait, through 8 June" is 2 to 8 June, "four hours ago, no
   make that six" is six hours ago, "I said March but I meant April" is April.
+  New words that make a date on their own replace the whole date said before
+  them ("the day after tomorrow, sorry, tomorrow" is tomorrow), and new hours
+  replace the hours said ("on Tuesday from 9 to 11, sorry, 9 to 10" reads as
+  "on Tuesday from 9 to 10"). What the new words do not say carries over: "from
+  3 March through 20 March last year, wait, through 19 March" stays last year,
+  and "at nine tonight, I mean nine this morning" is 09:00 today. One
+  correction is read: text with a second one after it, or with more than 24
+  words after the marker, is read as written.
   After no, wait, sorry, I mean, or rather, actually, make that, scratch that,
   correction, but I meant. In "X rather than Y" and "X instead of Y" X is read,
   and a rolling period kept over a calendar one is those hours ("the last three
