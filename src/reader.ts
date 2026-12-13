@@ -600,9 +600,22 @@ const PORTION_RE = regExp(
   `\\b(?:(?:the\\s+)?(?:(?:first|second|third|last|final|early|earlier|later|latter|former|better|greater|best|biggest|larger|bigger|largest|main|major|middle|closing|opening|beginning|tail|back|front)\\s+)?(?:part|portion|chunk|bulk|majority|remainder|rest|balance)|most|much|(?:a\\s+)?(?:good|large|big|fair|small|great)\\s+(?:part|chunk|portion|bit|deal)|part|some)\\s+of\\s+(?:the\\s+)?${PORTION_TARGET}`,
   "i"
 );
+const ORGANISATION_WORD =
+  "(?:accounting|reporting|trading|settlement|billing|invoicing|pay|payroll|statement|review|budget|budgeting|commission|bonus|sales|subscription|rental|lease|audit|planning|release|appraisal|close)";
+const ORGANISATION_OF =
+  "(?:\\s+(?:(?:of|in|for)\\s+)?(?:(?:19|20)\\d{2}|(?:this|last|next)\\s+year)|\\s+(?:of|in|for)\\s+(?:yesterday|today))?";
+/** An organisation's own period: only the organisation knows its dates. */
+const ORGANISATION_NOUN = `${ORGANISATION_WORD}\\s+(?:periods?|cycles?|runs?|windows?)`;
+const ORGANISATION_ORDINAL =
+  "(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|\\d{1,2}(?:st|nd|rd|th)|last|final|next|current|previous|this)";
+const ORGANISATION_PERIOD_RE = regExp(
+  `\\b(?:(?:(?:the|in|during|for|over|throughout|since|until|till|from|before|after|by)\\s+)+(?:${ORGANISATION_ORDINAL}\\s+)?|${ORGANISATION_ORDINAL}\\s+)${ORGANISATION_NOUN}(?:\\s*(?:#|no\\.?\\s*)?\\d{1,3})?${ORGANISATION_OF}(?![\\w-])|\\b${ORGANISATION_NOUN}(?:\\s*(?:#|no\\.?\\s*)?\\d{1,3}${ORGANISATION_OF}|\\s+(?:of|in|for)\\s+(?:(?:19|20)\\d{2}|(?:this|last|next)\\s+year))(?![\\w-])|\\b(?:sprint|iteration)\\s*(?:#|no\\.?\\s*|number\\s+)?\\d{1,3}${ORGANISATION_OF}(?![\\w.:/-])|\\b(?:the\\s+)?(?:(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|\\d{1,2}(?:st|nd|rd|th))\\s+period|period\\s*(?:#|no\\.?\\s*)?\\d{1,2})\\s+(?:of|in|for)\\s+(?:(?:19|20)\\d{2}|(?:this|last|next|the\\s+current)\\s+(?:fiscal\\s+|financial\\s+)?year)\\b`,
+  "i"
+);
 const EARLY_ASKS: readonly (readonly [RegExp, QuestionReason])[] = [
   [NAME_OR_DAY_RE, "name-or-day"],
   [PORTION_RE, "vague-period"],
+  [ORGANISATION_PERIOD_RE, "named-period"],
   [/\b(?:last|past|previous|next|first|final)\s+\d{2,3}s\b/i, "part-of-period"],
   [/\bT\s*[+-]\s*\d+\b|\bT\s+(?:minus|plus)\s+\d+/, "event-relative"],
   [

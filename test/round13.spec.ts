@@ -292,3 +292,55 @@ describe("A share of a period is asked about, never read as the whole period", (
     expect(misread(cases)).toEqual([]);
   });
 });
+
+describe("An organisation's own period is asked about, never read as its year", () => {
+  const periods = [
+    "the third accounting period of 2024",
+    "the 2nd pay period of 2025",
+    "pay period 2 of 2025",
+    "the first trading period this year",
+    "the fourth reporting period of last year",
+    "the second billing cycle of 2026",
+    "the last payroll cycle of 2025",
+    "the previous statement period",
+    "the third settlement period of yesterday",
+    "sprint 14",
+    "sprint 12 of 2026",
+    "period 9 of 2024",
+    "the 5th period of 2025"
+  ];
+  const frames: readonly ((said: string) => string)[] = [
+    (said) => `calls in ${said}`,
+    (said) => `how many logins during ${said}?`,
+    (said) => `${said} - texts by device`
+  ];
+
+  it("asks which dates the organisation means", () => {
+    for (const at of CLOCKS) {
+      const cases = periods.flatMap((period, index) =>
+        [0, 1].map(
+          (turn) =>
+            [
+              frames[(index + turn) % frames.length](period),
+              "ask named-period"
+            ] as const
+        )
+      );
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+
+  it("a length that names the thing it lasts, a race or a lesson stays as it was", () => {
+    const yesterday = span(dayOf(MONDAY, -1), dayOf(MONDAY, 0), "day");
+    const cases: readonly (readonly [string, string])[] = [
+      [
+        "the four-week accounting period starting 2 November 2026",
+        span("2026-11-02", "2026-11-30", "day")
+      ],
+      ["the 100m sprint yesterday", yesterday],
+      ["period 3 maths yesterday", yesterday],
+      ["accounting period", "none"]
+    ];
+    expect(misread(cases)).toEqual([]);
+  });
+});
