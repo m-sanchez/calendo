@@ -343,7 +343,7 @@ describe("As far as the records go asks from when", () => {
 });
 
 describe("A share of the data is not a calendar period", () => {
-  check([["Calls in the latter part of March", { ask: "part-of-period" }]]);
+  check([["Calls in the latter part of March", { ask: "vague-period" }]]);
 });
 
 describe("Part of a period asks which days", () => {

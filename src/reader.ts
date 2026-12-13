@@ -487,7 +487,7 @@ const VAGUE_RE = regExp(
 const NAMED_RE =
   /\b(?:(?:on|during|at|over|around|for|in|since|before|after|until|through|throughout)\s+(?:the\s+)?(?:summer|winter|spring|autumn|fall|holidays?|festive\s+season|school\s+(?:holidays?|break))|(?:christmas(?:\s+(?:day|eve))?|new\s+year['’]?s?(?:\s+(?:day|eve))?|easter(?:\s+(?:sunday|monday))?|eid(?:\s+al[-\s]?(?:fitr|adha))?|diwali|thanksgiving|halloween|valentine['’]?s\s+day|national\s+day))\b/i;
 const PART_OF_PERIOD_RE = regExp(
-  `\\b(?:(?:at|in|around|during)\\s+)?(?:the\\s+)?(?:middle\\s+of\\s+(?:the\\s+)?(?:${MONTH}(?:,?\\s+${YEAR})?|${YEAR}|(?:this|last|next|previous|current)\\s+(?:month|year|quarter|week)|(?:month|year|quarter|week))|(?<!\\b(?:since|from|before|after|until|till|through|thru|to|by|of|as\\s+of|up\\s+to|starting)\\s+(?:the\\s+)?)(?:start|beginning|end)\\s+of\\s+(?:the\\s+)?(?:${MONTH}(?:,?\\s+${YEAR})?|${YEAR}|(?:this|last|next|previous|current)\\s+(?:month|year|quarter|week)|(?:month|year|quarter|week))|mid[\\s-]*(?:${MONTH}|${YEAR})|(?:latter|former|earlier|later|early|late)\\s+part\\s+of\\b)`,
+  `\\b(?:(?:at|in|around|during)\\s+)?(?:the\\s+)?(?:middle\\s+of\\s+(?:the\\s+)?(?:${MONTH}(?:,?\\s+${YEAR})?|${YEAR}|(?:this|last|next|previous|current)\\s+(?:month|year|quarter|week)|(?:month|year|quarter|week))|(?<!\\b(?:since|from|before|after|until|till|through|thru|to|by|of|as\\s+of|up\\s+to|starting)\\s+(?:the\\s+)?)(?:start|beginning|end)\\s+of\\s+(?:the\\s+)?(?:${MONTH}(?:,?\\s+${YEAR})?|${YEAR}|(?:this|last|next|previous|current)\\s+(?:month|year|quarter|week)|(?:month|year|quarter|week))|mid[\\s-]*(?:${MONTH}|${YEAR}))`,
   "i"
 );
 const MONTH_THEN_WORD_RE = regExp(
@@ -594,8 +594,15 @@ const ANY_CASE_DAY = `(?:${caseless("(?:yesterday|today|tonight|tomorrow)")}|(?:
 const BUSINESS_CAPITALS_RE = regExp(
   `(?<![\\w-])(?:COB|COP)(?![\\w-])(?=\\s*,?\\s*(?:${caseless("on")}\\s+|${caseless("of")}\\s+)?(?:${caseless("the")}\\s+)?${ANY_CASE_DAY})|(?:\\b${caseless(`(?:yesterday|today|tomorrow|${WD}|${MONTH})`)}|\\d(?:st|nd|rd|th)?)\\s*,?\\s*(?:${caseless("(?:by|at|before|after|around|until|till)")}\\s+)?(?:COB|COP)(?![\\w-])`
 );
+const PORTION_TARGET = `(?:(?:the\\s+)?(?:last|this|next|previous|past|current|coming)\\s+(?:${WD}|week(?:end)?|month|year|quarter|fortnight|night|morning|afternoon|evening|summer|winter|spring|autumn|fall|${MONTH})|yesterday|today|tonight|tomorrow|${WD}|${MONTH}(?:,?\\s+(?:19|20)\\d{2})?|(?:19|20)\\d{2}|q[1-4](?:\\s+(?:19|20)\\d{2})?|(?:the|that)\\s+(?:same\\s+)?(?:day|week(?:end)?|month|year|quarter|night|morning|afternoon|evening)(?=\\s+(?:yesterday|today|on|last|this|in|of)\\b))(?![\\w])`;
+/** "Most of yesterday", "the first part of March": a share of a period is not the whole of it. */
+const PORTION_RE = regExp(
+  `\\b(?:(?:the\\s+)?(?:(?:first|second|third|last|final|early|earlier|later|latter|former|better|greater|best|biggest|larger|bigger|largest|main|major|middle|closing|opening|beginning|tail|back|front)\\s+)?(?:part|portion|chunk|bulk|majority|remainder|rest|balance)|most|much|(?:a\\s+)?(?:good|large|big|fair|small|great)\\s+(?:part|chunk|portion|bit|deal)|part|some)\\s+of\\s+(?:the\\s+)?${PORTION_TARGET}`,
+  "i"
+);
 const EARLY_ASKS: readonly (readonly [RegExp, QuestionReason])[] = [
   [NAME_OR_DAY_RE, "name-or-day"],
+  [PORTION_RE, "vague-period"],
   [/\b(?:last|past|previous|next|first|final)\s+\d{2,3}s\b/i, "part-of-period"],
   [/\bT\s*[+-]\s*\d+\b|\bT\s+(?:minus|plus)\s+\d+/, "event-relative"],
   [

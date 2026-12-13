@@ -232,3 +232,63 @@ describe("A meal, a routine or a business time is asked about, never dropped", (
     expect(misread(cases)).toEqual([]);
   });
 });
+
+describe("A share of a period is asked about, never read as the whole period", () => {
+  const shares = [
+    "most of",
+    "much of",
+    "the better part of",
+    "the first part of",
+    "the latter part of",
+    "the early part of",
+    "the second part of",
+    "a good part of",
+    "the bulk of",
+    "part of",
+    "the rest of",
+    "the remainder of",
+    "the greater part of"
+  ];
+  const periods = [
+    "yesterday",
+    "last week",
+    "Sunday",
+    "March 2025",
+    "2024",
+    "last month",
+    "the day yesterday"
+  ];
+  const frames: readonly ((said: string) => string)[] = [
+    (said) => `calls for ${said}`,
+    (said) => `which cells did he use during ${said}?`,
+    (said) => `${said}: messages only`
+  ];
+
+  it("with any period after it", () => {
+    for (const at of CLOCKS) {
+      const cases = shares.flatMap((share, index) =>
+        periods.map(
+          (period, turn) =>
+            [
+              frames[(index + turn) % frames.length](`${share} ${period}`),
+              "ask vague-period"
+            ] as const
+        )
+      );
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+
+  it("the whole of a period, a saying, or an edge stays as it was", () => {
+    const yesterday = span(dayOf(MONDAY, -1), dayOf(MONDAY, 0), "day");
+    const cases: readonly (readonly [string, string])[] = [
+      ["all of last week", span("2026-11-30", "2026-12-07", "week")],
+      ["the whole of yesterday", yesterday],
+      ["most of the time yesterday", yesterday],
+      ["a part of the day", "none"],
+      ["the rest of the day", "none"],
+      ["the start of last week", "ask part-of-period"]
+    ];
+    expect(misread(cases)).toEqual([]);
+  });
+});
