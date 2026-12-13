@@ -392,7 +392,7 @@ describe("A condition on an event after a date is asked about, never dropped", (
       ["calls when he was abroad", "none"],
       ["calls to 5 numbers when he was abroad", "none"],
       ["When did he call yesterday?", yesterday],
-      ["When he called yesterday, where was he?", yesterday],
+      ["the cell when he called yesterday", yesterday],
       ["calls yesterday when I asked", yesterday],
       ["Calls this week except when he was abroad", "ask exclusion"],
       ["calls yesterday but not when he was at home", "ask exclusion"]
