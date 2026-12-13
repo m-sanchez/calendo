@@ -705,3 +705,85 @@ describe("This exact time on a day is the minute of now on that day", () => {
     }
   });
 });
+
+describe("A zone spelled out is read as that zone", () => {
+  const fixed: readonly (readonly [number, string])[] = [
+    [330, "India standard time"],
+    [240, "Gulf standard time"],
+    [180, "Arabia standard time"],
+    [-480, "Pacific standard time"],
+    [-420, "Pacific daylight time"],
+    [-300, "Eastern standard time"],
+    [-240, "Eastern daylight time"],
+    [-360, "Central standard time"],
+    [-420, "Mountain standard time"],
+    [0, "Greenwich mean time"],
+    [60, "Central European standard time"],
+    [120, "Central European summer time"],
+    [120, "Eastern European standard time"],
+    [540, "Japan standard time"],
+    [480, "China standard time"],
+    [480, "Singapore standard time"],
+    [600, "Australian Eastern standard time"],
+    [660, "Australian Eastern daylight time"]
+  ];
+  const zoned: readonly (readonly [string, string])[] = [
+    ["Asia/Kolkata", "India time"],
+    ["Asia/Dubai", "Gulf time"],
+    ["US/Pacific", "Pacific time"],
+    ["US/Eastern", "Eastern time"],
+    ["US/Mountain", "Mountain time"],
+    ["Europe/Berlin", "Central European time"],
+    ["Europe/Athens", "Eastern European time"],
+    ["Asia/Tokyo", "Japan time"],
+    ["Asia/Shanghai", "China time"]
+  ];
+  const frames: readonly ((said: string) => string)[] = [
+    (said) => `calls at 9am ${said} yesterday`,
+    (said) => `yesterday at 09:00 ${said}, where was he?`,
+    (said) => `texts sent at 9:00 ${said} yesterday`
+  ];
+  const at9 = (instant: moment.Moment): string =>
+    `${instant.toISOString()} ${instant.clone().add(1, "minute").toISOString()} minute`;
+
+  it("standard, daylight and mean time are their fixed offsets", () => {
+    for (const at of CLOCKS) {
+      const day = dayOf(at, -1);
+      const cases = fixed.map(
+        ([offset, name], index) =>
+          [
+            frames[index % frames.length](name),
+            at9(moment.utc(`${day} 09:00`).subtract(offset, "minutes"))
+          ] as const
+      );
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+
+  it("a place's time is that place's zone", () => {
+    for (const at of CLOCKS) {
+      const day = dayOf(at, -1);
+      const cases = zoned.map(
+        ([zone, name], index) =>
+          [
+            frames[index % frames.length](name),
+            at9(moment.tz(`${day} 09:00`, zone))
+          ] as const
+      );
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+
+  it("the window is moved with the zone, and a zone not known is asked about", () => {
+    for (const at of CLOCKS) {
+      const today = dayOf(at, 0);
+      expect(shown("today from 6 to 8 AM Gulf standard time", at)).toBe(
+        `${today}T02:00:00.000Z ${today}T04:00:00.000Z minute`
+      );
+      expect(shown("at 9am IST yesterday", at)).toBe("ask time-zone");
+      expect(
+        shown("at 9am Australian Central standard time yesterday", at)
+      ).toBe("ask time-zone");
+    }
+  });
+});

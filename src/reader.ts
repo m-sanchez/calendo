@@ -1363,10 +1363,63 @@ const offsetWords = (minutes: number): string => {
     : "UTC";
 };
 
+/** A zone spelled out: its zone, and the fixed offsets of its standard and daylight time. */
+const SPELLED_ZONES: Readonly<
+  Record<string, readonly [zone: string, standard: number, daylight: number]>
+> = {
+  india: ["Asia/Kolkata", 330, 330],
+  indian: ["Asia/Kolkata", 330, 330],
+  gulf: ["Asia/Dubai", 240, 240],
+  arabia: ["Asia/Riyadh", 180, 180],
+  arabian: ["Asia/Riyadh", 180, 180],
+  pacific: ["US/Pacific", -480, -420],
+  eastern: ["US/Eastern", -300, -240],
+  central: ["US/Central", -360, -300],
+  mountain: ["US/Mountain", -420, -360],
+  greenwich: ["UTC", 0, 0],
+  "central european": ["Europe/Berlin", 60, 120],
+  "eastern european": ["Europe/Athens", 120, 180],
+  "western european": ["Europe/Lisbon", 0, 60],
+  british: ["Europe/London", 0, 60],
+  japan: ["Asia/Tokyo", 540, 540],
+  japanese: ["Asia/Tokyo", 540, 540],
+  china: ["Asia/Shanghai", 480, 480],
+  chinese: ["Asia/Shanghai", 480, 480],
+  singapore: ["Asia/Singapore", 480, 480],
+  "australian eastern": ["Australia/Sydney", 600, 660]
+};
+const SPELLED_ZONE_RE = regExp(
+  `(?<!\\b(?:australian|australia|african|africa|indonesian|indonesia|brazilian|brazil|greenland|mexican|mexico)\\s+)\\b(?<place>${Object.keys(
+    SPELLED_ZONES
+  )
+    .sort((one, two) => two.length - one.length)
+    .map((name) => name.replace(/ /g, "\\s+"))
+    .join(
+      "|"
+    )})\\s+(?:(?<kind>standard|daylight|summer|mean)\\s+)?time(?:\\s*zone)?\\b(?!\\s+(?:series|trials?|slots?|frames?|lines?|tables?|limits?|outs?|stamps?)\\b)`,
+  "i"
+);
+const CLOCK_SAID_RE =
+  /\d{1,2}:\d{2}|\d\s*[ap]\.?m\.?(?![\w])|\b(?:noon|midnight)\b|o['’]?clock\b/i;
+/** "9am Australian Central standard time": a zone named but not known is asked about. */
+const UNKNOWN_ZONE_RE =
+  /(?<=(?:\d|[ap]\.?m\.?|\bnoon|\bmidnight)\s+)(?:(?!(?:in|at|on|during|the|a|an|and|or|to|from)\b)\p{L}+\s+){1,2}(?:standard|daylight)\s+time\b/iu;
+
 /** A zone said by name is written in the form the clock reader takes. */
 function namedZones(source: Rewritten): Rewritten {
+  const spelled = CLOCK_SAID_RE.test(source.text)
+    ? rewrite(source, SPELLED_ZONE_RE, (match) => {
+        const groups = match.groups ?? {};
+        const [zone, standard, daylight] =
+          SPELLED_ZONES[groups.place.toLowerCase().replace(/\s+/g, " ")];
+        const kind = groups.kind?.toLowerCase();
+        if (!kind || kind === "mean")
+          return zone === "UTC" ? "UTC" : `@${zone}`;
+        return offsetWords(kind === "standard" ? standard : daylight);
+      })
+    : source;
   const cities = rewrite(
-    source,
+    spelled,
     /(?<!\p{L})((?:\p{L}+[ _]+){0,2}\p{L}+)\s+time(?:\s*zone)?\b/iu,
     (match) => {
       const words = match[1].split(/[ _]+/);
@@ -7607,7 +7660,8 @@ function readOutcome(
       typedSpan(named, typed, working.index, working.index + working[0].length),
       "part-of-period"
     );
-  const zoneChoice = ZONE_CHOICE_RE.exec(named.text);
+  const zoneChoice =
+    ZONE_CHOICE_RE.exec(named.text) ?? UNKNOWN_ZONE_RE.exec(named.text);
   if (zoneChoice)
     return clarifyOf(
       typedSpan(
