@@ -787,3 +787,68 @@ describe("A zone spelled out is read as that zone", () => {
     }
   });
 });
+describe("Written fractions of a second and counted seconds keep their precision", () => {
+  const fractions: readonly (readonly [number, number, string, string])[] = [
+    [250, 751, ".250", ".750"],
+    [500, 1000, ".5", ".9"],
+    [125, 876, ".125", ".875"],
+    [40, 970, ".04", ".96"],
+    [1, 2, ".001", ".001"],
+    [0, 1000, ".000", ".000"]
+  ];
+  const joins = ["through", "to", "until", "-"];
+
+  it("a written fraction is kept and the end runs through its last written digit", () => {
+    for (const at of CLOCKS) {
+      const day = dayOf(at, -2);
+      const second = moment.utc(`${day}T10:00:00Z`);
+      const cases = fractions.map(
+        ([lower, upper, from, to], index) =>
+          [
+            `${day}T10:00:00${from}Z ${joins[index % joins.length]} ${day}T10:00:00${to}Z`,
+            `${second.clone().add(lower, "ms").toISOString()} ${second.clone().add(upper, "ms").toISOString()} second`
+          ] as const
+      );
+      expect(misread(cases, at)).toEqual([]);
+      expect(shown(`at ${day}T10:00:00.250Z`, at)).toBe(
+        `${second.clone().add(250, "ms").toISOString()} ${second.clone().add(251, "ms").toISOString()} second`
+      );
+    }
+  });
+
+  it("a window counted in seconds has second precision", () => {
+    const counts: readonly (readonly [number, string])[] = [
+      [900, "the last 900 secs"],
+      [45, "the previous 45 seconds"],
+      [120, "in the last 120 seconds"],
+      [600, "over the past 600 seconds"],
+      [3600, "the last 3600 seconds"],
+      [90, "the last ninety seconds"]
+    ];
+    for (const at of CLOCKS) {
+      const cases = counts.map(
+        ([seconds, text]) =>
+          [
+            text,
+            `${moment.utc(at.clock).subtract(seconds, "seconds").toISOString()} ${moment.utc(at.clock).toISOString()} second`
+          ] as const
+      );
+      expect(misread(cases, at)).toEqual([]);
+      expect(shown("the last 2 minutes", at)).toBe(
+        `${moment.utc(at.clock).subtract(2, "minutes").toISOString()} ${moment.utc(at.clock).toISOString()} minute`
+      );
+    }
+  });
+
+  it("clocks written without seconds keep minute precision", () => {
+    for (const at of CLOCKS) {
+      const day = dayOf(at, -3);
+      expect(shown(`${day} 0600Z thru 0700Z`, at)).toBe(
+        `${day}T06:00:00.000Z ${day}T07:01:00.000Z minute`
+      );
+      expect(shown(`from ${day}T06:00Z to 07:00Z`, at)).toBe(
+        `${day}T06:00:00.000Z ${day}T07:01:00.000Z minute`
+      );
+    }
+  });
+});

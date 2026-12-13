@@ -1945,11 +1945,24 @@ function readClock(raw: string, sure = false): Clock | undefined {
   };
 }
 
-function readInstant(
-  raw: string
-): { instant: string; seconds: boolean } | undefined {
+interface WrittenInstant {
+  readonly instant: string;
+  readonly seconds: boolean;
+  readonly fraction?: number;
+  readonly padded?: boolean;
+}
+
+/** The written unit of an instant; a fraction of zeros alone is padding. */
+const writtenStep = (at: WrittenInstant, fine = false): number =>
+  at.fraction !== undefined && (!at.padded || fine)
+    ? at.fraction
+    : at.seconds
+      ? 1000
+      : 60_000;
+
+function readInstant(raw: string): WrittenInstant | undefined {
   const match =
-    /^(\d{4})-(\d{2})-(\d{2})[T\s](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2}|\s?(?:UTC|GMT))?$/i.exec(
+    /^(\d{4})-(\d{2})-(\d{2})[T\s](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}:?\d{2}|\s?(?:UTC|GMT))?$/i.exec(
       raw.trim()
     );
   if (!match) return undefined;
@@ -1960,10 +1973,16 @@ function readInstant(
     hour: +match[4],
     minute: +match[5],
     second: match[6] ? +match[6] : 0,
-    millisecond: 0
+    millisecond: match[7] ? Number(match[7].slice(0, 3).padEnd(3, "0")) : 0
   };
   if (!validDay(civil)) return undefined;
-  const zone = match[7];
+  const fraction = match[7]
+    ? {
+        fraction: 10 ** (3 - Math.min(3, match[7].length)),
+        padded: /^0+$/.test(match[7])
+      }
+    : {};
+  const zone = match[8];
   const offset =
     zone === undefined
       ? undefined
@@ -1972,11 +1991,15 @@ function readInstant(
         : (zone.startsWith("-") ? -1 : 1) *
           (Number(zone.slice(1, 3)) * 60 + Number(zone.slice(-2)));
   return offset === undefined
-    ? { instant: "", seconds: Boolean(match[6]) }
+    ? { instant: "", seconds: Boolean(match[6]), ...fraction }
     : (() => {
         const result = fixedOffsetInstant(civil, offset);
         return result.status === "resolved"
-          ? { instant: result.instants[0], seconds: Boolean(match[6]) }
+          ? {
+              instant: result.instants[0],
+              seconds: Boolean(match[6]),
+              ...fraction
+            }
           : undefined;
       })();
 }
@@ -2859,17 +2882,22 @@ function agoReading(
 }
 
 /** A written instant, placed in the reading's zone when it carries no offset. */
-function instantIn(
-  raw: string,
-  ctx: Context
-): { instant: string; seconds: boolean } | undefined {
+function instantIn(raw: string, ctx: Context): WrittenInstant | undefined {
   const read = readInstant(raw);
   if (!read || read.instant) return read;
   const day = readDay(raw.slice(0, 10), ctx);
   const clock = readClock(raw.slice(11, 19), true);
   const instant =
     isDay(day) && clock ? localInstant(day.civil, clock, ctx.zone) : undefined;
-  return instant ? { instant, seconds: read.seconds } : undefined;
+  const milliseconds = Number(
+    (/\.(\d{1,3})/.exec(raw.slice(19))?.[1] ?? "").padEnd(3, "0")
+  );
+  return instant
+    ? {
+        ...read,
+        instant: new Date(Date.parse(instant) + milliseconds).toISOString()
+      }
+    : undefined;
 }
 
 function unitStart(
@@ -3289,7 +3317,9 @@ const windowPrecision = (
 ): "second" | "minute" | "day" =>
   point.precision === "day" && length.ms % 86_400_000 === 0
     ? "day"
-    : length.ms % 60_000 !== 0 || point.precision === "second"
+    : length.ms % 60_000 !== 0 ||
+        length.unit === "second" ||
+        point.precision === "second"
       ? "second"
       : "minute";
 
@@ -4010,7 +4040,9 @@ function composedRules(): Rule[] {
           shifted(now, -length.ms),
           now,
           clause,
-          length.ms % 60_000 !== 0 ? "second" : "minute",
+          length.ms % 60_000 !== 0 || length.unit === "second"
+            ? "second"
+            : "minute",
           ["counted back from when this was asked"]
         );
       }
@@ -5028,7 +5060,7 @@ function instantToClockRules(): Rule[] {
           to &&
             new Date(Date.parse(to) + (seconds ? 1000 : 60_000)).toISOString(),
           clause,
-          "second",
+          from.seconds || seconds ? "second" : "minute",
           [
             `the end instant is included, through the end of its ${seconds ? "second" : "minute"}`
           ]
@@ -5357,13 +5389,17 @@ const RULES: readonly Rule[] = [
           from.seconds ? "second" : "minute",
           false
         );
-      const unit = to.seconds ? "second" : "minute";
+      const step = writtenStep(to, from.fraction !== undefined && !from.padded);
+      const unit =
+        step < 1000
+          ? "written fraction of a second"
+          : step === 1000
+            ? "second"
+            : "minute";
       return period(
         {
           lower: from.instant,
-          upper: new Date(
-            Date.parse(to.instant) + (to.seconds ? 1000 : 60_000)
-          ).toISOString()
+          upper: new Date(Date.parse(to.instant) + step).toISOString()
         },
         clause,
         from.seconds || to.seconds ? "second" : "minute",
@@ -5392,7 +5428,7 @@ const RULES: readonly Rule[] = [
         {
           lower: at.instant,
           upper: new Date(
-            Date.parse(at.instant) + (at.seconds ? 1000 : 60_000)
+            Date.parse(at.instant) + writtenStep(at)
           ).toISOString()
         },
         clause,
