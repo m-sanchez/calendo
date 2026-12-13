@@ -1583,3 +1583,74 @@ describe("Written fractions of a second follow the fractionalSeconds convention"
     ).toThrow('fractionalSeconds must be "keep" or "ask"');
   });
 });
+
+describe("A hedged hour asks which hours, whatever the day is spelt", () => {
+  const days = [
+    ["tomorrow", ["tmrw", "tmw", "2moro", "2morrow"]],
+    ["yesterday", ["yday", "ydy", "yest"]],
+    ["today", ["tday", "2day"]]
+  ] as const;
+  const hedges = [
+    "3ish",
+    "about 3ish",
+    "around 9ish",
+    "4-ish",
+    "eightish",
+    "3pmish",
+    "3 pm-ish",
+    "5:30ish",
+    "around 10",
+    "between 2ish and 4ish",
+    "2ish-4ish",
+    "from 9ish to 11ish"
+  ];
+
+  it("reads a short day word as the full one", () => {
+    for (const at of CLOCKS) {
+      const cases = hedges.flatMap((hedge, index) =>
+        days.flatMap(([day, short], turn) =>
+          short.map(
+            (spelt, step) =>
+              [
+                `${["texts", "any calls", "Lina's texts"][(index + turn + step) % 3]} ${hedge} ${spelt}`,
+                shown(`texts ${hedge} ${day}`, at)
+              ] as const
+          )
+        )
+      );
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+
+  it("asks rather than reading the whole day", () => {
+    for (const at of CLOCKS)
+      for (const hedge of hedges)
+        for (const [day] of days)
+          expect(shown(`texts ${hedge} ${day}`, at)).toMatch(
+            /^ask (?:bare-hour|vague-period)$/
+          );
+  });
+
+  it("offers each reading of a hedged range of hours", () => {
+    const yesterday = dayOf(MONDAY, -1);
+    expect(
+      offered("between 2ish and 4ish yesterday", MONDAY, "bare-hour")
+    ).toEqual([
+      `${local(`${yesterday} 02:00`)} ${local(`${yesterday} 04:00`)} minute`,
+      `${local(`${yesterday} 14:00`)} ${local(`${yesterday} 16:00`)} minute`
+    ]);
+  });
+
+  it("asks about the hedged hours that the first version read as whole days", () => {
+    for (const at of CLOCKS)
+      for (const text of [
+        "any texts from Lina about 3ish tmrw",
+        "around 9ish today",
+        "4-ish yesterday",
+        "texts 3ish 2day",
+        "calls 9ish 2moro",
+        "calls 3-ish tday"
+      ])
+        expect(shown(text, at)).toBe("ask bare-hour");
+  });
+});

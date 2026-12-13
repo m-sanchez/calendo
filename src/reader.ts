@@ -903,11 +903,16 @@ const SPOKEN_HOURS = [
 ];
 const SPOKEN_HOUR = `(?:${SPOKEN_HOURS.join("|")})`;
 const HEDGE_BEFORE = "(?:around|about|roughly|approximately|approx\\.?|circa)";
-const HEDGED_DAY_AFTER = `(?:yesterday|today|tonight|tomorrow|tmrw|yday|(?:this|last|next)\\s+(?:${WD}|morning|afternoon|evening|night)|(?:on\\s+)?(?:the\\s+)?(?:${WD}|${MONTH}|\\d{1,2}(?:st|nd|rd|th)?\\s+${MONTH}|\\d{4}-\\d{2}-\\d{2})|in\\s+the\\s+(?:morning|afternoon|evening)|at\\s+night)(?![\\w])`;
+const SHORT_DAY =
+  "(?:tmrw|tmw|tmrow|tmoz|tomoz|2moro|2morrow|2morow|2mrw|yday|ydy|yest|ystd|ystrdy|tday|tdy|2day|2nite|2night|tonite|tnite)";
+const HEDGED_DAY_AFTER = `(?:yesterday|today|tonight|tomorrow|${SHORT_DAY}|(?:this|last|next)\\s+(?:${WD}|morning|afternoon|evening|night)|(?:on\\s+)?(?:the\\s+)?(?:${WD}|${MONTH}|\\d{1,2}(?:st|nd|rd|th)?\\s+${MONTH}|\\d{4}-\\d{2}-\\d{2})|in\\s+the\\s+(?:morning|afternoon|evening)|at\\s+night)(?![\\w])`;
+const HEDGED_CLOCK = `(?:\\d{1,2}|${SPOKEN_HOUR})(?:[:.]\\d{2})?(?:\\s?[ap]\\.?m\\.?)?\\s*-?\\s*ish(?!\\w|-(?!\\s*\\d))`;
 const HEDGED_HOUR_RE = regExp(
-  `(?<![\\w:.$£€/-])(?:at\\s+)?(?:(?:${HEDGE_BEFORE}\\s+(?:at\\s+)?)?(?<hour>\\d{1,2}|${SPOKEN_HOUR})\\s*-?\\s*ish(?![\\w-])(?=\\s*(?:[ap]\\.?\\s?m\\.?(?![\\w])|$|[,;:?!)]|\\.(?:\\s|$)|${HEDGED_DAY_AFTER}))|${HEDGE_BEFORE}\\s+(?:at\\s+)?(?<near>\\d{1,2}|${SPOKEN_HOUR})(?![\\w:.])(?!\\s+(?:of\\s+)?${MONTH})(?=\\s+${HEDGED_DAY_AFTER}))`,
-  "i"
+  `(?<![\\w:.$£€/])(?<!(?<!ish\\s?)-)(?:at\\s+)?(?:(?:${HEDGE_BEFORE}\\s+(?:at\\s+)?)?(?<hour>\\d{1,2}|${SPOKEN_HOUR})(?<minutes>[:.]\\d{2})?(?<meridiem>\\s?[ap]\\.?m\\.?)?\\s*-?\\s*ish(?!\\w|-(?!\\s*\\d))(?=\\s*(?:[ap]\\.?\\s?m\\.?(?![\\w])|$|[,;:?!)]|\\.(?:\\s|$)|${HEDGED_DAY_AFTER}|(?:and|to|until|till|through|thru|-|–)\\s*(?:${HEDGE_BEFORE}\\s+)?${HEDGED_CLOCK}))|${HEDGE_BEFORE}\\s+(?:at\\s+)?(?<near>\\d{1,2}|${SPOKEN_HOUR})(?![\\w:.])(?!\\s+(?:of\\s+)?${MONTH})(?=\\s+${HEDGED_DAY_AFTER}))`,
+  "gi"
 );
+const HEDGE_JOIN_RE = /^\s*(?:and|to|until|till|through|thru|-|–)\s*$/i;
+const HEDGE_RANGE_RE = /\b(?:between|from)\s+$/i;
 
 /** "Around 3ish today": the hour with its hedge is asked about, never dropped. */
 function hedgedHour(
@@ -916,34 +921,65 @@ function hedgedHour(
   referenceClock: Date,
   inView?: ContextRange
 ): Outcome | undefined {
-  const hedged = HEDGED_HOUR_RE.exec(original);
-  if (!hedged) return undefined;
-  const hour = hedged.groups!.hour ?? hedged.groups!.near;
-  const value = /^\d/.test(hour)
-    ? Number(hour)
-    : SPOKEN_HOURS.indexOf(hour.toLowerCase()) + 1;
-  if (value > 23) return undefined;
-  const said =
-    value > 12 || value === 0
-      ? `at ${String(value).padStart(2, "0")}:00`
-      : `at ${hour}`;
-  const reread = readDates(
-    original.slice(0, hedged.index) +
-      said +
-      original.slice(hedged.index + hedged[0].length),
-    zone,
-    referenceClock,
-    inView
-  );
-  const typed = (span: string): string =>
-    span.includes(said) ? span.replace(said, hedged[0].trim()) : hedged[0];
+  const hedges = [...original.matchAll(HEDGED_HOUR_RE)];
+  if (!hedges.length) return undefined;
+  const joined = (at: number): boolean =>
+    at + 1 < hedges.length &&
+    HEDGE_JOIN_RE.test(
+      original.slice(
+        hedges[at].index + hedges[at][0].length,
+        hedges[at + 1].index
+      )
+    );
+  const saids: string[] = [];
+  for (const [at, hedged] of hedges.entries()) {
+    const { hour, near, minutes, meridiem } = hedged.groups!;
+    const spoken = hour ?? near;
+    const value = /^\d/.test(spoken)
+      ? Number(spoken)
+      : SPOKEN_HOURS.indexOf(spoken.toLowerCase()) + 1;
+    if (value > 23) return undefined;
+    const clock =
+      minutes || meridiem
+        ? `${spoken}${minutes ?? ""}${meridiem ?? ""}`
+        : value > 12 || value === 0
+          ? `${String(value).padStart(2, "0")}:00`
+          : spoken;
+    const ends = at > 0 && joined(at - 1);
+    const lead = HEDGE_RANGE_RE.test(original.slice(0, hedged.index))
+      ? ""
+      : "from ";
+    saids.push(ends ? clock : joined(at) ? `${lead}${clock}` : `at ${clock}`);
+  }
+  let text = original;
+  for (let at = hedges.length - 1; at >= 0; at--)
+    text =
+      text.slice(0, hedges[at].index) +
+      saids[at] +
+      text.slice(hedges[at].index + hedges[at][0].length);
+  const reread = readDates(text, zone, referenceClock, inView);
+  const first = hedges[0].index;
+  const last = hedges[hedges.length - 1];
+  const whole = original.slice(first, last.index + last[0].length).trim();
+  const typed = (span: string): string => {
+    let shown = span;
+    let from = 0;
+    for (const [at, said] of saids.entries()) {
+      const found = shown.indexOf(said, from);
+      if (found < 0) return whole;
+      const put = hedges[at][0].trim();
+      shown = shown.slice(0, found) + put + shown.slice(found + said.length);
+      from = found + put.length;
+    }
+    return shown;
+  };
   if (reread?.status === "clarify")
     return { ...reread, span: typed(reread.span) };
   if (reread && /^(?:minute|second)$/.test(reread.range.precision))
     return clarifyOf(typed(reread.clause), "vague-period", [
       reread.range.label
     ]);
-  return clarifyOf(hedged[0], "bare-hour");
+  return clarifyOf(whole, "bare-hour");
 }
 
 const SURE_HOUR_RE = /(?:^|[^\d:.])(?:0\d|1[3-9]|2[0-3])[:h]\d{2}/;
