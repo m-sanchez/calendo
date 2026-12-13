@@ -1875,3 +1875,79 @@ describe("After one point and before another is one range", () => {
     }
   });
 });
+
+describe("That same year or week at a range end is the year or week of its start", () => {
+  it("whatever the start", () => {
+    for (const at of CLOCKS) {
+      const year = moment.tz(at.clock, ZONE).year();
+      const weekStart = moment
+        .tz(at.clock, ZONE)
+        .startOf("isoWeek")
+        .subtract(7, "days");
+      const weekDay = (offset: number): string =>
+        weekStart.clone().add(offset, "days").format("YYYY-MM-DD");
+      const cases: readonly (readonly [string, string])[] = [
+        [
+          "calls from the first day of October last year up to November 1 at 00:00 that same year",
+          span(`${year - 1}-10-01`, `${year - 1}-11-01 00:00`, "minute")
+        ],
+        [
+          "calls from 1 Oct last year to 1 Nov the same year",
+          span(`${year - 1}-10-01`, `${year - 1}-11-02`, "day")
+        ],
+        [
+          "texts from 3 May 2024 to 9 June that year",
+          span("2024-05-03", "2024-06-10", "day")
+        ],
+        [
+          "texts from 3 May 2024 to 9 June of that same year",
+          span("2024-05-03", "2024-06-10", "day")
+        ],
+        [
+          "calls from Tuesday of last week through Friday of that same week",
+          span(weekDay(1), weekDay(5), "day")
+        ],
+        [
+          "calls from Monday of last week to Sunday of the same week",
+          span(weekDay(0), weekDay(7), "day")
+        ],
+        [
+          "calls from Wednesday last week until Thursday that week",
+          span(weekDay(2), weekDay(4), "day")
+        ]
+      ];
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+
+  it("asks which event is meant with nothing before it", () => {
+    expect(
+      misread([
+        ["calls on 3 May that year", "ask event-relative"],
+        ["calls Friday of that same week", "ask event-relative"]
+      ])
+    ).toEqual([]);
+  });
+
+  it("reads a clock between a day and its year", () => {
+    for (const at of CLOCKS) {
+      const year = moment.tz(at.clock, ZONE).year();
+      expect(
+        misread(
+          [
+            [
+              "calls on November 1 at 00:00 last year",
+              minuteSpan(`${year - 1}-11-01 00:00`)
+            ],
+            ["calls on 5 June at 3pm 2024", minuteSpan("2024-06-05 15:00")],
+            [
+              "calls on the 3rd of May at 09:30 last year",
+              minuteSpan(`${year - 1}-05-03 09:30`)
+            ]
+          ],
+          at
+        )
+      ).toEqual([]);
+    }
+  });
+});

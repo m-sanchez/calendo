@@ -202,9 +202,9 @@ const REL_MONTH_DAY = `(?:the\\s+)?\\d{1,2}(?:st|nd|rd|th)\\s+(?:of\\s+)?(?:the\
 const NTH_WD = `(?:the\\s+)?${NTH}\\s+${WD}\\s+(?:of|in)\\s+(?:${MONTH}(?:,?\\s+${YEAR})?(?:\\s+(?:of\\s+)?(?:last|this|next)\\s+year|\\s+${COUNT_WORD}\\s+years?\\s+ago|\\s+the\\s+year\\s+before\\s+last)?|(?:last|this|next)\\s+month|the\\s+month\\s+before\\s+last|(?:the\\s+)?(?:last|previous|this|next)\\s+year|${YEAR})`;
 const EDGE_DAY = `(?:the\\s+)?(?:first|1st|last|final|second[\\s-]to[\\s-]last)\\s+day\\s+of\\s+(?:${YEAR}|(?:the\\s+)?(?:last|this|next|previous|current)\\s+(?:year|week|quarter)|the\\s+(?:year|week|quarter))(?:,?\\s+${WD})?`;
 const UNIT_EDGE = `(?:the\\s+)?(?:start|beginning|end)\\s+of\\s+(?:(?:the\\s+)?(?:(?:last|this|next|previous|current)\\s+)?(?:week|month|quarter|year)|(?:last|this)\\s+${WD}|${DMY}|${MDY})`;
-const WEEK_WD = `(?:the\\s+)?${WD}\\s+(?:of\\s+)?(?:the\\s+)?(?:(?:last|this|next|previous)\\s+week|week\\s+before\\s+last|${COUNT_WORD}\\s+weeks?\\s+ago)|(?:(?:last|this|next|previous)\\s+week|${COUNT_WORD}\\s+weeks?\\s+ago),?\\s+(?:on\\s+)?(?:the\\s+)?${WD}|${WD}\\s+before\\s+last`;
+const WEEK_WD = `(?:the\\s+)?${WD}\\s+(?:of\\s+)?(?:the\\s+)?(?:(?:last|this|next|previous)\\s+week|week\\s+before\\s+last|${COUNT_WORD}\\s+weeks?\\s+ago)|(?:(?:last|this|next|previous)\\s+week|${COUNT_WORD}\\s+weeks?\\s+ago),?\\s+(?:on\\s+)?(?:the\\s+)?${WD}|${WD}\\s+before\\s+last|(?:the\\s+)?${WD},?\\s+(?:of\\s+|in\\s+)?(?:(?:that|the)\\s+same|that)\\s+week`;
 const WEEKDAY_DAY = `(?:(?:last|this|next|coming|previous)\\s+${WD}|(?<=\\b(?:on|since|until|till|from|to|by|before|after|starting|through|and)\\s+)${WD}|${WD_LONG})(?![\\w]|\\.\\w)(?!\\s*,?\\s*(?:the\\s+)?\\d{1,2}(?:st|nd|rd|th)?(?:\\s+(?:of\\s+)?${MONTH}|[/.-]\\d))`;
-const YEAR_REL_DAY = `(?:${ORD}(?:\\s+of)?[\\s-]+${MONTH}|${MONTH}\\s*(?:the\\s+)?${ORD}|(?:the\\s+)?(?:first|1st|last|final)\\s+day\\s+of\\s+${MONTH})(?![\\s,]*\\d{4}),?\\s+(?:of\\s+)?(?:(?:last|this|next)\\s+year|${COUNT_WORD}\\s+years?\\s+ago|the\\s+year\\s+before\\s+last)`;
+const YEAR_REL_DAY = `(?:${ORD}(?:\\s+of)?[\\s-]+${MONTH}|${MONTH}\\s*(?:the\\s+)?${ORD}|(?:the\\s+)?(?:first|1st|last|final)\\s+day\\s+of\\s+${MONTH})(?![\\s,]*\\d{4}),?\\s+(?:of\\s+|in\\s+)?(?:(?:last|this|next)\\s+year|${COUNT_WORD}\\s+years?\\s+ago|the\\s+year\\s+before\\s+last|(?:that|the)\\s+same\\s+year|that\\s+year)`;
 const BASE_DAY = `(?:${YEAR_REL_DAY}|${REL_MONTH_DAY}|${NTH_WD}|${EDGE_DAY}|${UNIT_EDGE}|${WEEK_WD}|${MONTH_END}|${DMY}|${MDY}|${ISO_DAY}|${NUMERIC}|${NUMERIC_NO_YEAR}|${RELATIVE_DAY}|${MONTH_DAY_ALONE}|${WEEKDAY_DAY})`;
 const ANCHOR_DAY = `(?:${BASE_DAY}|(?:the\\s+)?date\\s+${COUNT_WORD}\\s+(?:days?|weeks?|months?|years?)\\s+ago|(?:the\\s+)?(?:start|beginning|end)\\s+of\\s+(?:the\\s+)?(?:this|last|next|previous)\\s+(?:week|month|quarter|year))`;
 const OFFSET_DAY = `(?:(?:the\\s+)?(?:(?:first|next)\\s+)?(?:day|${WD})|(?:the\\s+day\\s+)?(?:exactly\\s+)?${COUNT_WORD}\\s+(?:days?|weeks?))\\s+(?:(?:immediately|right|directly|exactly)\\s+)?(?:before|after|following|preceding|prior\\s+to)\\s+(?:the\\s+)?${ANCHOR_DAY}`;
@@ -1602,7 +1602,7 @@ function composedDay(
   const offset = offsetDay(text, ctx);
   if (offset) return offset;
   const inYear = regExp(
-    `^(.+?),? (?:of )?(?:(last|this|next) year|(${COUNT_WORD}) years? ago|the year before last)$`,
+    `^(.+?),? (?:of |in )?(?:(last|this|next) year|(${COUNT_WORD}) years? ago|the year before last|((?:that|the) same year|that year))$`,
     "i"
   ).exec(text);
   if (
@@ -1612,16 +1612,34 @@ function composedDay(
       "i"
     ).test(inYear[1])
   ) {
+    if (inYear[4] && !ctx.after) return ask("event-relative");
     const inner = readDay(inYear[1], ctx);
     if (!isDay(inner)) return inner;
-    const year = inYear[2]
-      ? today.year + (WEEK_OFFSETS[inYear[2].toLowerCase()] ?? 0)
-      : today.year - (inYear[3] ? numberOf(inYear[3]) : 2);
+    const year =
+      ctx.after && inYear[4]
+        ? ctx.after.year
+        : inYear[2]
+          ? today.year + (WEEK_OFFSETS[inYear[2].toLowerCase()] ?? 0)
+          : today.year - (inYear[3] ? numberOf(inYear[3]) : 2);
     const civil = { ...inner.civil, year };
     return validDay(civil)
       ? dayOf(civil, `${dayText(civil)}`)
       : ask("invalid-date");
   }
+  const sameWeek = regExp(
+    `^(${WD}),? (?:of |in )?(?:(?:that|the) same|that) week$`,
+    "i"
+  ).exec(text);
+  if (sameWeek)
+    return ctx.after
+      ? dayOf(
+          shiftDays(
+            weekStartOf(ctx.after),
+            (weekdayIndex(sameWeek[1]) - weekStartIndex() + 7) % 7
+          ),
+          "that day of the week named before"
+        )
+      : ask("event-relative");
   const weekdayOnly = regExp(
     `^(?:(last|this|next|coming|previous) )?(${WD})$`,
     "i"

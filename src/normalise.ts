@@ -422,6 +422,13 @@ const WORDS: readonly (readonly [RegExp, string])[] = [
   [/\b(?:an?\s+|one\s+)?fortnights?\b/i, "2 weeks"],
   [/\bhalf\s+(?:an\s+)?hour\b/i, "30 minutes"],
   [
+    regExp(
+      `\\b((?:\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?(?:${MONTH_WORDS})|(?:${MONTH_WORDS})\\s+(?:the\\s+)?\\d{1,2}(?:st|nd|rd|th)?))\\s+(at\\s+(?:\\d{1,2}(?:[:.]\\d{2}){0,2}(?:\\s*[ap]\\.?m\\.?)?|noon|midnight))\\s+((?:of\\s+|in\\s+)?(?:(?:last|this|next)\\s+year|(?:that|the)\\s+same\\s+year|that\\s+year|(?:19|20)\\d{2}))(?![\\w:/.-])`,
+      "i"
+    ),
+    "$1 $3 $2"
+  ],
+  [
     /\bafter\s+((?:\d{1,2}(?:[:.]\d{2}){1,2}(?:\s*[ap]\.?m\.?)?|\d{1,2}\s*[ap]\.?m\.?|noon|midnight)(?![\w:/-]|\.\d)[^,;?!]*?),?\s+(?:and|but)\s+(?:also\s+)?before\s+(?=(?:\d{1,2}(?:[:.]\d{2}){1,2}(?:\s*[ap]\.?m\.?)?|\d{1,2}\s*[ap]\.?m\.?|noon|midnight)(?![\w:/-]|\.\d))/i,
     "from $1 to "
   ]
