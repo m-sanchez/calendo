@@ -528,3 +528,76 @@ describe("Two periods joined by and are two periods, each offered with the words
     expect(misread(rows)).toEqual([]);
   });
 });
+
+const nextDay = (day: string): string =>
+  moment.tz(day, "YYYY-MM-DD", ZONE).add(1, "day").format("YYYY-MM-DD");
+
+describe("A number after a day part and at starts the range, never a clock", () => {
+  const frames: readonly ((said: string) => string)[] = [
+    (said) => `calls ${said}`,
+    (said) => `which cells did his phone use ${said}?`,
+    (said) => `${said}, the texts please`
+  ];
+  const parts: readonly (readonly [number, string, string, string])[] = [
+    [7, "morning", "07:00", "midnight"],
+    [6, "morning", "06:00", "noon"],
+    [9, "evening", "21:00", "midnight"],
+    [3, "afternoon", "15:00", "midnight"]
+  ];
+
+  it("from a day part at N to noon or midnight runs from N", () => {
+    for (const at of CLOCKS) {
+      const days: readonly (readonly [string, string])[] = [
+        ["yesterday", dayOf(at, -1)],
+        ["Tuesday", lastWeekday(at, 2)],
+        ["last Saturday", lastWeekday(at, 6)]
+      ];
+      days.forEach(([words, day], index) =>
+        parts.forEach(([hour, part, start, end], turn) => {
+          const text = frames[(index + turn) % frames.length](
+            `from ${words} ${part} at ${hour} to ${end}`
+          );
+          const until =
+            end === "noon" ? `${day} 12:00` : `${nextDay(day)} 00:00`;
+          expect(
+            misread([[text, span(`${day} ${start}`, until, "minute")]], at)
+          ).toEqual([]);
+        })
+      );
+      expect(
+        misread(
+          [
+            [
+              "from this morning at 8 to noon",
+              span(`${dayOf(at, 0)} 08:00`, `${dayOf(at, 0)} 12:00`, "minute")
+            ]
+          ],
+          at
+        )
+      ).toEqual([]);
+    }
+  });
+
+  it("a minute count before midnight with no day part and at before it is still a clock", () => {
+    for (const at of CLOCKS)
+      expect(
+        misread(
+          [
+            [
+              "calls at 10 to midnight yesterday",
+              minuteSpan(`${dayOf(at, -1)} 23:50`)
+            ],
+            [
+              "from yesterday at 10 to midnight until 1am",
+              span(`${dayOf(at, -1)} 23:50`, `${dayOf(at, 0)} 01:00`, "minute")
+            ],
+            [
+              "the message from twenty to two on 4 December 2025",
+              "ask bare-hour"
+            ]
+          ],
+          at
+        )
+      ).toEqual([]);
+  });
+});

@@ -900,6 +900,15 @@ export function normaliseDateWords(source: Rewritten): Rewritten {
         ? minuteOf((groups.min4 ?? groups.min5 ?? "").toLowerCase())
         : 0;
     if (!(minute >= 0 && minute < 60)) return undefined;
+    if (
+      groups.min !== undefined &&
+      relative !== undefined &&
+      /\bto$/.test(relative) &&
+      !/\bminutes?\b/.test(relative) &&
+      FROM_DAY_AT_RE.test(result.text.slice(0, match.index)) &&
+      !RANGE_END_RE.test(result.text.slice(match.index + match[0].length))
+    )
+      return undefined;
     const back = relative !== undefined && /\b(?:to|before)$/.test(relative);
     const shownHour = back ? ((hour + 10) % 12) + 1 : hour;
     const shownMinute = back ? 60 - minute : minute;
@@ -1049,6 +1058,13 @@ const CLOCK_PREPOSITION =
 
 const WEEKDAY_WORD =
   "(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tues?|wed|thu(?:rs?)?|fri|sat|sun)";
+/** "From Tuesday morning at 7 to midnight": the number starts the range. */
+const FROM_DAY_AT_RE = regExp(
+  `\\bfrom\\s+(?:(?:yesterday|today|tomorrow|tonight|this|last|next|the|on|of|${WEEKDAY_WORD}|${MONTH_WORDS}|morning|afternoon|evening|night|\\d{1,2}(?:st|nd|rd|th)?)[\\s,]+){1,4}at\\s+$`,
+  "i"
+);
+const RANGE_END_RE =
+  /^\s*(?:(?:until|till|to|through|thru|up\s+to)\s+|[-–]\s*)(?:\d|(?:noon|midnight|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b)/i;
 /** After these, four digits are a 24-hour time, so a spoken year needs "in". */
 const DAY_WORD_BEFORE_RE = regExp(
   `\\b(?:${WEEKDAY_WORD}|today|yesterday|tomorrow|tonight|night)\\s+$`,
