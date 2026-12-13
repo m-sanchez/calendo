@@ -491,11 +491,12 @@ const SOUND_ALIKE_RE = regExp(
     `(?<=\\bthe\\s+)(?<ord>[a-z]{3,9})(?=\\s+(?:of\\s+)?${SOUND_MONTH}\\b)`,
     `(?<=\\b(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)[\\s-])(?<unit>for|fore|to|too|won|ate)(?=\\s+${PLURAL_UNIT}\\b)`,
     `(?<=\\b(?:and|last|past|previous|next|the)\\s+)(?<ago>for|fore|to|too)(?=\\s+${PLURAL_UNIT}\\s+(?:ago|back|before|earlier)\\b)`,
-    `(?<=\\b(?:last|past|previous|next|first|final)\\s+)(?<count>for|fore|to|too)(?=\\s+${PLURAL_UNIT}\\b)`,
+    `(?<=\\b(?:last|past|previous|next|first|final)\\s+)(?<count>for|fore|to|too|won|ate)(?=\\s+${PLURAL_UNIT}\\b)`,
     `(?<=\\b(?:two|2)\\s+thousand\\s+and\\s+)(?<year>for|fore|to|too|won|ate)(?![\\w'’-])`,
     `(?<![\\w'’-])(?<head>to|too|won)(?=\\s+(?:second|minute|hour|day|week|fortnight|month|year|quarter)\\s+(?:ago|back)\\b|\\s+${PLURAL_UNIT}\\s+(?:ago|back)\\b)`,
     `(?<![\\w'’-])(?<meridiem>pee|ay)\\s+em(?![\\w'’-])`,
-    `(?<=\\b(?:from|at|to|until|till|between|and|by|since|before|after|around)\\s+)(?<clock>for|fore|to|too|won|ate)(?=\\s*[ap]\\.?\\s?m\\b)`
+    `(?<=\\b(?:from|at|to|until|till|between|and|by|since|before|after|around)\\s+)(?<clock>for|fore|to|too|won|ate)(?=\\s*[ap]\\.?\\s?m\\b)`,
+    `(?<=\\b(?:at|between|until|till|around)\\s+|\\bbetween\\s+\\S+\\s+and\\s+|\\b(?:five|ten|twenty|twenty[\\s-]five|quarter|half|\\d{1,2})\\s+(?:to|past)\\s+)(?<hour>for|fore|to|too|won|ate)(?=\\s*(?:$|[,.?!])|\\s+(?:and|to|until|till)\\s+(?:\\d|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|noon|midnight)\\b|\\s+o['’]?clock\\b|\\s+(?:twenty|thirty|forty|fifty|fifteen|oh)\\b|\\s+(?:this\\s+(?:morning|afternoon|evening)|in\\s+the\\s+(?:morning|afternoon|evening)|at\\s+night|tonight|last\\s+night|yesterday|today|tomorrow)\\b|\\s+(?:on\\s+)?(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?\\b|\\s+on\\s+(?:the\\s+)?\\d|\\s+(?:last|this|next)\\s+(?:night|morning|afternoon|evening)\\b)`
   ].join("|"),
   "gi"
 );

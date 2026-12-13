@@ -918,3 +918,56 @@ describe("A number inside a code or a count is no date and gets no question", ()
     }
   });
 });
+describe("A misheard number is a number only where a clock or a count goes", () => {
+  const sounds: readonly (readonly [string, string])[] = [
+    ["for", "four"],
+    ["fore", "four"],
+    ["to", "two"],
+    ["too", "two"],
+    ["ate", "eight"],
+    ["won", "one"]
+  ];
+  const places: readonly ((number: string) => string)[] = [
+    (number) => `between ${number} and ten this morning`,
+    (number) => `between nine and ${number}, last night`,
+    (number) => `the last ${number} hours`,
+    (number) => `texts in the past ${number} days`,
+    (number) => `calls at ${number} yesterday`,
+    (number) => `at five to ${number} yesterday`,
+    (number) => `at ten past ${number} on Friday`,
+    (number) => `at ${number} twenty in the morning yesterday`,
+    (number) => `at ${number} o'clock yesterday`,
+    (number) => `calls until ${number} yesterday`
+  ];
+
+  it("reads as the number in a clock or count position", () => {
+    for (const at of CLOCKS)
+      for (const place of places) {
+        const wrong = sounds
+          .filter(
+            ([heard, number]) =>
+              shown(place(heard), at) !== shown(place(number), at)
+          )
+          .map(([heard]) => place(heard));
+        expect(wrong).toEqual([]);
+      }
+  });
+
+  it("stays a word everywhere else", () => {
+    for (const at of CLOCKS) {
+      expect(shown("calls for yesterday", at)).toBe(
+        shown("calls yesterday", at)
+      );
+      expect(shown("calls for two days", at)).toBe(
+        shown("calls for 2 days", at)
+      );
+      expect(shown("he ate at 8 yesterday", at)).toBe(
+        shown("at 8 yesterday", at)
+      );
+      expect(shown("the team won yesterday", at)).toBe(shown("yesterday", at));
+      expect(shown("texts to Ali yesterday", at)).toBe(
+        shown("texts yesterday", at)
+      );
+    }
+  });
+});

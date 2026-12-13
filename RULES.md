@@ -129,9 +129,14 @@ carries the rule it used in `rule`, so the reading can be shown and corrected.
   of four letters or fewer is corrected only next to another date word; a word
   that is also an ordinary word or a name is left alone. The answer says what was
   read ("last wek" read as "last week").
-- Sound-alike words from dictation read as the number a date needs there: for and
-  fore as four, forth as fourth, to and too as two, ate as eight, won as one;
-  also before am or pm ("from for PM to six PM yesterday" is 16:00 to 18:00).
+- Sound-alike words from dictation read as the number a date needs there, and
+  only where a clock or a count goes: for and fore as four, forth as fourth, to
+  and too as two, ate as eight, won as one. "Between ate and ten this morning" is
+  08:00 to 10:00, "the last ate hours" is eight hours, "at for yesterday" asks
+  04:00 or 16:00, "at five to for" is 3:55, "at to twenty in the morning
+  yesterday" is 02:20, and before am or pm "from for PM to six PM yesterday" is
+  16:00 to 18:00. Anywhere else they stay words: "calls for yesterday", "for two
+  days", "he ate at 8".
 - Glued and shortened forms: "sofar" is so far, "sec" is second, "TTM" is the
   trailing twelve months, "14x24hrs" is 336 hours, and a dash before now is "to
   now" ("yday noon-now").
