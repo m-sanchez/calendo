@@ -7572,12 +7572,52 @@ function readDatesOnce(
     : plain();
 }
 
+const UNKNOWN_UNIT_RE =
+  /[,;]?\s*(?:but\s+)?(?:(?:i\s+)?(?:can(?:no|['’])?t|don['’]?t|do\s+not)\s+(?:remember|recall|know|say)|(?:i['’]?m\s+)?not\s+(?:sure|certain)(?:\s+(?:of|about))?|unsure\s+(?:of|about)|no\s+idea(?:\s+of)?|(?:i\s+)?forg[eo]t)\s+(?:which|what|the)\s+(?<unit>month|year)\b(?:\s+it\s+was)?/i;
+const MONTH_NAMED_RE = regExp(
+  `\\b(?:${MONTH}|month)\\b|\\b\\d{1,2}[/.-]\\d{1,2}\\b|\\b(?:19|20)\\d{2}-\\d{2}\\b`,
+  "i"
+);
+const YEAR_NAMED_RE =
+  /\b(?:19|20)\d{2}\b|['’]\d{2}\b|\b(?:year|last|this|next|ago|previous|coming|today|yesterday|tomorrow|tonight|now)\b/i;
+const DAY_NUMBER_RE = regExp(
+  `\\b(?:\\d{1,2}(?:st|nd|rd|th)?|${Object.keys(ORDINAL_WORDS).join("|")})\\b`,
+  "i"
+);
+const DAY_RELATIVE_RE =
+  /\b(?:today|yesterday|tomorrow|tonight|now|ago|last|this|next|previous|coming)\b/i;
+
+/** "The 12th, not sure which month": the unit said to be unknown is asked about. */
+function unknownPartOfDate(
+  original: string,
+  zone: string,
+  referenceClock: Date,
+  inView?: ContextRange
+): Outcome | undefined {
+  const said = UNKNOWN_UNIT_RE.exec(original);
+  if (!said?.groups) return undefined;
+  const rest = `${original.slice(0, said.index)}${original.slice(said.index + said[0].length)}`;
+  const reading = readDates(rest, zone, referenceClock, inView);
+  if (reading?.status !== "resolved") return undefined;
+  const words = reading.clause;
+  const unknown =
+    said.groups.unit.toLowerCase() === "month"
+      ? DAY_NUMBER_RE.test(words) &&
+        !MONTH_NAMED_RE.test(words) &&
+        !DAY_RELATIVE_RE.test(words)
+      : (DAY_NUMBER_RE.test(words) || MONTH_NAMED_RE.test(words)) &&
+        !YEAR_NAMED_RE.test(words);
+  return unknown ? clarifyOf(words, "vague-period") : undefined;
+}
+
 function readDatesPlain(
   original: string,
   zone: string,
   referenceClock: Date,
   inView?: ContextRange
 ): Outcome | undefined {
+  const unknown = unknownPartOfDate(original, zone, referenceClock, inView);
+  if (unknown) return unknown;
   const hedged = hedgedHour(original, zone, referenceClock, inView);
   if (hedged) return hedged;
   const offset = midnightOffset(original, zone, referenceClock, inView);

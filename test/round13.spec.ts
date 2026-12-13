@@ -1157,3 +1157,63 @@ describe("A count back from today is one day or unit", () => {
       );
   });
 });
+describe("A month or year said to be unknown next to day numbers is asked about", () => {
+  const unsure: readonly ((unit: string) => string)[] = [
+    (unit) => `I can't remember which ${unit}`,
+    (unit) => `not sure which ${unit}`,
+    (unit) => `but I'm not sure which ${unit}`,
+    (unit) => `no idea which ${unit}`,
+    (unit) => `I forgot which ${unit}`,
+    (unit) => `I don't remember what ${unit} it was`,
+    (unit) => `not sure of the ${unit}`
+  ];
+  const asked = (days: readonly string[], unit: string, at: At): string[] =>
+    days
+      .flatMap((day) => unsure.map((say) => `calls ${day}, ${say(unit)}`))
+      .filter((text) => shown(text, at) !== "ask vague-period");
+
+  it("asks which month for days named without one", () => {
+    for (const at of CLOCKS)
+      expect(
+        asked(
+          [
+            `on the 4th and 5th`,
+            `the 12th`,
+            `on the 3rd`,
+            `the twenty-second`,
+            `on the first`
+          ],
+          `month`,
+          at
+        )
+      ).toEqual([]);
+  });
+
+  it("asks which year for a day named without one", () => {
+    for (const at of CLOCKS)
+      expect(
+        asked(
+          [`on 3 May`, `the 4th`, `on 12 March`, `on the 9th of June`],
+          `year`,
+          at
+        )
+      ).toEqual([]);
+  });
+
+  it("reads a period that names the part or already asks", () => {
+    for (const at of CLOCKS) {
+      expect(shown(`calls last year, not sure which month`, at)).toBe(
+        shown(`calls last year`, at)
+      );
+      expect(shown(`on 3 May 2025, not sure which month`, at)).toBe(
+        shown(`on 3 May 2025`, at)
+      );
+      expect(shown(`at 5 yesterday, not sure which month`, at)).toBe(
+        shown(`at 5 yesterday`, at)
+      );
+      expect(shown(`calls on 12/03, not sure which year`, at)).toBe(
+        shown(`calls on 12/03`, at)
+      );
+    }
+  });
+});
