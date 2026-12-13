@@ -639,12 +639,15 @@ const CONDITION_SUBJECT =
 const CONDITION_VERB =
   "(?:was|were|is|are|had|has|did|got|went|stayed|kept|used|worked|drove|could|would|left|came|met|saw|spoke|sent|took|made|rang|flew|slept|ran|[a-z]+ed)";
 const CONDITION_LEAD =
-  "(?:while|whilst|when|whenever|(?:at|during)\\s+(?:the\\s+)?times?(?:\\s+(?:when|that))?|on\\s+(?:the\\s+)?days?(?:\\s+(?:when|that))?)";
+  "(?:while|whilst|whenever|(?:at|during)\\s+(?:the\\s+)?times?(?:\\s+(?:when|that))?|on\\s+(?:the\\s+)?days?(?:\\s+(?:when|that))?)";
+/** The one asking is not an event: "the 3rd is when I need the calls". */
+const ASKER =
+  "(?:i|we|you)(?:\\s+(?:asked|ask|said|say|told|tell|requested|request|mentioned|mention|wrote|write|meant|mean|wanted|want|needed|need|explained|explain|ordered|order|should|would|could|must|will|shall|can|might|may|look|looked|care|expect|expected|think|thought|like|have\\s+to|had\\s+to)\\b|['’](?:d|ll|ve|re|m)\\b)";
 const CONDITION_STATE =
   "(?!(?:morning|evening|lunch|dinner|breakfast)\\b)(?:roaming|online|offline|abroad|connected|disconnected|away|[a-z]+ing)\\b";
 /** "Since Tuesday, only while he was online": a condition after a date narrows it to an event. */
 const CONDITION_RE = regExp(
-  `(?<!\\b(?:except|excepting|excluding|apart\\s+from|other\\s+than|besides|not|unless)\\s+)\\b(?:(?:but\\s+)?(?:only|just)\\s+(?:if\\s+|${CONDITION_LEAD}\\s+)|${CONDITION_LEAD}\\s+)(?!(?:i|we|you)\\s+(?:asked|said|told|requested|mentioned|wrote|meant|wanted|needed|explained|ordered)\\b)${CONDITION_SUBJECT}\\s+${CONDITION_VERB}\\b|(?<!\\b(?:except|excepting|excluding|apart\\s+from|other\\s+than|besides|not|unless)\\s+)\\b(?:(?:only|just)\\s+(?:while|whilst|when|whenever|during|if)|while|whilst|whenever)\\s+${CONDITION_STATE}`,
+  `(?<!\\b(?:except|excepting|excluding|apart\\s+from|other\\s+than|besides|not|unless)\\s+)\\b(?:(?:but\\s+)?(?:only|just)\\s+(?:if\\s+|(?:when|${CONDITION_LEAD})\\s+)|${CONDITION_LEAD}\\s+)(?!${ASKER})${CONDITION_SUBJECT}\\s+${CONDITION_VERB}\\b|(?<!\\b(?:except|excepting|excluding|apart\\s+from|other\\s+than|besides|not|unless)\\s+)\\b(?:(?:only|just)\\s+(?:while|whilst|when|whenever|during|if)|while|whilst|whenever)\\s+${CONDITION_STATE}`,
   "i"
 );
 const EVENT_NOUN =

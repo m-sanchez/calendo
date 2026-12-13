@@ -358,7 +358,7 @@ describe("A condition on an event after a date is asked about, never dropped", (
   const conditions = [
     "but only while she was roaming",
     "only at the times he was online",
-    "when the phone was off",
+    "only when the phone was off",
     "but just while he was driving",
     "only on days he worked",
     "only when roaming",
@@ -398,6 +398,49 @@ describe("A condition on an event after a date is asked about, never dropped", (
       ["calls yesterday but not when he was at home", "ask exclusion"]
     ];
     expect(misread(cases)).toEqual([]);
+  });
+
+  it("reads the date before a when about the records or the asker's request", () => {
+    const records = [
+      "when it went online",
+      "when he called",
+      "when it logged in",
+      "when she sent the texts",
+      "when it connected"
+    ];
+    const requests = [
+      "is when I want his texts",
+      "is when I need the calls",
+      "is when we want the logs",
+      "is when you should look"
+    ];
+    for (const at of CLOCKS) {
+      const cases = dates.flatMap((date) => [
+        ...records.map(
+          (clause) =>
+            [
+              `which cell served it ${date} ${clause}?`,
+              shown(date, at)
+            ] as const
+        ),
+        ...requests.map(
+          (clause) => [`${date} ${clause}`, shown(date, at)] as const
+        )
+      ]);
+      expect(misread(cases, at)).toEqual([]);
+      expect(
+        shown(
+          "Which mast served it two days before last Friday when it went online?",
+          at
+        )
+      ).toBe(shown("two days before last Friday", at));
+      expect(
+        shown(
+          "The third of May, sorry, the fourth of May is when I want his texts",
+          at
+        )
+      ).toBe(shown("the fourth of May", at));
+    }
   });
 });
 
