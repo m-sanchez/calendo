@@ -7297,7 +7297,222 @@ function midnightOffset(
     : clarifyOf(said[0], "part-of-period");
 }
 
+const FIX_MARKER =
+  "(?:no,?\\s+sorry,?(?:\\s+i\\s+meant?)?|sorry,?\\s+i\\s+meant?|no,?\\s+i\\s+meant?|i\\s+meant?|or\\s+rather|no,?\\s+wait|wait|no,?\\s+make\\s+(?:that|it)|make\\s+(?:that|it)|scratch\\s+that|correction|but\\s+i\\s+meant|no,?\\s+actually|sorry)";
+const CORRECTION_RE = regExp(
+  `^(?:i\\s+said\\s+)?(?<said>.*?\\S)\\s*[,;:-]?\\s+${FIX_MARKER},?\\s+(?<fixed>\\S.*?)\\s*[.?!]*$`,
+  "i"
+);
+const MARKER_RE = regExp(
+  `\\s${FIX_MARKER}\\b|\\b(?:rather\\s+than|instead\\s+of)\\b`,
+  "i"
+);
+const INSTEAD_RE =
+  /^(?<kept>.*?\S)\s*,?\s+(?:rather\s+than|instead\s+of)\s+(?<dropped>\S.*?)\s*[.?!]*$/i;
+const OPEN_FIX_RE = /^(?:maybe|perhaps|possibly|probably|or|i\s+think)\s+/i;
+const VAGUE_FIX_RE =
+  /\b(?:some\s*time|later|earlier|after\s+that|before\s+that|around\s+then|a\s+(?:bit|while|few\s+\w+)|another\s+(?:day|time|week|month))\b/i;
+const FIX_KEYWORD_RE =
+  /^(?:through|thru|to|until|till|from|since|on|in|at|before|after|during|between|by)$/i;
+const RANGE_END_WORD_RE = /^(?:through|thru|to|until|till|til)$/i;
+const FIX_LEAD_RE = /^(?:on|in|at|during|for|from|since|by)\s/i;
+const FIX_NUMBER_RE = regExp(
+  `^(?<count>\\d{1,3}(?:[:.]\\d{2})?|${NUMBER_WORD})(?<meridiem>\\s?[ap]\\.?m\\b\\.?)?(?:\\s+(?<rest>.+))?$`,
+  "i"
+);
+const NUMBER_TOKEN_RE = regExp(
+  `\\b(?:\\d{1,3}(?:[:.]\\d{2})?|${NUMBER_WORD})(?=\\b|\\s?[ap]\\.?m\\b)`,
+  "gi"
+);
+const UNIT_OR_MONTH_RE = regExp(
+  `^(?:(?:seconds?|secs?|minutes?|mins?|hours?|hrs?|days?|weeks?|wks?|fortnights?|months?|years?|yrs?)\\b|${MONTH}\\b)`,
+  "i"
+);
+const NUMBER_ATTACHED_RE =
+  /^(?:o['’]?clock|[ap]\.?m\.?|in\s+the\s+(?:morning|afternoon|evening)|at\s+night)\b/i;
+const RELATIVE_FIX_RE = /^the\s+(?:day|week|month|year)\s+(?:before|after)$/i;
+const LONE_UNIT_RE =
+  /^(?:days?|weeks?|months?|years?|quarters?|weekends?|morning|afternoon|evening|night)$/i;
+const CALENDAR_WORD_RE = /\b(?:calendar|whole|full|complete|entire)\b/i;
+const ROLLING_LAST_RE = regExp(
+  `\\b(?:last|past|previous)\\s+(?<len>${COUNT_WORD}\\s+(?:days?|weeks?))\\b`,
+  "i"
+);
+
+interface Repair {
+  readonly text: string;
+  readonly old: string;
+}
+
+const readsAsDate = (outcome: Outcome | undefined): outcome is Outcome =>
+  outcome !== undefined &&
+  (outcome.status === "resolved" || outcome.reason !== "unread");
+
+/** "Four hours ago, no make that six": the said part with the correction put in. */
+function corrected(
+  said: Outcome,
+  saidText: string,
+  fixed: string,
+  read: (text: string) => Outcome | undefined
+): Repair | undefined {
+  const words = saidText.split(/\s+/);
+  const lower = words.map((word) => word.toLowerCase());
+  const first = fixed.split(/\s+/)[0].toLowerCase();
+  const end = RANGE_END_WORD_RE.test(first);
+  const at = lower.reduce(
+    (found, word, index) =>
+      (end ? RANGE_END_WORD_RE.test(word) : word === first) ? index : found,
+    -1
+  );
+  if (FIX_KEYWORD_RE.test(first) && at >= 0) {
+    return {
+      text: [...words.slice(0, at), fixed].join(" "),
+      old: words.slice(at).join(" ")
+    };
+  }
+  const number = FIX_NUMBER_RE.exec(fixed)?.groups;
+  if (number && !UNIT_OR_MONTH_RE.test(number.rest ?? "")) {
+    const last = [...saidText.matchAll(NUMBER_TOKEN_RE)].pop();
+    if (last?.index !== undefined) {
+      const rest = number.rest ?? "";
+      const attached = NUMBER_ATTACHED_RE.test(rest);
+      const end = last.index + last[0].length;
+      const meridiem =
+        /^\s?[ap]\.?m\b\.?/i.exec(saidText.slice(end))?.[0] ?? "";
+      const after = saidText.slice(end + meridiem.length);
+      const tail = `${after}${rest && !attached ? ` ${rest}` : ""}`;
+      return {
+        text: `${saidText.slice(0, last.index)}${number.count}${number.meridiem ?? ""}${attached ? ` ${rest}` : ""}${tail}`,
+        old: `${last[0]}${meridiem}`
+      };
+    }
+  }
+  const clause = said.status === "resolved" ? said.clause : said.span;
+  if (RELATIVE_FIX_RE.test(fixed) && saidText.includes(clause))
+    return {
+      text: saidText.replace(clause, `${fixed} ${clause}`),
+      old: clause
+    };
+  for (let at = words.length - 1; at >= Math.max(0, words.length - 6); at--) {
+    const part = words.slice(at).join(" ");
+    if (LONE_UNIT_RE.test(part) || !readsAsDate(read(part))) continue;
+    const lead = FIX_LEAD_RE.exec(part);
+    const leads =
+      lead && !FIX_LEAD_RE.test(fixed) ? [lead[0]] : ["", "in ", "on "];
+    for (const word of leads) {
+      const text = [...words.slice(0, at), `${word}${fixed}`].join(" ");
+      const outcome = read(text);
+      if (!readsAsDate(outcome)) continue;
+      if (
+        said.status === "resolved" &&
+        (outcome.status !== "resolved" ||
+          said.range.precision !== outcome.range.precision)
+      )
+        continue;
+      return { text, old: part };
+    }
+  }
+  return undefined;
+}
+
+const sameRange = (one?: Outcome, other?: Outcome): boolean =>
+  one?.status === "resolved" &&
+  other?.status === "resolved" &&
+  one.range.start === other.range.start &&
+  one.range.endExclusive === other.range.endExclusive &&
+  one.range.precision === other.range.precision;
+
+const withClause = (
+  outcome: Outcome,
+  clause: string,
+  note?: string
+): Outcome =>
+  outcome.status === "resolved"
+    ? {
+        ...outcome,
+        clause,
+        range: {
+          ...outcome.range,
+          span: clause,
+          ...(note
+            ? {
+                normalisation: outcome.range.normalisation
+                  ? `${note}; ${outcome.range.normalisation}`
+                  : note
+              }
+            : {})
+        }
+      }
+    : { ...outcome, span: clause };
+
+/** A correction reads the corrected part only; an open one asks between the two. */
+function correction(
+  original: string,
+  zone: string,
+  referenceClock: Date,
+  inView: ContextRange | undefined,
+  plain: () => Outcome | undefined
+): Outcome | undefined {
+  const read = (text: string): Outcome | undefined =>
+    readDates(text, zone, referenceClock, inView);
+  const instead = INSTEAD_RE.exec(original)?.groups;
+  if (instead) {
+    const kept = read(instead.kept);
+    if (readsAsDate(kept) && readsAsDate(read(instead.dropped))) {
+      const rolling =
+        CALENDAR_WORD_RE.test(instead.dropped) &&
+        !CALENDAR_WORD_RE.test(instead.kept)
+          ? ROLLING_LAST_RE.exec(instead.kept)?.groups?.len
+          : undefined;
+      const length = rolling ? lengthOf(rolling) : undefined;
+      const counted = length && read(`the last ${length.ms / 3_600_000} hours`);
+      const outcome =
+        counted?.status === "resolved"
+          ? withClause(
+              counted,
+              kept.status === "resolved" ? kept.clause : kept.span
+            )
+          : kept;
+      const usual = plain();
+      return sameRange(outcome, usual) ? usual : outcome;
+    }
+  }
+  const fix = CORRECTION_RE.exec(original)?.groups;
+  const said = fix && read(fix.said);
+  if (!fix || !readsAsDate(said)) return plain();
+  const open = OPEN_FIX_RE.exec(fix.fixed);
+  const fixed = fix.fixed.slice(open?.[0].length ?? 0);
+  const saidClause = said.status === "resolved" ? said.clause : said.span;
+  const span = original
+    .slice(Math.max(0, original.indexOf(saidClause)))
+    .replace(/[\s.?!]+$/, "");
+  const change = corrected(said, fix.said, fixed, read);
+  const outcome = change && read(change.text);
+  if (!change || !readsAsDate(outcome))
+    return VAGUE_FIX_RE.test(fixed)
+      ? clarifyOf(fixed, "vague-period")
+      : plain();
+  if (open) return clarifyOf(span, "alternatives");
+  const usual = plain();
+  return sameRange(outcome, usual)
+    ? usual
+    : withClause(outcome, span, `"${change.old}" read as "${fixed}"`);
+}
+
 function readDatesOnce(
+  original: string,
+  zone: string,
+  referenceClock: Date,
+  inView?: ContextRange
+): Outcome | undefined {
+  const plain = (): Outcome | undefined =>
+    readDatesPlain(original, zone, referenceClock, inView);
+  return MARKER_RE.test(original)
+    ? correction(original, zone, referenceClock, inView, plain)
+    : plain();
+}
+
+function readDatesPlain(
   original: string,
   zone: string,
   referenceClock: Date,

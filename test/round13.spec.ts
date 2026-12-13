@@ -971,3 +971,104 @@ describe("A misheard number is a number only where a clock or a count goes", () 
     }
   });
 });
+describe("A correction reads the corrected part only", () => {
+  const markers: readonly ((said: string, fixed: string) => string)[] = [
+    (said, fixed) => `${said} no sorry ${fixed}`,
+    (said, fixed) => `${said}, sorry, I mean ${fixed}`,
+    (said, fixed) => `${said} or rather ${fixed}`,
+    (said, fixed) => `${said}, wait, ${fixed}`,
+    (said, fixed) => `${said}, no make that ${fixed}`,
+    (said, fixed) => `${said} no wait ${fixed}`,
+    (said, fixed) => `I said ${said} but I meant ${fixed}`,
+    (said, fixed) => `${said}, sorry, ${fixed}`
+  ];
+  const corrections: readonly (readonly [string, string, string])[] = [
+    [`on 3 May`, `4 May`, `on 4 May`],
+    [`four hours ago`, `six`, `six hours ago`],
+    [
+      `from 2 June through 9 June`,
+      `through 8 June`,
+      `from 2 June through 8 June`
+    ],
+    [`last week`, `the week before`, `the week before last week`],
+    [`in May`, `June`, `in June`],
+    [`3 days ago`, `4`, `4 days ago`],
+    [`on Monday`, `Tuesday`, `on Tuesday`],
+    [`yesterday at 5pm`, `6pm`, `yesterday at 6pm`],
+    [`this morning at ten`, `eleven`, `this morning at eleven`],
+    [`in March 2025`, `April 2025`, `in April 2025`],
+    [`calls since Friday`, `since Thursday`, `calls since Thursday`],
+    [`two weeks ago`, `three`, `three weeks ago`]
+  ];
+
+  it("replaces the part said before the marker", () => {
+    for (const at of CLOCKS)
+      for (const [said, fixed, meant] of corrections) {
+        const wrong = markers
+          .map((mark) => mark(said, fixed))
+          .filter((text) => shown(text, at) !== shown(meant, at));
+        expect(wrong).toEqual([]);
+      }
+  });
+
+  it("keeps the part before rather than or instead of", () => {
+    const kept: readonly (readonly [string, string])[] = [
+      [`yesterday`, `today`],
+      [`in May`, `in June`],
+      [`last week`, `this week`],
+      [`on 4 May`, `on 3 May`]
+    ];
+    for (const at of CLOCKS)
+      for (const [meant, dropped] of kept)
+        for (const join of [`rather than`, `instead of`])
+          expect(shown(`${meant} ${join} ${dropped}`, at)).toBe(
+            shown(meant, at)
+          );
+  });
+
+  it("reads a rolling period kept over a calendar one as those hours", () => {
+    for (const at of CLOCKS) {
+      expect(
+        shown(
+          `the last three days up to now rather than the last three calendar days`,
+          at
+        )
+      ).toBe(shown(`the last 72 hours`, at));
+      expect(
+        shown(`the past two weeks instead of the last two calendar weeks`, at)
+      ).toBe(shown(`the last 336 hours`, at));
+    }
+  });
+
+  it("asks about a vague or open correction", () => {
+    for (const at of CLOCKS) {
+      expect(shown(`on Monday, no wait, sometime after that`, at)).toBe(
+        "ask vague-period"
+      );
+      expect(shown(`at four no wait maybe eight yesterday`, at)).toBe(
+        "ask alternatives"
+      );
+      expect(shown(`today at eleven, sorry, maybe twelve`, at)).toBe(
+        "ask alternatives"
+      );
+      expect(shown(`on 3 May at 5pm, no wait, 6`, at)).toBe("ask bare-hour");
+    }
+  });
+
+  it("leaves the words alone where nothing is corrected", () => {
+    for (const at of CLOCKS) {
+      expect(shown(`support chats wait times last week`, at)).toBe(
+        shown(`last week`, at)
+      );
+      expect(shown(`calls from the man who said sorry yesterday`, at)).toBe(
+        shown(`yesterday`, at)
+      );
+      expect(shown(`calls instead of texts yesterday`, at)).toBe(
+        shown(`yesterday`, at)
+      );
+      expect(shown(`this morning at ten, sorry, ten fifteen`, at)).toBe(
+        shown(`this morning at ten fifteen`, at)
+      );
+    }
+  });
+});
