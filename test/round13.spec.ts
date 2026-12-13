@@ -601,3 +601,73 @@ describe("A number after a day part and at starts the range, never a clock", () 
       ).toEqual([]);
   });
 });
+
+describe("Midnight on a day asks start or end, also with a length before or after it", () => {
+  const frames: readonly ((said: string) => string)[] = [
+    (said) => `calls ${said}`,
+    (said) => `where was the phone ${said}?`,
+    (said) => `${said}: list the logins`
+  ];
+  const moved = (day: string, edge: number, minutes: number): string =>
+    minuteSpan(
+      moment
+        .tz(day, "YYYY-MM-DD", ZONE)
+        .add(edge, "days")
+        .add(minutes, "minutes")
+        .format("YYYY-MM-DD HH:mm")
+    );
+
+  it("a length before or after midnight on a day offers it from the start and from the end", () => {
+    for (const at of CLOCKS) {
+      const days: readonly (readonly [string, string])[] = [
+        ["today", dayOf(at, 0)],
+        ["yesterday", dayOf(at, -1)],
+        ["on Friday", lastWeekday(at, 5)],
+        ["on 3 May 2026", "2026-05-03"]
+      ];
+      const lengths: readonly (readonly [number, string])[] = [
+        [180, "3 hours"],
+        [120, "two hours"],
+        [30, "30 mins"],
+        [60, "an hour"],
+        [30, "half an hour"]
+      ];
+      lengths.forEach(([minutes, length], index) =>
+        (["before", "after"] as const).forEach((side, turn) => {
+          const [words, day] = days[(index + turn) % days.length];
+          const text = frames[(index + 2 * turn) % frames.length](
+            `${length} ${side} midnight ${words}`
+          );
+          const signed = side === "before" ? -minutes : minutes;
+          expect([text, offered(text, at, "part-of-period")]).toEqual([
+            text,
+            [moved(day, 0, signed), moved(day, 1, signed)]
+          ]);
+        })
+      );
+    }
+  });
+
+  it("midnight tonight is the end of today, wherever it stands", () => {
+    for (const at of CLOCKS) {
+      const today = dayOf(at, 0);
+      const tomorrow = dayOf(at, 1);
+      expect(
+        misread(
+          [
+            ["calls at midnight tonight", minuteSpan(`${tomorrow} 00:00`)],
+            ["calls tonight at midnight", minuteSpan(`${tomorrow} 00:00`)],
+            [
+              "from 8pm to midnight tonight",
+              span(`${today} 20:00`, `${tomorrow} 00:00`, "minute")
+            ],
+            ["texts until midnight tonight", span(today, tomorrow, "minute")],
+            ["3 hours before midnight tonight", minuteSpan(`${today} 21:00`)],
+            ["one minute past midnight today", minuteSpan(`${today} 00:01`)]
+          ],
+          at
+        )
+      ).toEqual([]);
+    }
+  });
+});

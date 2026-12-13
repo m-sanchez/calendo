@@ -7110,6 +7110,82 @@ function listedPeriods(
   };
 }
 
+const MIDNIGHT_DATE = `(?:(?:the\\s+)?\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH}|${MONTH}\\s+\\d{1,2}(?:st|nd|rd|th)?|(?:the\\s+)?\\d{1,2}(?:st|nd|rd|th))(?:,?\\s+(?:19|20)\\d{2})?|\\d{4}-\\d{2}-\\d{2}`;
+const MIDNIGHT_DAY = `(?:today|yesterday|tomorrow|(?:(?:last|this|next)\\s+)?${WD}(?:,?\\s+(?:${MIDNIGHT_DATE}))?|${MIDNIGHT_DATE})(?![\\w])`;
+/** "3 hours before midnight today": midnight may open or close the day. */
+const MIDNIGHT_OFFSET_RE = regExp(
+  `\\b(?<length>(?:${COUNT_WORD}|an?|half\\s+an?)\\s+(?:hours?|hrs?|minutes?|mins?|seconds?|secs?)(?:\\s+and\\s+(?:${COUNT_WORD}|a)\\s+(?:half|minutes?|mins?))?)\\s+(?<side>before|after)\\s+midnight\\s+(?:on\\s+)?(?<day>${MIDNIGHT_DAY})`,
+  "i"
+);
+const MIDNIGHT_TONIGHT_RE =
+  /\b(?:at\s+)?midnight\s+tonight\b|\btonight\s+at\s+midnight\b/i;
+const OPEN_END_BEFORE_RE =
+  /(?<!\b(?:hours?|hrs?|minutes?|mins?|seconds?|secs?)\s+)(?:\b(?:until|till|til|before|by|up\s+to|to|and|through|thru)\s+|[-–]\s*)$/i;
+
+/** "Midnight tonight" closes today. */
+function midnightTonight(
+  original: string,
+  zone: string,
+  referenceClock: Date,
+  inView?: ContextRange
+): Outcome | undefined {
+  const said = MIDNIGHT_TONIGHT_RE.exec(original);
+  if (!said) return undefined;
+  const before = original.slice(0, said.index);
+  const written = OPEN_END_BEFORE_RE.test(before)
+    ? "midnight today"
+    : /^(?:at|tonight)\b/i.test(said[0])
+      ? "at midnight at the end of today"
+      : "midnight at the end of today";
+  const reread = readDates(
+    before + written + original.slice(said.index + said[0].length),
+    zone,
+    referenceClock,
+    inView
+  );
+  if (!reread) return undefined;
+  const typed = (span: string): string =>
+    span.includes(written) ? span.replace(written, said[0]) : span;
+  return reread.status === "clarify"
+    ? { ...reread, span: typed(reread.span) }
+    : { ...reread, clause: typed(reread.clause) };
+}
+
+/** A length before or after midnight on a day: from the start or the end of it. */
+function midnightOffset(
+  original: string,
+  zone: string,
+  referenceClock: Date,
+  inView?: ContextRange
+): Outcome | undefined {
+  const said = MIDNIGHT_OFFSET_RE.exec(original);
+  if (!said) return undefined;
+  const { length, side, day } = said.groups!;
+  const offered = ["start", "end"].flatMap((edge) => {
+    const label = `${length} ${side} the ${edge} of ${day}`;
+    const reread = readDates(
+      original.slice(0, said.index) +
+        label +
+        original.slice(said.index + said[0].length),
+      zone,
+      referenceClock,
+      inView
+    );
+    return reread?.status === "resolved"
+      ? [{ label, range: reread.range }]
+      : [];
+  });
+  return offered.length === 2
+    ? {
+        status: "clarify",
+        span: said[0],
+        reason: "part-of-period",
+        choices: offered.map((entry) => entry.label),
+        offered
+      }
+    : clarifyOf(said[0], "part-of-period");
+}
+
 function readDatesOnce(
   original: string,
   zone: string,
@@ -7118,6 +7194,10 @@ function readDatesOnce(
 ): Outcome | undefined {
   const hedged = hedgedHour(original, zone, referenceClock, inView);
   if (hedged) return hedged;
+  const offset = midnightOffset(original, zone, referenceClock, inView);
+  if (offset) return offset;
+  const tonight = midnightTonight(original, zone, referenceClock, inView);
+  if (tonight) return tonight;
   const contrast = CONTRAST_RE.exec(original);
   if (contrast) {
     const kept = readDates(
