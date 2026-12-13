@@ -155,6 +155,8 @@ export interface Conventions {
   readonly country?: string;
   /** "ask" asks about Islamic and Jewish holidays, offering the calculated day, instead of reading it. */
   readonly religiousHolidays: "read" | "ask";
+  /** "ask" asks about written fractions of a second, offering the whole seconds. */
+  readonly fractionalSeconds: "keep" | "ask";
   readonly suggestions: Suggestions;
 }
 
@@ -184,6 +186,7 @@ export const DEFAULT_CONVENTIONS: Conventions = {
   weekdayAlone: "past",
   namedDays: DEFAULT_NAMED_DAYS,
   religiousHolidays: "read",
+  fractionalSeconds: "keep",
   suggestions: {
     monthThirds: [10, 20],
     aroundDays: 2,
@@ -249,6 +252,10 @@ export function conventionsOf(input: ConventionsInput = {}): Conventions {
   check(
     merged.religiousHolidays === "read" || merged.religiousHolidays === "ask",
     'religiousHolidays must be "read" or "ask"'
+  );
+  check(
+    merged.fractionalSeconds === "keep" || merged.fractionalSeconds === "ask",
+    'fractionalSeconds must be "keep" or "ask"'
   );
   for (const [part, spans] of Object.entries(merged.dayPartHours))
     check(

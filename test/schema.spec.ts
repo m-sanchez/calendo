@@ -29,11 +29,13 @@ const TEXTS = [
   "calls this month except Sunday",
   "calls on 3 May and on 9 May",
   "upgrade to version 4.2.1",
-  "the top 10 customers"
+  "the top 10 customers",
+  "2026-03-01T10:00:00.250Z through 2026-03-01T10:00:00.750Z"
 ];
 const SETTINGS: readonly (ConventionsInput | undefined)[] = [
   undefined,
   { religiousHolidays: "ask" },
+  { fractionalSeconds: "ask" },
   { country: "CA", weekStart: "sunday" }
 ];
 

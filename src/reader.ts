@@ -123,7 +123,8 @@ export type QuestionReason =
   | "time-zone"
   | "name-or-day"
   | "country"
-  | "observance";
+  | "observance"
+  | "fractional-seconds";
 
 export type Outcome =
   | {
@@ -7164,10 +7165,54 @@ export function readDates(
   try {
     const text = typedText.replace(LONG_BLANK_RE, shortBlank);
     const outcome = readDatesOnce(text, zone, referenceClock, inView);
-    return text === typedText ? outcome : asTyped(outcome, typedText);
+    const typed = text === typedText ? outcome : asTyped(outcome, typedText);
+    return depth === 1 ? fractionAsked(typed, referenceClock) : typed;
   } finally {
     depth--;
   }
+}
+
+const FRACTION_RE = /\d:\d{2}[.,]\d/;
+
+/** Written fractions of a second ask for the whole seconds when the convention says so. */
+function fractionAsked(
+  outcome: Outcome | undefined,
+  referenceClock: Date
+): Outcome | undefined {
+  if (
+    outcome?.status !== "resolved" ||
+    conventions().fractionalSeconds !== "ask" ||
+    !FRACTION_RE.test(outcome.clause)
+  )
+    return outcome;
+  const { range } = outcome;
+  const lower = Math.floor(Date.parse(range.start) / 1000) * 1000;
+  const upper = Math.ceil(Date.parse(range.endExclusive) / 1000) * 1000;
+  if (
+    lower === Date.parse(range.start) &&
+    upper === Date.parse(range.endExclusive)
+  )
+    return outcome;
+  const whole = rangeFromPeriod(
+    {
+      clause: range.span,
+      lower: new Date(lower).toISOString(),
+      upper: new Date(upper).toISOString(),
+      precision: "second",
+      relative: range.basis === "relative",
+      inferred: range.basis === "inferred",
+      ...(range.normalisation ? { rule: range.normalisation } : {})
+    },
+    range.zone,
+    referenceClock
+  );
+  return {
+    status: "clarify",
+    span: outcome.clause,
+    reason: "fractional-seconds",
+    choices: [whole.label],
+    offered: [{ label: whole.label, range: whole }]
+  };
 }
 
 const LIST_JOIN_RE = /\s+(?:and|&)\s+/gi;
@@ -8625,6 +8670,10 @@ export function questionText(
       return choices
         ? `${span} is a religious holiday, and the dates it is kept can differ from the calculated ones: ${choices}. Is that what you mean?`
         : `${span} is a religious holiday, and the dates it is kept can differ from the calculated ones. Which dates do you mean? ${example.dates}`;
+    case "fractional-seconds":
+      return choices
+        ? `${span} gives fractions of a second; the whole seconds are ${choices}. Is that what you mean?`
+        : `${span} gives fractions of a second. Which period do you mean? ${example.dates}`;
     case "country":
       return choices
         ? `${span} falls on a different day in different countries: ${choices}. Which do you mean?`

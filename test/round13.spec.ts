@@ -1499,3 +1499,87 @@ describe("A count of seconds back from now keeps second precision", () => {
     }
   });
 });
+
+describe("Written fractions of a second follow the fractionalSeconds convention", () => {
+  const instants = [
+    [
+      "2026-03-01T10:00:00.250Z through 2026-03-01T10:00:00.750Z",
+      "2026-03-01T10:00:00.250Z",
+      "2026-03-01T10:00:00.751Z",
+      "2026-03-01T10:00:00.000Z",
+      "2026-03-01T10:00:01.000Z"
+    ],
+    [
+      "logins at 2026-03-01T10:15:30.25Z",
+      "2026-03-01T10:15:30.250Z",
+      "2026-03-01T10:15:30.260Z",
+      "2026-03-01T10:15:30.000Z",
+      "2026-03-01T10:15:31.000Z"
+    ],
+    [
+      "between 2026-03-01T10:00:00.25Z and 2026-03-01T10:00:05.5Z",
+      "2026-03-01T10:00:00.250Z",
+      "2026-03-01T10:00:05.600Z",
+      "2026-03-01T10:00:00.000Z",
+      "2026-03-01T10:00:06.000Z"
+    ],
+    [
+      "from 2026-03-01T12:00:00.125+02:00 to 2026-03-01T12:00:02+02:00",
+      "2026-03-01T10:00:00.125Z",
+      "2026-03-01T10:00:03.000Z",
+      "2026-03-01T10:00:00.000Z",
+      "2026-03-01T10:00:03.000Z"
+    ]
+  ] as const;
+  const whole = [
+    "2026-03-01T10:00:00Z to 2026-03-01T10:00:05Z",
+    "at 2026-03-01T10:00:00.000Z",
+    "calls yesterday"
+  ];
+
+  it("keeps the fractions by default", () => {
+    for (const [text, start, end] of instants) {
+      const reading = read(text);
+      expect(
+        reading?.kind === "period" &&
+          `${reading.start} ${reading.end} ${reading.precision}`
+      ).toBe(`${start} ${end} second`);
+    }
+  });
+
+  it("asks with the whole seconds as the option when set to ask", () => {
+    for (const [text, , , start, end] of instants) {
+      const reading = readText(text, ZONE, MONDAY.clock, MONDAY.inView, {
+        fractionalSeconds: "ask"
+      });
+      expect(reading?.kind === "question" && reading.reason).toBe(
+        "fractional-seconds"
+      );
+      if (reading?.kind !== "question") continue;
+      expect(text).toContain(reading.words);
+      expect(reading.words).toMatch(/:\d{2}\.\d/);
+      expect(
+        reading.options.map(
+          (option) => `${option.start} ${option.end} ${option.precision}`
+        )
+      ).toEqual([`${start} ${end} second`]);
+    }
+  });
+
+  it("reads whole seconds the same either way", () => {
+    for (const text of whole)
+      expect(
+        readText(text, ZONE, MONDAY.clock, MONDAY.inView, {
+          fractionalSeconds: "ask"
+        })
+      ).toEqual(read(text));
+  });
+
+  it("refuses any other setting", () => {
+    expect(() =>
+      readText("today", ZONE, MONDAY.clock, MONDAY.inView, {
+        fractionalSeconds: "round" as "keep"
+      })
+    ).toThrow('fractionalSeconds must be "keep" or "ask"');
+  });
+});

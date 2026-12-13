@@ -189,7 +189,8 @@
             "time-zone",
             "name-or-day",
             "country",
-            "observance"
+            "observance",
+            "fractional-seconds"
           ],
           "description": "Why calendo asks, from a fixed list code can switch on."
         },

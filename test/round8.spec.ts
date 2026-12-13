@@ -291,7 +291,11 @@ const ASKING: Readonly<Record<QuestionReason, readonly string[]>> = {
     "our time or hers at 5pm yesterday"
   ],
   "name-or-day": ["Friday's device list", "Monday's phone number"],
-  observance: ["calls on Eid al-Fitr 2026", "texts during Hanukkah 2025"]
+  observance: ["calls on Eid al-Fitr 2026", "texts during Hanukkah 2025"],
+  "fractional-seconds": [
+    "2026-03-01T10:00:00.250Z through 2026-03-01T10:00:00.750Z",
+    "logins at 2026-03-01T10:15:30.25Z"
+  ]
 };
 
 /** Religious holidays ask only when the convention says so. */
@@ -300,7 +304,11 @@ const askingRead = (reason: string, text: string): Answer | undefined =>
     ? readText(text, "Europe/Paris", CLOCK, IN_VIEW, {
         religiousHolidays: "ask"
       })
-    : read(text);
+    : reason === "fractional-seconds"
+      ? readText(text, "Europe/Paris", CLOCK, IN_VIEW, {
+          fractionalSeconds: "ask"
+        })
+      : read(text);
 
 describe("Every question names its choices or gives an example", () => {
   describe.each(Object.entries(ASKING))("%s", (reason, wordings) => {

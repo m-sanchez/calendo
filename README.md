@@ -204,6 +204,7 @@ read("revenue in fiscal Q1", {
 | `namedDays` | 190 holidays and named days, each by its rule, extendable |
 | `country` | not set: a holiday name that differs by country is asked about, unless the text names the country |
 | `religiousHolidays` | read: set `"ask"` to have Islamic and Jewish holidays ask |
+| `fractionalSeconds` | kept: set `"ask"` to have written fractions of a second ask for the whole seconds |
 | `suggestions` | what a date picker is pre-filled with |
 
 Asking instead of guessing is not a setting. It is the point.
