@@ -127,7 +127,23 @@ const ordinalNumber = (raw: string): number => {
     : ORDINAL_WORDS[words[0]];
 };
 
+const SPLIT_YEAR =
+  "(?!(?:19|20)(?:00\\/0?1|01\\/0?2|02\\/0?3|03\\/0?4|04\\/0?5|05\\/0?6|06\\/0?7|07\\/0?8|08\\/0?9|09\\/10|10\\/11|11\\/12)(?!\\d))";
 const MISSPELLINGS: readonly (readonly [RegExp, string])[] = [
+  [
+    regExp(
+      `(?<![\\w/.:-])${SPLIT_YEAR}((?:19|20)\\d{2})\\/(0[1-9]|1[0-2])(?![\\w/:]|[.-]\\d)`,
+      "i"
+    ),
+    "$1-$2"
+  ],
+  [
+    regExp(
+      `(?<![\\w/.:-])${SPLIT_YEAR}((?:19|20)\\d{2})\\/([1-9])(?![\\w/:]|[.-]\\d)`,
+      "i"
+    ),
+    "$1-0$2"
+  ],
   [/\b(?:tommorow|tommorrow|tomorow|tomorroww|tmorrow)\b/i, "tomorrow"],
   [/\b(?:yesterdy|yestday|yesteday|yestrday|yesturday)\b/i, "yesterday"],
   [/\b(?:toady|todya|tody)\b/i, "today"],

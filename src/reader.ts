@@ -355,7 +355,8 @@ const NOT_DATES = [
     `(?<![\\w-])(?!(?:${MONTH}|${MONTH.toUpperCase()})-(?:19|20)\\d{2}(?![\\w-]))(?!(?:fy|q[1-4]|h[12]|cw|kw|wk|w\\d{1,2}|FY|Q[1-4]|H[12]|CW|KW|WK|W\\d{1,2}|YTD|MTD|QTD|EOY|EOM|EOQ|BOY|AD|BC|CE|BCE)-)(?:[A-Z]{2,}[A-Z\\d]*|[A-Za-z]+\\d[A-Za-z\\d]*)-(?:19|20)\\d{2}(?:\\d{2}){0,2}(?:[-_][A-Za-z\\d]+)*(?![\\w-])`,
     "g"
   ),
-  /\b(?:rows?|records|lines?|columns?|cols?|forms?|prefix(?:es)?|suffix(?:es)?|address(?:es)?|lots?|batch(?:es)?)\s+(?:no\.?\s*|number\s+|#\s*)?\d[\w/.-]*(?:\s*(?:-|–|to|and)\s*\d[\w/.-]*)?/gi,
+  /\b(?:rows?|records|lines?|columns?|cols?)\s+(?!(?:19|20)\d{2}[-/.](?:0?[1-9]|1[0-2])(?:[-/.]\d{1,2})?(?![\w/.-])|\d{1,2}[-/.]\d{1,2}[-/.](?:19|20)\d{2}(?![\w/.-]))(?:no\.?\s*|number\s+|#\s*)?\d[\w/.-]*(?:\s*(?:-|–|to|and)\s*\d[\w/.-]*)?/gi,
+  /\b(?:forms?|prefix(?:es)?|suffix(?:es)?|address(?:es)?|lots?|batch(?:es)?)\s+(?:no\.?\s*|number\s+|#\s*)?\d[\w/.-]*(?:\s*(?:-|–|to|and)\s*\d[\w/.-]*)?/gi,
   /\b(?:numbers?|digits?|phones?|imeis?|imsis?|msisdns?|ids?|codes?|plates?|cards?)\s+(?:that\s+|which\s+)?(?:end(?:s|ing|ed)?|start(?:s|ing|ed)?|begin(?:s|ning)?)\s+(?:in\s+|with\s+)?\d(?:[\d/.-]*\d)?/gi,
   /\b(?:altitude|height|elevation|depth|distance|radius)\b[^.?!\d]{0,20}\d+(?:[.,]\d+)?\s*(?:m|metres?|meters?|ft|feet|km|miles?)\b/gi,
   /\b\d+(?:[.,]\d+)?\s*(?:metres?|meters?|feet)\b/gi,

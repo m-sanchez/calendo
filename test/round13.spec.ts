@@ -1399,3 +1399,78 @@ describe("An and before a verb that carries a range on joins one range", () => {
     }
   });
 });
+
+describe("A year and a month in digits next to a record word is that month", () => {
+  const months = [
+    [2023, 11],
+    [2024, 7],
+    [2025, 3],
+    [2019, 12],
+    [2026, 1]
+  ] as const;
+  const monthSpan = (year: number, month: number): string =>
+    span(
+      `${year}-${String(month).padStart(2, "0")}-01`,
+      moment
+        .tz(`${year}-${String(month).padStart(2, "0")}-01`, ZONE)
+        .add(1, "month")
+        .format("YYYY-MM-DD"),
+      "month"
+    );
+
+  it("with a dash or a slash, before or after the record word", () => {
+    const records = [
+      "rows",
+      "records",
+      "columns",
+      "texts",
+      "logs",
+      "location rows",
+      "Omar's rows"
+    ];
+    const tails = ["", " only", " please"];
+    for (const at of CLOCKS) {
+      const cases = months.flatMap(([year, month], index) => {
+        const padded = String(month).padStart(2, "0");
+        const forms = [
+          `${year}-${padded}`,
+          `${year}/${padded}`,
+          `${year}/${month}`
+        ];
+        return records.flatMap((record, turn) =>
+          forms.map(
+            (form, step) =>
+              [
+                `show ${record} ${form}${tails[(index + turn + step) % tails.length]}`,
+                monthSpan(year, month)
+              ] as const
+          )
+        );
+      });
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+
+  it("keeps codes, row numbers and season years as no date", () => {
+    const cases: readonly (readonly [string, string])[] = [
+      ["SIM 14-06-25-C", "none"],
+      ["prefix 2025", "none"],
+      ["lot 03-11-24A", "none"],
+      ["batch 2024-07", "none"],
+      ["rows 4-9", "none"],
+      ["rows no. 2023-11", "none"],
+      ["texts 2003/04", "none"],
+      ["the 2010/11 accounts", "none"]
+    ];
+    for (const at of CLOCKS) expect(misread(cases, at)).toEqual([]);
+  });
+
+  it("reads the months that the first version took for codes", () => {
+    for (const at of CLOCKS) {
+      expect(shown("Show Omar's location rows for 2023-11 only", at)).toBe(
+        monthSpan(2023, 11)
+      );
+      expect(shown("texts 2025/03 please", at)).toBe(monthSpan(2025, 3));
+    }
+  });
+});

@@ -110,6 +110,9 @@ carries the rule it used in `rule`, so the reading can be shown and corrected.
   "2026-dec-25", "2026jun1-2026jun7". Inside a code, after letters and a hyphen or
   an underscore or glued to letters ("INV-2023feb", "SKU-2024mar-07",
   "PO2023FEB"), it is part of the code and never a date.
+- A year and a month number joined by a slash are that month, as with a hyphen:
+  "texts 2025/03 please" is March 2025. A year and the next one ("2010/11",
+  "2003/04") name a season, not a month, and are left alone.
 - Abbreviations read as the full word: wk, wks, yr, yrs, mth, mths, mo, mos, qtr,
   hr, hrs, h, min, mins, sec, secs; mon, tue, tues, wed, weds, thu, thur, thurs,
   fri, sat, sun; jan to dec with or without a full stop; yday, tday, 2day, 2moro,
@@ -389,7 +392,9 @@ Left alone, with no question:
 - A code or a count with a number in it: digits and marks with a letter after
   them ("SIM 14-06-25-C"), a year inside an id ("card SIM-20250312",
   "backup_2024"), rows, forms, lots, prefixes and addresses with their numbers
-  ("rows 4-9", "form 07-08", "the address 14/3"), numbers that end or start
+  ("rows 4-9", "form 07-08", "the address 14/3"), though a year and a month
+  or a whole date after rows, records or columns is a date ("location
+  rows for 2023-11 only" is November 2023), numbers that end or start
   with digits, heights and lengths in metres or feet, "2nd degree", ranges of
   minutes or seconds ("durations 5..15mins") and lengths of zero ("calls of 0
   seconds"). A month name between a capitalised name and "and", "&" or "with"
