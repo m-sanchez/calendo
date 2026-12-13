@@ -133,7 +133,7 @@ carries the rule it used in `rule`, so the reading can be shown and corrected.
   only where a clock or a count goes: for and fore as four, forth as fourth, to
   and too as two, ate as eight, won as one. "Between ate and ten this morning" is
   08:00 to 10:00, "the last ate hours" is eight hours, "at for yesterday" asks
-  04:00 or 16:00, "at five to for" is 3:55, "at to twenty in the morning
+  04:00 or 16:00, "at five to for" asks 03:55 or 15:55, "at to twenty in the morning
   yesterday" is 02:20, and before am or pm "from for PM to six PM yesterday" is
   16:00 to 18:00. Anywhere else they stay words: "calls for yesterday", "for two
   days", "he ate at 8".
