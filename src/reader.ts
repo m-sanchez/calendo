@@ -7649,7 +7649,9 @@ function correction(
     }
   }
   const fix = CORRECTION_RE.exec(original)?.groups;
+  if (fix) partOf(fix.fixed, original);
   const words = fix?.fixed.replace(LEADING_FIX_RE, "");
+  if (words) partOf(` ${words}`, original);
   if (
     !fix ||
     !words ||

@@ -1131,6 +1131,16 @@ export function replaceSpans(
   return { text, starts, ends };
 }
 
+const MONTH_AFTER_RE = regExp(
+  `(?:st|nd|rd|th)?\\s*(?:of\\s+)?(?:${MONTH_WORDS})\\b`,
+  "iy"
+);
+/** Tested at a position of the whole text, so no copy of its tail is scanned. */
+const monthAt = (text: string, at: number): boolean => {
+  MONTH_AFTER_RE.lastIndex = at;
+  return MONTH_AFTER_RE.test(text);
+};
+
 /** A day-part word fixes am or pm on nearby clock times and names their day. */
 function dayParts(source: Rewritten): Rewritten {
   const text = source.text;
@@ -1196,15 +1206,7 @@ function dayParts(source: Rewritten): Rewritten {
           )
         )
           continue;
-        if (
-          !g.mer &&
-          !g.minute &&
-          regExp(
-            `^(?:st|nd|rd|th)?\\s*(?:of\\s+)?(?:${MONTH_WORDS})\\b`,
-            "i"
-          ).test(text.slice(end))
-        )
-          continue;
+        if (!g.mer && !g.minute && monthAt(text, end)) continue;
         const hour = g.word ? hourOf(g.word.toLowerCase()) : Number(g.hour);
         const minute = g.minute ? Number(g.minute) : 0;
         if (!(hour >= 0 && hour <= 23) || minute > 59) continue;
