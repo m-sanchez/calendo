@@ -400,3 +400,68 @@ describe("A condition on an event after a date is asked about, never dropped", (
     expect(misread(cases)).toEqual([]);
   });
 });
+
+describe("An event at one end of a range is asked about, never the start in view", () => {
+  const events = [
+    "the start of the inquiry",
+    "the opening of the case",
+    "his arrival",
+    "her release",
+    "the raid",
+    "the first call",
+    "when he landed",
+    "the moment she left",
+    "the case was opened",
+    "day one"
+  ];
+  const ends = ["Friday", "yesterday", "now", "3 May", "last week"];
+  const frames: readonly ((event: string, end: string) => string)[] = [
+    (event, end) => `calls from ${event} until ${end}`,
+    (event, end) => `texts since ${event} up to ${end}`,
+    (event, end) => `which cells did he use between ${event} and ${end}?`,
+    (event, end) => `from ${event} to ${end}, list the logins`
+  ];
+
+  it("with the event first, in or out of a range in view", () => {
+    for (const at of CLOCKS) {
+      const cases = events.flatMap((event, index) =>
+        ends.map(
+          (end, turn) =>
+            [
+              frames[(index + turn) % frames.length](event, end),
+              "ask event-relative"
+            ] as const
+        )
+      );
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+
+  it("with the event last", () => {
+    const cases = [
+      "since Monday up to the meeting",
+      "from 4 December to his arrest",
+      "between 3 May and the raid",
+      "from last week until her release"
+    ].map((text) => [text, "ask event-relative"] as const);
+    expect(misread(cases)).toEqual([]);
+  });
+
+  it("a period, a source or a place at the start stays as it was", () => {
+    const cases: readonly (readonly [string, string])[] = [
+      [
+        "from the start of the month until Friday",
+        span("2026-12-01", "2026-12-05", "day")
+      ],
+      [
+        "from the beginning of the year to yesterday",
+        span("2026-01-01", "2026-12-07", "day")
+      ],
+      [
+        "from London to Paris last week",
+        span("2026-11-30", "2026-12-07", "week")
+      ]
+    ];
+    expect(misread(cases)).toEqual([]);
+  });
+});

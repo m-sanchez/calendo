@@ -625,11 +625,23 @@ const CONDITION_RE = regExp(
   `(?<!\\b(?:except|excepting|excluding|apart\\s+from|other\\s+than|besides|not|unless)\\s+)\\b(?:(?:but\\s+)?(?:only|just)\\s+(?:if\\s+|${CONDITION_LEAD}\\s+)|${CONDITION_LEAD}\\s+)(?!(?:i|we|you)\\s+(?:asked|said|told|requested|mentioned|wrote|meant|wanted|needed|explained|ordered)\\b)${CONDITION_SUBJECT}\\s+${CONDITION_VERB}\\b|(?<!\\b(?:except|excepting|excluding|apart\\s+from|other\\s+than|besides|not|unless)\\s+)\\b(?:(?:only|just)\\s+(?:while|whilst|when|whenever|during|if)|while|whilst|whenever)\\s+${CONDITION_STATE}`,
   "i"
 );
+const EVENT_NOUN =
+  "(?:arrival|departure|release|arrest|raid|launch|landing|meeting|hearing|interview|trial|wedding|funeral|visit|move|call|crash|attack|incident|accident|death|birth|trip|flight|journey|transfer|warrant|election|party|match|game|case|complaint|report|alert|outage|breach|hack|lockdown|shutdown|inquiry|enquiry|investigation|audit|search|seizure|theft|robbery|fight|split|divorce|marriage|return|escape|disappearance|kidnapping|murder|assault|protest|strike|sale|purchase|order|delivery|upgrade|update|installation|reboot|reset|swap|activation|deactivation|suspension|ban|hiring|firing|resignation|retirement|appointment|payment|booking|signing|sentencing|conviction|detention|eviction|deportation|extradition|operation|inspection|explosion|collision|surgery|graduation|promotion|announcement|statement|settlement|engagement|deployment|outbreak|discovery|break-?in|shooting|stabbing|sighting|abduction|handover|takeover|merger|closure)s?";
+const EVENT_SIDE = `(?:(?:the\\s+)?(?:start|beginning|opening|outset|onset|launch|kick-?off|end|close|conclusion)\\s+of\\s+(?:the|his|her|their|its|our|my|this|that)\\s+(?!(?!case\\b)${PERIOD_WORDS})[a-z]+|(?:the|his|her|their|its|our|my|this|that)\\s+(?:(?:first|last|latest|next|previous|final|initial)\\s+)?${EVENT_NOUN}(?![\\w-])|(?:the|his|her|their|its|our|my|this|that)\\s+[a-z]+\\s+(?:was|were|got)\\s+[a-z]+(?:ed|en)|when(?:ever)?\\s+(?:he|she|they|we|i|you|it|the\\s+[a-z]+)\\s+[a-z]+|(?:the\\s+(?:moment|minute|instant)|as\\s+soon\\s+as)\\s+(?:he|she|they|we|i|you|it|the\\s+[a-z]+)\\s+[a-z]+|day\\s+(?:one|1|zero|0))`;
+const RANGE_TO = "(?:until|till|to|through|thru|up\\s+(?:to|until)|and)";
+const RANGE_DATE = `(?:(?:the\\s+)?(?:yesterday|today|tonight|tomorrow|now|midnight|noon|present)|(?:last|this|next|past|previous)\\s+[a-z]+|${WD}|${MONTH}(?:\\s+\\d{1,2}(?:st|nd|rd|th)?)?(?:,?\\s+(?:19|20)\\d{2})?|\\d{1,4}(?:st|nd|rd|th)?(?:[/.:-]\\d{1,4})*(?:\\s+(?:of\\s+)?${MONTH})?(?:,?\\s+(?:19|20)\\d{2})?|(?:the\\s+)?(?:end|start|beginning|close)\\s+of\\s+(?:the\\s+)?(?:${PERIOD_WORDS}|last|this|next|${MONTH}|\\d))(?![\\w-])`;
+const RANGE_DATE_SIDE = `(?:(?:yesterday|today|tonight)|(?:last|this|next)\\s+(?:${WD}|week|month|year|${MONTH})|${WD}|${MONTH}(?:\\s+\\d{1,2}(?:st|nd|rd|th)?)?(?:,?\\s+\\d{4})?|(?:the\\s+)?\\d{1,2}(?:st|nd|rd|th)?(?:\\s+(?:of\\s+)?${MONTH})?(?:,?\\s+\\d{4})?)`;
+/** "From the start of the inquiry until Friday": a range with an event at one end. */
+const EVENT_RANGE_RE = regExp(
+  `\\b(?:from|since|between|starting(?:\\s+(?:from|at|with))?)\\s+${EVENT_SIDE}\\s*,?\\s+${RANGE_TO}\\s+${RANGE_DATE}|\\b(?:from|since|between|starting(?:\\s+(?:from|on|at))?)\\s+${RANGE_DATE_SIDE}\\s*,?\\s+${RANGE_TO}\\s+${EVENT_SIDE}(?![\\w-])`,
+  "i"
+);
 const EARLY_ASKS: readonly (readonly [RegExp, QuestionReason])[] = [
   [NAME_OR_DAY_RE, "name-or-day"],
   [PORTION_RE, "vague-period"],
   [ORGANISATION_PERIOD_RE, "named-period"],
   [CONDITION_RE, "event-relative"],
+  [EVENT_RANGE_RE, "event-relative"],
   [/\b(?:last|past|previous|next|first|final)\s+\d{2,3}s\b/i, "part-of-period"],
   [/\bT\s*[+-]\s*\d+\b|\bT\s+(?:minus|plus)\s+\d+/, "event-relative"],
   [
