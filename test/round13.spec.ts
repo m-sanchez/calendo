@@ -165,3 +165,70 @@ describe("An hour with a hedge is asked about, never dropped", () => {
     expect(misread(cases)).toEqual([]);
   });
 });
+
+describe("A meal, a routine or a business time is asked about, never dropped", () => {
+  const times = [
+    "before lunch",
+    "after dinner",
+    "by lunch",
+    "until supper",
+    "at teatime",
+    "at mealtime",
+    "during the lunch hour",
+    "at bedtime",
+    "after school",
+    "on the school run",
+    "EOD",
+    "by COB",
+    "COB",
+    "close of business",
+    "at end of business",
+    "start of business",
+    "at opening time",
+    "eob"
+  ];
+  const days = [
+    "yesterday",
+    "on Tuesday",
+    "last Sunday",
+    "on 3 May 2026",
+    "on the 4th"
+  ];
+  const frames: readonly ((said: string) => string)[] = [
+    (said) => `calls ${said}`,
+    (said) => `what did she text ${said}?`,
+    (said) => `${said} - list the logins`
+  ];
+
+  it("before or after its day", () => {
+    for (const at of CLOCKS) {
+      const cases = times.flatMap((time, index) => {
+        const day = days[index % days.length];
+        const frame = frames[index % frames.length];
+        return [
+          [frame(`${time} ${day}`), "ask part-of-day"],
+          [frame(`${day.replace(/^on /, "")} ${time}`), "ask part-of-day"]
+        ] as const;
+      });
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+
+  it("a place, a thing named after a meal, or a lone code stays as it was", () => {
+    const yesterday = span(dayOf(MONDAY, -1), dayOf(MONDAY, 0), "day");
+    const friday = lastWeekday(MONDAY, 5);
+    const cases: readonly (readonly [string, string])[] = [
+      ["calls at work yesterday", yesterday],
+      ["calls at school yesterday", yesterday],
+      ["texts from the breakfast club yesterday", yesterday],
+      [
+        "photos from the dinner party on Friday",
+        span(friday, dayOf(MONDAY, -2), "day")
+      ],
+      ["the eod report yesterday", yesterday],
+      ["a cop called on Friday", span(friday, dayOf(MONDAY, -2), "day")],
+      ["EOD", "none"]
+    ];
+    expect(misread(cases)).toEqual([]);
+  });
+});

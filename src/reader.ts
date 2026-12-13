@@ -36,6 +36,7 @@ import {
   LABEL_NOUN,
   LASTING_THING,
   LISTED_WORD,
+  MEAL_WORD,
   MONTH,
   SPAN_EDGE,
   SPAN_JOIN,
@@ -517,7 +518,7 @@ const PART_OF_DAY_RE =
 const EXCLUDE_RE =
   /(?:^|\s)(?:not|except|excluding|other\s+than|apart\s+from|besides|outside(?:\s+of)?|without)(?:\s+(?:on|in|during|for|the))*\s*$/i;
 const DAY_PART_RE =
-  /\b(?:(?:this|last|yesterday|tomorrow|today)\s+(?:morning|afternoon|evening|night|eve)|(?:after|before|during)\s+work|lunch\s*time|lunch\s+break|(?:at|after|over|during|around|before)\s+(?:lunch|dinner|breakfast|supper|brunch)|tea\s*time|(?:dinner|supper|breakfast)\s*time|(?:business|office|working)\s+hours|(?:shortly|just|soon|right)\s+(?:after|before)\s+(?:midnight|noon|\d{1,2}(?::\d{2})?\s*[ap]\.?m\.?|\d{1,2}:\d{2}))\b/i;
+  /\b(?:(?:this|last|yesterday|tomorrow|today)\s+(?:morning|afternoon|evening|night|eve)|(?:after|before|during)\s+work|lunch\s*time|lunch\s+(?:break|hour)|(?:at|after|over|during|around|before)\s+(?:lunch|dinner|breakfast|supper|brunch)|tea\s*time|(?:dinner|supper|breakfast)\s*time|(?:business|office|working)\s+hours|(?:shortly|just|soon|right)\s+(?:after|before)\s+(?:midnight|noon|\d{1,2}(?::\d{2})?\s*[ap]\.?m\.?|\d{1,2}:\d{2}))\b/i;
 const SAME_HOUR_PART_RE =
   /\b(?:morning|afternoon|evening|night)\s+(\d{1,2})\s*[-–]\s*\1(?![\d:])/i;
 const RECURRING_RE = regExp(
@@ -539,7 +540,7 @@ const ALTERNATIVE_RE = regExp(
   "i"
 );
 const MORE_EVENTS_RE =
-  /\bthe\s+(?:day|night|morning|evening|week|time|moment)\s+(?:he|she|they|we|i|you|it|his|her|their)\b|\bbetween\s+(?:his|her|their|the)\s+[a-z]+\s+and\s+(?:his|her|their|the)\b|\b(?:before|after|at|by|around|until|till)\s+(?:sunrise|sunset|dawn|dusk|daybreak|nightfall)\b|\b(?:billing|payment|renewal|due)\s+dates?\b|\bthe\s+one\s+(?:i|we|you)\s+(?:mentioned|said|told\s+you|meant)\b|\bstarting\s+(?:with|from|at)\s+(?:his|her|their)\s+[a-z]+|^(?:(?!\b(?:after|before|from|since)\b).)*\b(?:\d+|a|an|one|two|three|four|five|six|seven|ten)\s+(?:days?|weeks?|months?|hours?)\s+later\b(?!\s+than)/i;
+  /\bthe\s+(?:day|night|morning|evening|week|time|moment)\s+(?:he|she|they|we|i|you|it|his|her|their)\b|\bbetween\s+(?:his|her|their|the)\s+[a-z]+\s+and\s+(?:his|her|their|the)\b|\b(?:before|after|at|by|around|until|till)\s+(?:sunrise|sunset|sunup|sundown|dawn|dusk|daybreak|nightfall)\b|\b(?:billing|payment|renewal|due)\s+dates?\b|\bthe\s+one\s+(?:i|we|you)\s+(?:mentioned|said|told\s+you|meant)\b|\bstarting\s+(?:with|from|at)\s+(?:his|her|their)\s+[a-z]+|^(?:(?!\b(?:after|before|from|since)\b).)*\b(?:\d+|a|an|one|two|three|four|five|six|seven|ten)\s+(?:days?|weeks?|months?|hours?)\s+later\b(?!\s+than)/i;
 const MORE_NAMED_RE =
   /\bFY\s*['’]?\d{2,4}\b|\b(?:fiscal|financial|tax)\s+(?:(?:first|second|third|fourth|1st|2nd|3rd|4th|last|this|next|current|previous)\s+)?(?:q[1-4]|h[12]|years?|yrs?|quarters?|qtrs?|halves|half|months?|weeks?|periods?)\b|\bfiscal\s+(?:year|quarter|half)\b|\b(?:reporting|financial|fiscal|business|tax|academic|school)\s+(?:year|quarter)\b|\b(?:ramadan|eid(?:\s+al[-\s]?(?:fitr|adha))?|hajj|muharram)\b|(?<!\b(?:apart\s+from|aside\s+from|except(?:\s+for)?|excluding|besides|other\s+than|minus|not\s+including|not\s+counting|but\s+not|without|bar|barring|save\s+for|skipping|ignoring|omitting|leaving\s+out)\s+(?:(?:the|any|all)\s+)?)\b(?:(?:bank|public|national|school|half[\s-]term|easter|summer|winter|christmas|xmas|new\s+year)\s+(?:holidays?|break|vacation|recess)|long\s+weekends?|half[\s-]term|(?:summer|winter)\s+solstice|(?:spring|autumn|vernal)\s+equinox|(?:billing|pay|payroll)\s+(?:month|cycle|period|week))\b/i;
 const ALTERNATIVE_AMOUNT_RE = regExp(
@@ -576,6 +577,23 @@ const NAME_OR_DAY_RE = regExp(
   `\\b${WD}['’]s\\s+(?:(?:new|old|other|second|work|home|main|spare|burner)\\s+)?(?:device|devices|phone|phones|number|numbers|handset|handsets|sim|sims|mobile|address|addresses|e-?mail|account|accounts|profile|car|house|flat|wife|husband|partner|brother|sister|mother|father|son|daughter|friend|friends|boss|family|password|nickname|photo|photos|picture|pictures)\\b`,
   "i"
 );
+const ROUTINE_AFTER = `(?![\\w-])(?=\\s*(?:$|[,.;:?!)]|(?:on|in|at|of|last|this|next|yesterday|today|tonight|tomorrow|${WD}|${MONTH}|and|or|until|till|to|through|then|with|for|please|pls|did|was|were|when|where|who|which)\\b|\\d))`;
+/** A meal, a routine or a business time narrows the day it is said with. */
+const ROUTINE_TIME_RE = regExp(
+  `\\b(?:at|before|after|during|over|around|by|until|till|from|since|towards?)\\s+(?:the\\s+)?(?:(?:${MEAL_WORD}|meal)[\\s-]?(?:times?|hour|break)?|tea(?:[\\s-]?time)?|elevenses|(?:bed|nap)[\\s-]?time|first\\s+light)${ROUTINE_AFTER}|\\b(?:after|before|during)\\s+school${ROUTINE_AFTER}|\\b(?:on|during|after|before)\\s+the\\s+school\\s+run${ROUTINE_AFTER}`,
+  "i"
+);
+const BUSINESS_TIME =
+  "(?:eod|eob|eop|close\\s+of\\s+(?:business|play)|(?:end|start)\\s+of\\s+(?:the\\s+)?(?:business|working|work)(?:\\s+day)?|end\\s+of\\s+day|(?:opening|closing|knocking[\\s-]off|clocking[\\s-]off)[\\s-]time)";
+const BUSINESS_DAY = `(?:yesterday|today|tonight|tomorrow|(?:last|this|next)\\s+${WD}|${WD}|${MONTH}|\\d)`;
+const BUSINESS_TIME_RE = regExp(
+  `(?<![\\w-])(?:(?:by|at|before|until|till|after|around|from|since|on|for)\\s+)?(?:the\\s+)?${BUSINESS_TIME}(?![\\w-])(?=\\s*,?\\s*(?:on\\s+|of\\s+)?(?:the\\s+)?${BUSINESS_DAY})|(?:\\b(?:yesterday|today|tomorrow|${WD}|${MONTH})|\\d(?:st|nd|rd|th)?)\\s*,?\\s*(?:(?:by|at|before|after|around|until|till)\\s+)?(?:the\\s+)?${BUSINESS_TIME}(?![\\w-])`,
+  "i"
+);
+const ANY_CASE_DAY = `(?:${caseless("(?:yesterday|today|tonight|tomorrow)")}|(?:${caseless("(?:last|this|next)")}\\s+)?${caseless(WD)}|${caseless(MONTH)}|\\d)`;
+const BUSINESS_CAPITALS_RE = regExp(
+  `(?<![\\w-])(?:COB|COP)(?![\\w-])(?=\\s*,?\\s*(?:${caseless("on")}\\s+|${caseless("of")}\\s+)?(?:${caseless("the")}\\s+)?${ANY_CASE_DAY})|(?:\\b${caseless(`(?:yesterday|today|tomorrow|${WD}|${MONTH})`)}|\\d(?:st|nd|rd|th)?)\\s*,?\\s*(?:${caseless("(?:by|at|before|after|around|until|till)")}\\s+)?(?:COB|COP)(?![\\w-])`
+);
 const EARLY_ASKS: readonly (readonly [RegExp, QuestionReason])[] = [
   [NAME_OR_DAY_RE, "name-or-day"],
   [/\b(?:last|past|previous|next|first|final)\s+\d{2,3}s\b/i, "part-of-period"],
@@ -588,6 +606,9 @@ const EARLY_ASKS: readonly (readonly [RegExp, QuestionReason])[] = [
     /\b(?:by|at|before|until|till|after|around|from)\s+(?:the\s+)?(?:EOD|COB|COP|EOB|EOP|close\s+of\s+play)\b/i,
     "part-of-day"
   ],
+  [BUSINESS_TIME_RE, "part-of-day"],
+  [BUSINESS_CAPITALS_RE, "part-of-day"],
+  [ROUTINE_TIME_RE, "part-of-day"],
   [
     /\bon\s+\d{1,2}\.\d{1,2}(?!\d|[.:]\d)(?!\s*(?:[ap]\.?m|h)\b)/i,
     "numeric-order"
