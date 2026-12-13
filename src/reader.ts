@@ -346,6 +346,28 @@ const NOT_DATES = [
   /\b(?:serial(?:\s+(?:no\.?|number))?|imei|imsi|model|sku)\s*[#:]?\s*[\w./-]*\d[\w./-]*/gi,
   /\b(?:named|titled|saved\s+as)\s+[A-Za-z][\w-]*(?:\s+\d{2,4}\b)?/gi,
   /(?<![\w/.-])(?=[\w/.-]*\d)[\w/.-]+(?=\s+in\s+(?:its|the|his|her|their)\s+(?:alias|name|label|title)\b)/gi,
+  /(?<![\w/.-])\d{1,4}(?:[-/.]\d{1,4}){1,3}(?:-[A-Za-z][A-Za-z\d]*|(?!(?:st|nd|rd|th|am|pm|a|p|h|hr|hrs|z|t|d|w|m|y|s|mo|mos|min|mins|sec|secs|wk|wks|yr|yrs|day|days|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)(?![A-Za-z]))[A-Za-z]{1,3}\d*)(?![\w/.-])/gi,
+  regExp(
+    `(?<![\\w-])(?!(?:${MONTH}|fy|q[1-4]|h[12]|cw|kw|wk|w\\d{1,2}|ytd|mtd|qtd|eoy|eom|eoq|boy|ad|bc|ce|bce)_)[a-z][a-z\\d]*_(?:19|20)\\d{2}(?:\\d{2}){0,2}(?:[-_][A-Za-z\\d]+)*(?![\\w-])`,
+    "gi"
+  ),
+  regExp(
+    `(?<![\\w-])(?!(?:${MONTH}|${MONTH.toUpperCase()})-(?:19|20)\\d{2}(?![\\w-]))(?!(?:fy|q[1-4]|h[12]|cw|kw|wk|w\\d{1,2}|FY|Q[1-4]|H[12]|CW|KW|WK|W\\d{1,2}|YTD|MTD|QTD|EOY|EOM|EOQ|BOY|AD|BC|CE|BCE)-)(?:[A-Z]{2,}[A-Z\\d]*|[A-Za-z]+\\d[A-Za-z\\d]*)-(?:19|20)\\d{2}(?:\\d{2}){0,2}(?:[-_][A-Za-z\\d]+)*(?![\\w-])`,
+    "g"
+  ),
+  /\b(?:rows?|records|lines?|columns?|cols?|forms?|prefix(?:es)?|suffix(?:es)?|address(?:es)?|lots?|batch(?:es)?)\s+(?:no\.?\s*|number\s+|#\s*)?\d[\w/.-]*(?:\s*(?:-|–|to|and)\s*\d[\w/.-]*)?/gi,
+  /\b(?:numbers?|digits?|phones?|imeis?|imsis?|msisdns?|ids?|codes?|plates?|cards?)\s+(?:that\s+|which\s+)?(?:end(?:s|ing|ed)?|start(?:s|ing|ed)?|begin(?:s|ning)?)\s+(?:in\s+|with\s+)?\d(?:[\d/.-]*\d)?/gi,
+  /\b(?:altitude|height|elevation|depth|distance|radius)\b[^.?!\d]{0,20}\d+(?:[.,]\d+)?\s*(?:m|metres?|meters?|ft|feet|km|miles?)\b/gi,
+  /\b\d+(?:[.,]\d+)?\s*(?:metres?|meters?|feet)\b/gi,
+  /\b(?:\d+(?:st|nd|rd|th)|first|second|third|fourth|fifth)[\s-]+degree\b/gi,
+  /\b\d+(?:\.\d+)?\s*\.{2,3}\s*\d+(?:\.\d+)?\s*(?:mins?|minutes?|secs?|seconds?|hrs?|hours?|s|m|h)\b/gi,
+  /\b(?:durations?|lengths?)\s+(?:of\s+|between\s+|from\s+)?\d+(?:\.\d+)?\s*(?:mins?|minutes?|secs?|seconds?|hrs?|hours?)?\s*(?:-|–|to|and)\s*\d+(?:\.\d+)?\s*(?:mins?|minutes?|secs?|seconds?|hrs?|hours?)\b/gi,
+  /(?<![\d.:,])(?:0+|zero)\s*(?:seconds?|secs?|minutes?|mins?|hours?|hrs?)\b/gi,
+  /(?<!\b(?:[Ii]n|[Dd]uring|[Ss]ince|[Uu]ntil|[Tt]ill|[Bb]efore|[Aa]fter|[Oo]f|[Ee]arly|[Ll]ate|[Mm]id|[Ll]ast|[Nn]ext|[Tt]his|[Bb]y|[Tt]hrough|[Tt]hroughout|[Ff]or|[Oo]n|[Oo]ver|[Aa]cross|[Aa]round)\s+)\b(?:May|June?|April|August|Jan)\b(?=\s+(?:and|&|with)\s+(?!(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|Mon|Tue|Wed|Thu|Fri|Sat|Sun|Easter|Christmas|Xmas|Ramadan|Eid|Diwali|Today|Yesterday|Tomorrow)[a-z]*\b)[A-Z][a-z]+\b(?!\s*\d))/g,
+  /(?<=\b(?!(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|Mon|Tue|Wed|Thu|Fri|Sat|Sun|Easter|Christmas|Xmas|Ramadan|Eid|Diwali|Today|Yesterday|Tomorrow|Between|From|Calls|Texts|Show|List|Find)[a-z]*\b)[A-Z][a-z]+\s+(?:and|&|with)\s+)(?:May|June?|April|August|Jan)\b(?!\s*(?:\d|of\b|last\b|this\b|next\b))/g,
+  /(?<=\b[a-z][\w'’]*\s+)Twilight\b/g,
+  /(?<!\b(?:last|past|next|this|that|a|an|one|two|per|every|each|the|previous|coming)\s+)\bFortnite\b(?!\s+(?:ago|back|before|after|earlier|later))/g,
+  /\b[Tt]he\s+(?:band|group|film|movie|game|show|series|song|album|book|app|musical|novel|podcast|play)\s+(?:called\s+|named\s+)?[A-Z][\w'’]*(?:\s+[A-Z][\w'’]*)*/g,
   ...neverPatterns()
 ];
 

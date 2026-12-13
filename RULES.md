@@ -365,6 +365,15 @@ Left alone, with no question:
   4.2.1", "ticket 3051", "gate 12-05". A written date with its year after the
   noun stays a date, also with a two-digit year ("train booking 01/06/27" asks
   which order).
+- A code or a count with a number in it: digits and marks with a letter after
+  them ("SIM 14-06-25-C"), a year inside an id ("card SIM-20250312",
+  "backup_2024"), rows, forms, lots, prefixes and addresses with their numbers
+  ("rows 4-9", "form 07-08", "the address 14/3"), numbers that end or start
+  with digits, heights and lengths in metres or feet, "2nd degree", ranges of
+  minutes or seconds ("durations 5..15mins") and lengths of zero ("calls of 0
+  seconds"). A month name between a capitalised name and "and", "&" or "with"
+  is a name ("messages with May and Omar"), and so are titles: "Twilight",
+  "Fortnite" and what follows "the band", "the film" or "the game".
 - Quoted text and text that is named: after subject, title, caption, nickname,
   playlist, alarm, note, code, says, reads, the word, the text, typed; anything in
   quotation marks.

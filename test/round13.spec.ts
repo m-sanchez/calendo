@@ -852,3 +852,69 @@ describe("Written fractions of a second and counted seconds keep their precision
     }
   });
 });
+describe("A number inside a code or a count is no date and gets no question", () => {
+  const two = (value: number): string => String(value).padStart(2, "0");
+  const forms: readonly ((
+    day: string,
+    month: string,
+    year: number
+  ) => string)[] = [
+    (day, month, year) =>
+      `calls from SIM ${day}-${month}-${String(year).slice(2)}-C`,
+    (day, month, year) => `check lot ${month}-${day}-${String(year).slice(2)}A`,
+    (day, month, year) => `the card SIM-${year}${month}${day} calls`,
+    (day, month) => `show form ${month}-${day}`,
+    (day, month) => `rows ${Number(month)}-${Number(day)} of the export`,
+    (_day, _month, year) => `compare backup_${year} and backup_${year + 1}`,
+    (_day, _month, year) => `numbers with prefix ${year} only`,
+    (_day, _month, year) => `flights at an altitude above ${year} m`,
+    (day, month) => `numbers ending ${month}-${day}`,
+    (day, month) => `the address ${Number(day)}/${Number(month)}`,
+    (day) => `durations ${Number(day)}..${Number(day) + 10}mins`,
+    (_day, _month, year) =>
+      `Show staff with an employee number ending in ${year}.`,
+    (_day, month, year) => `the container REF-${year}-${month} was opened`
+  ];
+  const words = [
+    "2nd degree contacts of the target",
+    "3rd degree contacts",
+    "calls of 0 seconds",
+    "texts of zero minutes",
+    "messages with May and Omar",
+    "calls between Jun and Ali",
+    "texts from Sara and April",
+    "calls about Twilight",
+    "who played Fortnite",
+    "tickets for the band Sunday"
+  ];
+
+  it("codes, counts and names read as no date", () => {
+    for (const at of CLOCKS)
+      for (let index = 1; index <= 12; index++) {
+        const day = two(((index * 5) % 27) + 1);
+        const month = two(index);
+        const year = 2019 + (index % 7);
+        const cases = [
+          ...forms.map((form) => [form(day, month, year), "none"] as const),
+          ...words.map((text) => [text, "none"] as const)
+        ];
+        expect(misread(cases, at)).toEqual([]);
+      }
+  });
+
+  it("a date next to a code is still read", () => {
+    for (const at of CLOCKS) {
+      expect(shown("calls from SIM 14-06-25-C on 3 May 2025", at)).toBe(
+        span("2025-05-03", "2025-05-04", "day")
+      );
+      expect(
+        shown("the card SIM-20250312 calls since 1 March 2025", at)
+      ).not.toBe("none");
+      expect(shown("delivery slots nxt wkend 19-20dec", at)).toBe(
+        "ask several-dates"
+      );
+      expect(shown("calls in May and June 2025", at)).not.toBe("none");
+      expect(shown("texts from mid-2025", at)).not.toBe("none");
+    }
+  });
+});
