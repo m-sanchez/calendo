@@ -1293,3 +1293,66 @@ describe("A month or year said to be unknown next to day numbers is asked about"
     }
   });
 });
+
+describe("An and before a verb that carries a range on joins one range", () => {
+  it("reads the start and the end of one range", () => {
+    const openers = ["begin on", "start on", "starting on", "started on"];
+    const starts = ["the first of March last year", "1 March", "3 June 2025"];
+    const verbs = [
+      "carry on right through",
+      "go through",
+      "keep going until",
+      "run to",
+      "continue up to",
+      "went on until",
+      "stretch to",
+      "extend through"
+    ];
+    for (const at of CLOCKS) {
+      const cases = openers.flatMap((opener, index) =>
+        starts.flatMap((start, turn) =>
+          verbs.map(
+            (verb, step) =>
+              [
+                `${opener} ${start} and ${verb} ${(index + turn + step) % 2 ? "yesterday" : "last Friday"}`,
+                shown(
+                  `from ${start} to ${(index + turn + step) % 2 ? "yesterday" : "last Friday"}`,
+                  at
+                )
+              ] as const
+          )
+        )
+      );
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+
+  it("keeps two date phrases with no such verb between them as two periods", () => {
+    for (const at of CLOCKS)
+      expect(
+        misread(
+          [
+            ["in March and May", "ask several-dates"],
+            ["on the 3rd and the 9th", "ask several-dates"],
+            ["in March and last week", "ask several-dates"],
+            ["during February and April of 2025", "ask several-dates"]
+          ],
+          at
+        )
+      ).toEqual([]);
+  });
+
+  it("reads the ranges that the first version split", () => {
+    for (const at of CLOCKS) {
+      expect(
+        shown(
+          "begin on the first of March last year and carry on right through yesterday",
+          at
+        )
+      ).toBe(shown("from the first of March last year to yesterday", at));
+      expect(shown("start on 1 March and run to yesterday", at)).toBe(
+        shown("from 1 March to yesterday", at)
+      );
+    }
+  });
+});

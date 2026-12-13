@@ -222,6 +222,10 @@ const ordinalOf = (raw: string): number => {
     : (ORDINAL_WORDS[first] ?? Number.NaN);
 };
 
+/** A verb that carries a range on to its end: "start on 1 March and carry on through May". */
+export const GOING_ON =
+  "(?:go(?:es|ing)?|went|run(?:s|ning)?|ran|continu(?:e|es|ed|ing)|carr(?:y|ies|ied|ying)\\s+on|keep(?:s|ing)?\\s+(?:going|on)|kept\\s+(?:going|on)|stretch(?:es|ed|ing)?|extend(?:s|ed|ing)?)";
+
 class Composer {
   private taken: Composed[] = [];
 
@@ -1234,10 +1238,10 @@ class Composer {
   private ranges(): void {
     const joiner =
       "(?:right\\s+)?(?:up\\s+)?(?:to|until|till|through|thru)(?:\\s+to)?(?:\\s+and\\s+including)?";
-    const closer = `(?:,?\\s+(?:and\\s+)?(?:(?:going|running|continuing|go|run|continue)\\s+)?(?:(?:right|straight|on|onwards?)\\s+)*${joiner}|,?\\s+(?:and\\s+)?(?:ending|stopping|finishing|closing)(?:\\s+(?:at|on|with))?)\\s+`;
+    const closer = `(?:,?\\s+(?:and\\s+)?(?:${GOING_ON}\\s+)?(?:(?:right|straight|on|onwards?|all\\s+the\\s+way)\\s+)*${joiner}|,?\\s+(?:and\\s+)?(?:end(?:s|ed|ing)?|stop(?:s|ped|ping)?|finish(?:es|ed|ing)?|clos(?:e|es|ed|ing))(?:\\s+(?:at|on|with))?)\\s+`;
     for (const [source, between] of [
       [
-        `${START}(?:from|starting(?:\\s+(?:at|on|from))?|start(?:ing)?\\s+(?:at|on)|beginning(?:\\s+(?:at|on|from))?)\\s+`,
+        `${START}(?:from|(?:starting|beginning|commencing)(?:\\s+(?:at|on|from|in))?|(?:start|begin|commence)(?:s|ed)?\\s+(?:at|on|from|in)|began\\s+(?:at|on|from|in))\\s+`,
         false
       ],
       [`${START}between\\s+`, true]

@@ -16,7 +16,7 @@ import {
   unchanged,
   type Rewritten
 } from "./normalise";
-import { compose, type ComposeHost, type Span } from "./compose";
+import { compose, GOING_ON, type ComposeHost, type Span } from "./compose";
 import { maskRoles, sentenceCase } from "./roles";
 import {
   strayTimeWords,
@@ -7184,6 +7184,11 @@ const SHARED_TAIL_RE = regExp(
   "i"
 );
 const LIST_LEAD_RE = /^(?:in|on|during|for|at|over|throughout)\s+/i;
+/** "and carry on through yesterday": the and goes on to the end of one range. */
+const GOING_ON_RE = regExp(
+  `^(?:${GOING_ON}\\b|(?:last(?:s|ed|ing)?|hold(?:s|ing)?|held)\\s+(?=(?:right\\s+|straight\\s+)?(?:up\\s+)?(?:to|until|till|through|thru)\\b)|(?:end(?:s|ed|ing)?|stop(?:s|ped|ping)?|finish(?:es|ed|ing)?|clos(?:e|es|ed|ing))\\b(?!\\s+of\\b)|(?:(?:right|straight)\\s+)?(?:up\\s+)?(?:to|until|till|through|thru)\\b)`,
+  "i"
+);
 const LIST_LEAD_BEFORE_RE = /\b(?:in|on|during|for|at|over|throughout)\s+$/i;
 const CLOCK_ONLY_RE = /^\d{1,2}(?::\d{2})?\s*(?:[ap]\.?m\.?)?$/i;
 const LAST_CLOCK_RE =
@@ -7220,7 +7225,14 @@ function listedPeriods(
     return undefined;
   const left = span.slice(0, joins[0].index).trim();
   const right = span.slice(joins[0].index + joins[0][0].length).trim();
-  if (!left || !right || LENGTH_SIDE_RE.test(left)) return undefined;
+  if (
+    !left ||
+    !right ||
+    LENGTH_SIDE_RE.test(left) ||
+    GOING_ON_RE.test(right) ||
+    left.toLowerCase() === right.toLowerCase()
+  )
+    return undefined;
   const read = (text: string): Outcome | undefined =>
     readDates(text, zone, referenceClock, inView);
   const head = CLOCK_ONLY_RE.test(right) ? LAST_CLOCK_RE.exec(left) : null;
