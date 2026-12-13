@@ -1787,3 +1787,91 @@ describe("Digits glued to a file extension are a file name", () => {
     expect(shown("texts from 12.11.2025")).not.toBe("none");
   });
 });
+
+describe("After one point and before another is one range", () => {
+  const joins = [
+    " and before ",
+    " but before ",
+    ", but before ",
+    " and also before "
+  ];
+
+  it("between clock times, days, months or exact instants", () => {
+    for (const at of CLOCKS) {
+      const yesterday = dayOf(at, -1);
+      const today = dayOf(at, 0);
+      const wednesday = lastWeekday(at, 3);
+      const thursday = moment
+        .tz(wednesday, ZONE)
+        .add(1, "day")
+        .format("YYYY-MM-DD");
+      const forms: readonly (readonly [string, string, string])[] = [
+        [
+          "22:00 yesterday",
+          "02:00 today",
+          span(`${yesterday} 22:00`, `${today} 02:00`, "minute")
+        ],
+        [
+          "8pm last Wednesday",
+          "3am the following day",
+          span(`${wednesday} 20:00`, `${thursday} 03:00`, "minute")
+        ],
+        [
+          "8pm",
+          "11pm yesterday",
+          span(`${yesterday} 20:00`, `${yesterday} 23:00`, "minute")
+        ],
+        [
+          "8pm yesterday",
+          "11pm",
+          span(`${yesterday} 20:00`, `${yesterday} 23:00`, "minute")
+        ],
+        ["3 May 2025", "9 May 2025", span("2025-05-04", "2025-05-09", "day")],
+        ["March 2025", "June 2025", span("2025-04-01", "2025-06-01", "day")],
+        [
+          "2025-07-11T09:10:04Z",
+          "2025-07-11T09:11:20Z",
+          "2025-07-11T09:10:04.000Z 2025-07-11T09:11:20.000Z second"
+        ],
+        [
+          "2025-07-11T09:10:04+02:00",
+          "2025-07-11T09:11:20+02:00",
+          "2025-07-11T07:10:04.000Z 2025-07-11T07:11:20.000Z second"
+        ]
+      ];
+      const cases = forms.flatMap(([first, second, want], index) =>
+        joins.map(
+          (join, turn) =>
+            [
+              `${["calls", "texts", "which cells did he use"][(index + turn) % 3]} after ${first}${join}${second}`,
+              want
+            ] as const
+        )
+      );
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+
+  it("asks which day for two clock times with no day, and about an event", () => {
+    expect(
+      misread([
+        ["calls after 9pm but before 6am", "ask clock-day"],
+        ["texts after the meeting but before 5pm", "ask event-relative"]
+      ])
+    ).toEqual([]);
+  });
+
+  it("reads the ranges that the first version split in two", () => {
+    for (const at of CLOCKS) {
+      expect(
+        shown(
+          "calls after 8pm last Wednesday but before 3am the following day",
+          at
+        )
+      ).toMatch(/minute$/);
+      expect(shown("after 22:00 yesterday and before 02:00 today", at)).toBe(
+        span(`${dayOf(at, -1)} 22:00`, `${dayOf(at, 0)} 02:00`, "minute")
+      );
+    }
+  });
+});

@@ -420,7 +420,11 @@ const WORDS: readonly (readonly [RegExp, string])[] = [
     "2"
   ],
   [/\b(?:an?\s+|one\s+)?fortnights?\b/i, "2 weeks"],
-  [/\bhalf\s+(?:an\s+)?hour\b/i, "30 minutes"]
+  [/\bhalf\s+(?:an\s+)?hour\b/i, "30 minutes"],
+  [
+    /\bafter\s+((?:\d{1,2}(?:[:.]\d{2}){1,2}(?:\s*[ap]\.?m\.?)?|\d{1,2}\s*[ap]\.?m\.?|noon|midnight)(?![\w:/-]|\.\d)[^,;?!]*?),?\s+(?:and|but)\s+(?:also\s+)?before\s+(?=(?:\d{1,2}(?:[:.]\d{2}){1,2}(?:\s*[ap]\.?m\.?)?|\d{1,2}\s*[ap]\.?m\.?|noon|midnight)(?![\w:/-]|\.\d))/i,
+    "from $1 to "
+  ]
 ];
 
 /** A 24-hour clock written so that 10, 11 and 12 are not read as evening hours. */

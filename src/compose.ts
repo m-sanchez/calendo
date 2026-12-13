@@ -120,6 +120,7 @@ const TIMED_RE = regExp(
 
 /** Each form's pattern, made once. */
 const PATTERNS = new Map<string, RegExp>();
+const AFTER_BEFORE_RE = /,?\s+(?:and|but)\s+(?:also\s+|still\s+)?before\s+/gi;
 const CLAUSE_STOP_RE = /[;?!]|:(?=\s)|\.(?=\s|$)/g;
 const SPACE_RE = /\s/;
 const isSpace = (mark: string | undefined): boolean =>
@@ -1253,6 +1254,35 @@ class Composer {
             .matchAll(regExp(between ? ",?\\s+and\\s+" : closer, "gi"))
         ])
       );
+    this.each(`${START}after\\s+`, (match, end) => {
+      for (const join of this.text
+        .slice(end, this.clauseEnd(end))
+        .matchAll(AFTER_BEFORE_RE)) {
+        const cut = end + join.index;
+        const first = this.anchor(end, undefined, undefined, cut);
+        if (!first || first.end !== cut) continue;
+        const second = this.anchor(
+          cut + join[0].length,
+          undefined,
+          first.lower
+        );
+        if (!second) continue;
+        const ends = [first, second];
+        return this.span(
+          first.kind === "instant" ? first.lower : first.upper,
+          second.lower,
+          ends.some((anchor) => anchor.precision === "second")
+            ? "second"
+            : ends.some((anchor) => anchor.kind === "instant")
+              ? "minute"
+              : "day",
+          match.index,
+          second.end,
+          "after the first point named and before the second"
+        );
+      }
+      return undefined;
+    });
     this.each(`${START}since\\s+`, (match, end) => {
       const anchor = this.anchor(end);
       if (!anchor || this.covered(match.index, anchor.end)) return undefined;
