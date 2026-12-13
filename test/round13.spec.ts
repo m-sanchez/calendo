@@ -1750,3 +1750,40 @@ describe("A time or a day naming a label is no date", () => {
     ).toEqual([]);
   });
 });
+
+describe("Digits glued to a file extension are a file name", () => {
+  it("in any letter case, after any verb", () => {
+    const verbs = ["LOAD", "open", "parse", "Read", "copy", "check the"];
+    const names = [
+      "04.05.06",
+      "07.08.09",
+      "10.11.12",
+      "2024.03.01",
+      "01-02-03",
+      "12_11_2025"
+    ];
+    const extensions = [
+      "CAP",
+      "pcapng",
+      "Txt",
+      "LOG",
+      "csv",
+      "pcap",
+      "json",
+      "Zip"
+    ];
+    const cases = verbs.flatMap((verb, index) =>
+      names.flatMap((name, turn) =>
+        extensions
+          .filter((_extension, step) => (index + turn + step) % 3 === 0)
+          .map((extension) => [`${verb} ${name}.${extension}`, "none"] as const)
+      )
+    );
+    for (const at of CLOCKS) expect(misread(cases, at)).toEqual([]);
+  });
+
+  it("while the same digits alone are still a date", () => {
+    expect(shown("calls on 04.05.06")).not.toBe("none");
+    expect(shown("texts from 12.11.2025")).not.toBe("none");
+  });
+});

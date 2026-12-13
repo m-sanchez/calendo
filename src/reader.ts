@@ -286,7 +286,7 @@ const NOT_DATES = [
   /\b(?:longer|shorter|more|less|greater|fewer|over|under)\s+(?:than\s+)?\d+(?:\.\d+)?\s*(?:seconds?|secs?|minutes?|mins?|hours?|hrs?)\b(?!\s*,?\s*(?:\d|and\b|ago\b|back\b|leading\b|ending\b|up\s+to\b|before\b|until\b|till\b))/gi,
   /(?<!\b(?:and|for|hours?|hrs?|last|past|next|first|final)\s+)\b\d+(?:\.\d+)?\s*(?:seconds?|secs?|minutes?|mins?|hours?|hrs?)\s+(?:long|calls?|or\s+(?:more|longer|less))\b/gi,
   /\b(?:lasting|lasted)\s+\d+(?:\.\d+)?\s*(?:seconds?|secs?|minutes?|mins?|hours?|hrs?)\b/gi,
-  /(?<![^\s"'])[^\s"']+\.(?:wav|mp3|m4a|mp4|mov|csv|pdf|xlsx?|docx?|txt|jpe?g|png|gif|apk|zip|json|log|html?)\b/gi,
+  /(?<![^\s"'])[^\s"']+\.(?:wav|mp3|m4a|mp4|mov|avi|mkv|3gp|amr|aac|ogg|opus|flac|csv|tsv|pdf|xlsx?|docx?|pptx?|odt|ods|rtf|txt|md|jpe?g|png|gif|bmp|heic|tiff?|webp|apk|ipa|zip|7z|rar|gz|tgz|tar|bz2|json|xml|ya?ml|ini|cfg|conf|log|html?|cap|pcap|pcapng|erf|dat|db|sqlite|sql|bak|bin|img|iso|dmp|evtx|ufdr?|e01|kml|kmz|gpx|eml|msg|pst|mbox|vcf|ics)\b/gi,
   regExp(
     `\\b${LABEL_WORD}\\s{0,3}(?:is\\s+)?[#:]?\\s{0,3}(?:"[^"]*"|[+\\w./:-]*\\d[+\\w./:-]*|[A-Z][\\w-]*(?:\\s+[A-Z0-9][\\w-]*)*)`,
     "g"

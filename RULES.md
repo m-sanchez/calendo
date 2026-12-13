@@ -393,6 +393,9 @@ Left alone, with no question:
   label, in US and UK spelling: "Is the handset labeled 7pm still active?", "the
   SIM labelled 6am", "the phone tagged Friday" and "the unit marked 8pm" have no
   date.
+- A name glued to a file extension (.cap, .pcapng, .txt, .csv, .log and the
+  other common ones), in any letter case, is a file name: "LOAD 04.05.06.CAP",
+  "open 07.08.09.pcapng" and "parse 10.11.12.Txt" have no date.
 - A code or a count with a number in it: digits and marks with a letter after
   them ("SIM 14-06-25-C"), a year inside an id ("card SIM-20250312",
   "backup_2024"), rows, forms, lots, prefixes and addresses with their numbers
