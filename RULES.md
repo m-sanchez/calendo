@@ -389,6 +389,10 @@ Left alone, with no question:
   4.2.1", "ticket 3051", "gate 12-05". A written date with its year after the
   noun stays a date, also with a two-digit year ("train booking 01/06/27" asks
   which order).
+- A time or a day after labelled, labeled, label, tagged, tag or marked names a
+  label, in US and UK spelling: "Is the handset labeled 7pm still active?", "the
+  SIM labelled 6am", "the phone tagged Friday" and "the unit marked 8pm" have no
+  date.
 - A code or a count with a number in it: digits and marks with a letter after
   them ("SIM 14-06-25-C"), a year inside an id ("card SIM-20250312",
   "backup_2024"), rows, forms, lots, prefixes and addresses with their numbers

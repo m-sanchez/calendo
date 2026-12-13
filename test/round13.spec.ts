@@ -1710,3 +1710,43 @@ describe("A meal or a routine with pre or post, or in short forms, narrows the d
       );
   });
 });
+
+describe("A time or a day naming a label is no date", () => {
+  it("after any label word, in US and UK spelling", () => {
+    const things = ["Is the handset", "the SIM", "the phone", "Which unit is"];
+    const words = ["labeled", "labelled", "label", "tagged", "tag", "marked"];
+    const names = [
+      "7pm",
+      "6am",
+      "8 PM",
+      "7:30pm",
+      "19:00",
+      "Friday",
+      "Monday",
+      "May",
+      "2024",
+      "noon"
+    ];
+    const cases = things.flatMap((thing, index) =>
+      words.flatMap((word, turn) =>
+        names.map(
+          (name, step) =>
+            [
+              `${thing} ${word} ${name}${(index + turn + step) % 2 ? " still active?" : ""}`,
+              "none"
+            ] as const
+        )
+      )
+    );
+    for (const at of CLOCKS) expect(misread(cases, at)).toEqual([]);
+  });
+
+  it("but a date said after the label word with a preposition still reads", () => {
+    expect(
+      misread([
+        ["photos tagged on Friday", shown("on Friday")],
+        ["the box marked at 7pm yesterday", shown("at 7pm yesterday")]
+      ])
+    ).toEqual([]);
+  });
+});

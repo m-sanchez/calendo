@@ -288,11 +288,11 @@ const NOT_DATES = [
   /\b(?:lasting|lasted)\s+\d+(?:\.\d+)?\s*(?:seconds?|secs?|minutes?|mins?|hours?|hrs?)\b/gi,
   /(?<![^\s"'])[^\s"']+\.(?:wav|mp3|m4a|mp4|mov|csv|pdf|xlsx?|docx?|txt|jpe?g|png|gif|apk|zip|json|log|html?)\b/gi,
   regExp(
-    `\\b${LABEL_WORD}\\s{0,3}(?:is\\s+)?[#:]?\\s{0,3}(?:"[^"]*"|[+\\w./-]*\\d[+\\w./-]*|[A-Z][\\w-]*(?:\\s+[A-Z0-9][\\w-]*)*)`,
+    `\\b${LABEL_WORD}\\s{0,3}(?:is\\s+)?[#:]?\\s{0,3}(?:"[^"]*"|[+\\w./:-]*\\d[+\\w./:-]*|[A-Z][\\w-]*(?:\\s+[A-Z0-9][\\w-]*)*)`,
     "g"
   ),
   regExp(
-    `\\b${LABEL_WORD}\\s{0,3}(?:is\\s+)?[#:]?\\s{0,3}(?:"[^"]*"|[+\\w./-]*\\d[+\\w./-]*)`,
+    `\\b${LABEL_WORD}\\s{0,3}(?:is\\s+)?[#:]?\\s{0,3}(?:"[^"]*"|[+\\w./:-]*\\d[+\\w./:-]*)`,
     "gi"
   ),
   regExp(
@@ -312,10 +312,10 @@ const NOT_DATES = [
   /(?<![\d/.:-])\d{1,2}\s*-\s*\d{1,2}(?=\s+(?:sims?|phones?|devices?|people|contacts?|numbers?|calls?|messages?|times?)\b)/gi,
   /\b(?:(?:(?:about|around)\s+)?(?:the\s+)?(?:first|second|third|fourth|final|last|opening|closing|1st|2nd|3rd|4th)\s+)?(?:quarter|half|period|innings|set|round)\s+of\s+(?:the|a|this|that|his|her|their)\s+(?:match|game|fixture|final)\b|\b(?:score|goals?|points?)\s+(?:from|in)\s+the\s+(?:first|second|third|fourth|final)\s+(?:quarter|half|period)\b/gi,
   /\b(?:\d{1,2}(?:st|nd|rd|th)|first|sixth|tenth)\s+of\s+[a-z]+\s+City\b/gi,
-  /\b(?:label(?:led)?|labelled|file|ref(?:erence)?|case|part|version|alias|ticket(?:\s+id)?|id|account|acct|parcel)\s*(?:is\s+)?[#:]?\s*(?:"[^"]*"|[+\w./-]*\d[+\w./-]*)/gi,
+  /\b(?:label(?:led)?|labelled|file|ref(?:erence)?|case|part|version|alias|ticket(?:\s+id)?|id|account|acct|parcel)\s*(?:is\s+)?[#:]?\s*(?:"[^"]*"|[+\w./:-]*\d[+\w./:-]*)/gi,
   /\bbefore\s+I\s+forget\b/gi,
   /\b(?:before|b4)\s+i\s+(?:forget|lose\s+(?:the\s+thread|track))\b/gi,
-  /\b(?:marked|record|room|gate|locker|port|extension|ext|rating|scale|code|seat|row|platform|flat|apt|unit|box|odds\s+of)\s+[A-Za-z]*\d[\w:/.-]*/gi,
+  /\b(?:marked|label(?:l?ed)?|tag(?:ged)?|record|room|gate|locker|port|extension|ext|rating|scale|code|seat|row|platform|flat|apt|unit|box|odds\s+of)\s+[A-Za-z]*\d[\w:/.-]*/gi,
   /\b\d+\s*\/\s*\d+\s+(?:rating|stars?|odds|score)\b/gi,
   /\b\d{1,2}:\d{3,}\b/g,
   /\b(?:rated|rating\s+of|scored)\b[^?.!]{0,30}?\d+\s*\/\s*\d+/gi,
