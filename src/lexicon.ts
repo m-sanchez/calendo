@@ -185,6 +185,9 @@ export const LABEL_NOUN =
 export const ORDINAL_THING =
   "(?:(?:missed|incoming|outgoing|unanswered|failed|dropped|new|old|other|unknown|saved|blocked|different|same)\\s+)?(?:call|message|text|sms|attempt|try|time|occasion|ring|login|session|ping|contact|sim|entry|record|row|line|page|floor|number|device|phone|handset|visit|stop|item|one|person|caller|sender|place|result|go|day|week|month|year|quarter|hour|minute|anniversary|birthday|level|round|lap|leg|step|stage|shift|night|trip|ride|run|game|match|episode|chapter|slide|photo|image|picture|file|e-?mail|voicemail|recording|note|post|comment|reply|payment|transfer|delivery|invoice|bill|ticket|app|site|tower|cell|mast|sector|address|location|account|friend|man|woman|guy|party|car|vehicle|house|street|avenue|door|room|seat|tab|link|result|hit|match)\\b";
 
+/** Things records come from: "from his work SIM" names a source, not a time. */
+export const SOURCE_NOUN =
+  "(?:sims?(?:\\s+cards?)?|handsets?|(?:mobile|cell|smart)\\s*phones?|phones?|mobiles?|cells?|numbers?|lines?|landlines?|devices?|accounts?|imeis?|imsis?|msisdns?|tablets?|ipads?|laptops?|computers?|pcs?|desktops?|routers?|modems?|hotspots?|burners?|iphones?|androids?|e-?mail(?:\\s+(?:address|account))?s?|addresses|address|apps?|whatsapp|telegram|profiles?)";
 /** Nouns that carry a code: what follows them is never a date, glued or not. */
 export const CODE_NOUN =
   "(?:serial|label|tag|sticker|imei|imsi|iccid|msisdn|model|part|batch|lot|reference|ref|sku|barcode|licen[cs]e|plate|registration|asset|inventory|tracking|order|invoice|ticket|voucher|coupon|promo|pin|puk|otp|passcode|password|ssid|hostname|username|handle|firmware|build|version)";

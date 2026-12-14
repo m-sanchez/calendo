@@ -28,6 +28,7 @@ import {
   AMBIGUOUS_ZONES,
   CODE_LINK,
   CODE_NOUN,
+  SOURCE_NOUN,
   CONTACT_BOOK,
   CONTACT_FIELD,
   FRACTION_NOUN,
@@ -379,7 +380,11 @@ const NOT_DATES = [
   /(?<=\b[a-z][\w'’]*\s+)Twilight\b/g,
   /(?<!\b(?:last|past|next|this|that|a|an|one|two|per|every|each|the|previous|coming)\s+)\bFortnite\b(?!\s+(?:ago|back|before|after|earlier|later))/g,
   /\b[Tt]he\s+(?:band|group|film|movie|game|show|series|song|album|book|app|musical|novel|podcast|play)\s+(?:called\s+|named\s+)?[A-Z][\w'’]*(?:\s+[A-Z][\w'’]*)*/g,
-  ...neverPatterns()
+  ...neverPatterns(),
+  regExp(
+    `\\bfrom\\s+(?:(?:this|that|these|those|his|her|their|its|my|our|your|the|an?|one|another|(?!(?:today|yesterday|tomorrow|tonight|${WD}|${MONTH})['’]s)[\\p{L}][\\p{L}-]*['’]s)\\s+)?(?:(?!(?:when|while|after|before|since|until|till|then|now|today|yesterday|tomorrow|tonight|last|this|next|previous|time|times|day|days|night|week|month|year|moment|start|beginning|end|morning|afternoon|evening|${WD}|${MONTH})(?![\\p{L}-]))[\\p{L}][\\p{L}-]*\\s+){0,2}?${SOURCE_NOUN}(?![\\p{L}'’-])(?!\\s+(?:was|were|is|are|being|been|went|came|got|switched|turned|died|broke|stopped|started|began|activated|reset|replaced|lost|stolen|seized)\\b)`,
+    "giu"
+  )
 ];
 
 /** Named never-rules: rates, lengths used as a condition or a measure, labels, names. */
@@ -6651,11 +6656,22 @@ const datedPair = (text: string, found: string, at: number): boolean => {
   );
 };
 
+/** "her account 4 days ago": a number before a unit counted back is a count. */
+const countedBack = (text: string, found: string, at: number): boolean =>
+  /\d$/.test(found) && COUNTED_BACK_RE.test(text.slice(at + found.length));
+const COUNTED_BACK_RE =
+  /^\s*(?:secs?|seconds?|mins?|minutes?|h|hrs?|hours?|d|dys?|days?|wks?|weeks?|fortnights?|mths?|mos?|months?|qtrs?|quarters?|yrs?|years?)\s+(?:ago|back|before|earlier|prior|later|after|hence|from\s+now)\b/i;
+
 function maskNonDates(text: string): string {
   let masked = text;
   for (const pattern of NOT_DATES)
     masked = masked.replace(pattern, (found: string, ...rest: unknown[]) =>
       datedPair(
+        masked,
+        found,
+        rest.find((value): value is number => typeof value === "number") ?? 0
+      ) ||
+      countedBack(
         masked,
         found,
         rest.find((value): value is number => typeof value === "number") ?? 0

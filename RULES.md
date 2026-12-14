@@ -483,6 +483,13 @@ Left alone, with no question:
   capitalised Dawn, Noon, Summer or Eve that no time word governs. "From March to
   April" and "Monday to Friday" stay ranges, and a weekday beside a name stays a
   day ("for Otso and Friday").
+- A source of records after "from": a SIM, handset, phone, number, line, device,
+  account, IMEI, tablet or laptop, with this, that, his, her, the or a name before
+  it, says where the records came from, not when: "texts to Lina 4 days ago from
+  his work SIM" is four days ago and "anything 2 dys ago from that handset" two
+  days ago. A count right before a unit counted back is a count, not part of an
+  id ("logins from her account 4 days ago"). A source that something happened to
+  ("from the phone being seized") is still an event.
 - Sayings that hold a time word: "first things first", "once in a blue moon", "on
   and off", "now and then", "from time to time", "day in day out", "most of the
   time", "at the last minute", "wait a minute", "have a good weekend", "in terms of".
