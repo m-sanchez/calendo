@@ -229,3 +229,131 @@ describe("A correction that is itself vague asks about the new part", () => {
     );
   });
 });
+
+describe("Game and show periods, moments and whole matches", () => {
+  const leads = [
+    "texts",
+    "calls",
+    "which towers did he hit",
+    "anything from Lina"
+  ];
+  const periods = [
+    "in injury time",
+    "during stoppage time",
+    "in extra time",
+    "during the second innings",
+    "at the interval of the concert",
+    "during the interval",
+    "at half time",
+    "at halftime",
+    "during the intermission",
+    "in the 3rd quarter of the basketball game",
+    "during the first period of the hockey game",
+    "in the first half of the football match",
+    "during the final set of the tennis match",
+    "during the seventh-inning stretch",
+    "during the commercial break",
+    "in the penalty shootout"
+  ];
+  const moments = [
+    "at the closing siren",
+    "at the final siren",
+    "at kick-off",
+    "at kickoff",
+    "after kick off",
+    "at tip-off",
+    "before the tipoff",
+    "at the face-off",
+    "at the opening bell",
+    "at the closing bell",
+    "at the starting gun",
+    "at the starter's gun",
+    "at the starting pistol",
+    "at the final buzzer",
+    "on the buzzer",
+    "at the half-time buzzer",
+    "at the final whistle",
+    "at the whistle",
+    "after the last whistle",
+    "at the half-time whistle"
+  ];
+  const matches = [
+    "during the return leg",
+    "in the replay",
+    "during the rematch",
+    "in the first leg"
+  ];
+
+  it("a period of a game or a show is no date and no question", () => {
+    periods.forEach((period, index) => {
+      const text = `${leads[index % leads.length]} ${period}`;
+      expect([text, shown(text)]).toEqual([text, "none"]);
+    });
+  });
+
+  it("a moment of a game asks event-relative in every spelling", () => {
+    moments.forEach((moment, index) => {
+      const text = `${leads[index % leads.length]} ${moment}`;
+      expect([text, shown(text)]).toEqual([text, "ask event-relative"]);
+    });
+  });
+
+  it("a whole match asks which date", () => {
+    matches.forEach((match, index) => {
+      const text = `${leads[index % leads.length]} ${match}`;
+      expect([text, shown(text)]).toEqual([text, "ask event-relative"]);
+    });
+  });
+
+  it("a date said with them is still read, and calendar parts stay", () => {
+    for (const said of ["at half time", "at kick-off", "in injury time"])
+      expect(shown(`calls ${said} on Saturday`)).toBe(daySpan("2026-12-05"));
+    expect(shown("texts in the 3rd quarter of 2025")).toBe(
+      span("2025-07-01", "2025-10-01", "month")
+    );
+    expect(shown("calls in the first half of 2024")).toBe(
+      span("2024-01-01", "2024-07-01", "month")
+    );
+  });
+});
+
+describe("Speed idioms stay no date and no question", () => {
+  const idioms = [
+    "in a flash",
+    "in no time",
+    "in no time at all",
+    "in next to no time",
+    "in a jiffy",
+    "in a heartbeat",
+    "in two shakes",
+    "in the blink of an eye",
+    "in a trice",
+    "in a split second"
+  ];
+  const frames: readonly ((said: string) => string)[] = [
+    (said) => `send me the texts ${said}`,
+    (said) => `I need the calls ${said}`,
+    (said) => `pull his logs ${said} please`
+  ];
+
+  it("alone they are no date", () => {
+    idioms.forEach((idiom, index) => {
+      const text = frames[index % frames.length](idiom);
+      expect([text, shown(text)]).toEqual([text, "none"]);
+    });
+    expect(shown("he calls her once in a blue moon")).toBe("none");
+  });
+
+  it("a date said with them is read", () => {
+    idioms.forEach((idiom) => {
+      const text = `I need last week's calls ${idiom}`;
+      expect([text, shown(text)]).toEqual([
+        text,
+        span("2026-11-30", "2026-12-07", "week")
+      ]);
+    });
+    expect(shown("he texts her once in a blue moon, check last month")).toBe(
+      span("2026-11-01", "2026-12-01", "month")
+    );
+  });
+});

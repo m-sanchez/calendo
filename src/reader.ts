@@ -546,9 +546,9 @@ const WHILE_ELSEWHERE_RE = regExp(
 /** "That same week" with no date in the sentence refers to something unsaid. */
 const UNSAID_PERIOD_RE =
   /(?<!\b(?:is|was|are|were|be|been|being)\s+)\bthat\s+(?:same\s+|very\s+)?(?:day|week|weekend|month|year|night|morning|afternoon|evening|fortnight|quarter)(?![\w-])/i;
-/** "At the final whistle": a moment of a game or a show is an event. */
+/** "At the final whistle", "in the replay": a moment or a whole match is an event. */
 const GAME_MOMENT_RE =
-  /\b(?:at|in|during|before|after|until|till|since|by|around|from|through|throughout)\s+(?:the\s+)?(?:half[\s-]?time|full[\s-]time(?!\s+(?:job|work|staff|employee|role|position|contract)\b)|(?:stoppage|injury|extra|added)[\s-]time|intermission|interval(?!\s+(?:of|between|from)\b)|kick[\s-]?off|tip[\s-]?off|face[\s-]?off|(?:final|half[\s-]time|full[\s-]time|opening|first)\s+whistle|penalty\s+shoot[\s-]?out|(?:pre|post)[\s-]?(?:game|match|show|fight|race)(?:\s+(?:show|interviews?|build[\s-]?up|coverage))?|(?:commercial|ad|advert|advertising)\s+break|curtain\s+call|(?:opening|closing)\s+ceremony|(?:bottom|top)\s+of\s+the\s+(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|\d(?:st|nd|rd|th))|seventh[\s-]inning\s+stretch|(?:first|second|third|fourth|fifth|final|last|opening|closing|1st|2nd|3rd|4th|5th)\s+(?:over|innings|inning|frame|chukka))\b/i;
+  /\b(?:at|in|during|before|after|until|till|since|by|around|from|through|throughout|on|upon)\s+(?:the\s+)?(?:kick[\s-]?off|tip[\s-]?off|face[\s-]?off|puck[\s-]?drop|(?:(?:final|half[\s-]?time|full[\s-]?time|opening|starting|first|last|closing|end)\s+)?(?:whistle|buzzer|siren|hooter)|(?:opening|closing|final|starting|first|last)\s+bell|(?:starting|starter['’]?s)\s+(?:gun|pistol)|full[\s-]time(?!\s+(?:job|work|staff|employee|role|position|contract)\b)|curtain\s+call|(?:opening|closing)\s+ceremony|re-?play|re-?match|(?:return|first|second|home|away)\s+leg|decider)\b/i;
 const EVENT_RE = regExp(
   `\\b(?:after|before|since|until|till|following|prior\\s+to|ahead\\s+of|during)\\s+(?:(?:the|his|her|their|its|this|that|our|my|a|an)\\s+(?!${PERIOD_WORDS})(?!${NAMED_PERIOD_WORD})(?:(?:last|first|next|previous|final|same)\\s+)?(?!${FUNCTION_WORD}\\b)[a-z][a-z'’]*|(?:he|she|they|we|i|you)\\s+[a-z]+|it\\s+(?:was|is|went|got|came|had|has|did|does|lost|died|broke|fell|left|rang|[a-z]+ed)\\b)`,
   "i"
