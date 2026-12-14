@@ -152,3 +152,184 @@ describe("The caller's own period is no date", () => {
     }
   });
 });
+
+describe("The same period a year back", () => {
+  const leads = [
+    "the same",
+    "same",
+    "this",
+    "the corresponding",
+    "the equivalent",
+    "the comparable"
+  ];
+  const nouns = [
+    "period",
+    "time period",
+    "date range",
+    "range",
+    "window",
+    "timeframe",
+    "dates"
+  ];
+  const backs = [
+    "last year",
+    "last yr",
+    "a year ago",
+    "one year ago",
+    "1 year ago",
+    "a year earlier",
+    "the previous year",
+    "the prior year",
+    "the year before",
+    "of last year",
+    "in the previous year"
+  ];
+  const befores = ["", "calls in ", "texts ", "how many sms ", "show "];
+  const periods = leads
+    .flatMap((lead) =>
+      nouns
+        .filter((noun) => !(lead === "this" && noun === "dates"))
+        .map((noun) => `${lead} ${noun}`)
+    )
+    .flatMap((said) => backs.map((back) => `${said} ${back}`));
+
+  it("reads the range in view moved back one year, and asks with no range in view", () => {
+    const cases = periods.flatMap((said, at) =>
+      spellings(`${befores[at % befores.length]}${said}`)
+    );
+    expect(
+      misread(
+        cases.map((text) => [text, span("2025-12-01", "2025-12-08", "day")])
+      )
+    ).toEqual([]);
+    expect(
+      misread(
+        cases.map((text) => [text, "ask vague-period"]),
+        (text) => shownAlone(text)
+      )
+    ).toEqual([]);
+    expect(
+      misread(
+        periods.map((text) => [text, span("2025-10-09", "2025-10-16", "day")]),
+        (text) => shown(text, THURSDAY)
+      )
+    ).toEqual([]);
+  });
+
+  it("counts more years back, and keeps the hours of a range in view", () => {
+    expect(
+      misread([
+        [
+          "the same period two years ago",
+          span("2024-12-01", "2024-12-08", "day")
+        ],
+        [
+          "this period the year before last",
+          span("2024-12-01", "2024-12-08", "day")
+        ]
+      ])
+    ).toEqual([]);
+    const hours = {
+      clock: MONDAY.clock,
+      inView: {
+        start: "2026-12-07T08:30:00.000Z",
+        end: "2026-12-07T16:44:59.999Z"
+      }
+    };
+    expect(shown("the same period last year", hours)).toBe(
+      span("2025-12-07 09:30", "2025-12-07 17:45", "minute")
+    );
+  });
+
+  it("reads a named unit as the current one moved back one year", () => {
+    const units: readonly (readonly [readonly string[], string, string])[] = [
+      [
+        [
+          "same day last year",
+          "the same day last year",
+          "this day last year",
+          "this date last year",
+          "today last year",
+          "the same day a year ago"
+        ],
+        span("2025-12-07", "2025-12-08", "day"),
+        span("2025-10-15", "2025-10-16", "day")
+      ],
+      [
+        [
+          "this week last year",
+          "the same week last year",
+          "same week last year",
+          "the same week of last year",
+          "this week a year ago",
+          "the same week the year before"
+        ],
+        span("2025-12-01", "2025-12-08", "week"),
+        span("2025-10-13", "2025-10-20", "week")
+      ],
+      [
+        [
+          "the same month last year",
+          "this month last year",
+          "same month a year ago",
+          "the same month in the previous year"
+        ],
+        span("2025-12-01", "2026-01-01", "month"),
+        span("2025-10-01", "2025-11-01", "month")
+      ],
+      [
+        [
+          "this quarter last year",
+          "the same quarter last year",
+          "same qtr last yr"
+        ],
+        span("2025-10-01", "2026-01-01", "month"),
+        span("2025-10-01", "2026-01-01", "month")
+      ]
+    ];
+    for (const [texts, monday, thursday] of units) {
+      const cases = texts.flatMap((text) =>
+        ["", "calls ", "texts from omar ", "how many sms in "].flatMap((lead) =>
+          spellings(`${lead}${text}`)
+        )
+      );
+      expect(misread(cases.map((text) => [text, monday]))).toEqual([]);
+      expect(
+        misread(
+          cases.map((text) => [text, monday]),
+          (text) => shownAlone(text)
+        )
+      ).toEqual([]);
+      expect(
+        misread(
+          texts.map((text) => [text, thursday]),
+          (text) => shown(text, THURSDAY)
+        )
+      ).toEqual([]);
+    }
+    expect(shown("the same week two years ago")).toBe(
+      span("2024-12-02", "2024-12-09", "week")
+    );
+  });
+
+  it("the examples, and the year alone or this time last year stay as before", () => {
+    expect(
+      misread([
+        ["the same period last year", span("2025-12-01", "2025-12-08", "day")],
+        ["this period last year", span("2025-12-01", "2025-12-08", "day")],
+        ["this week last year", span("2025-12-01", "2025-12-08", "week")],
+        ["the same week last year", span("2025-12-01", "2025-12-08", "week")],
+        ["the same month last year", span("2025-12-01", "2026-01-01", "month")],
+        ["same day last year", span("2025-12-07", "2025-12-08", "day")],
+        ["calls last year", span("2025-01-01", "2026-01-01", "year")],
+        [
+          "this time last year",
+          span("2025-12-07 12:00", "2025-12-07 12:01", "minute")
+        ],
+        ["a year ago today", span("2025-12-07", "2025-12-08", "day")]
+      ])
+    ).toEqual([]);
+    expect(shownAlone("the same period last year")).toBe("ask vague-period");
+    expect(shownAlone("this period last year")).toBe("ask vague-period");
+  });
+});

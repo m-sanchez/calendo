@@ -277,7 +277,7 @@ const MILITARY_HOUR_AHEAD = `(?!(?<=\\b(?:at|on|today|yesterday|tomorrow|tonight
 const EXCLUDED_THING =
   "(?:the|those|these|his|her|their|my|our|any|all)\\s+(?:[a-z]+\\s+){0,3}(?:ones?|calls?|texts?|messages?|sms|e-?mails?|chats?|photos?|pictures?|images?|videos?|files?|contacts?|numbers?|records?|entries|spam|duplicates?|attachments?|drafts?|logs?|payments?|transfers?|transactions?|voicemails?|recordings?|notifications?|alerts?|replies|posts?|comments?|logins?|pings?)\\b(?!\\s+(?:on|in|from|during|since|before|after|at)\\b)";
 /** One year or a few back from now: "last year", "a year ago", "two years back". */
-const YEAR_BACK = `(?:last\\s+(?:year|yr)|(?:the\\s+)?(?:previous|prior|preceding)\\s+year|the\\s+year\\s+before|(?:an?|${COUNT_WORD})\\s+(?:years?|yrs?)\\s+(?:ago|back|earlier))`;
+const YEAR_BACK = `(?:last\\s+(?:year|yr)|(?:the\\s+)?(?:previous|prior|preceding)\\s+year|the\\s+year\\s+before(?:\\s+last)?|(?:an?|${COUNT_WORD})\\s+(?:years?|yrs?)\\s+(?:ago|back|earlier))`;
 /** The caller's own period: "calls this period", "texts in the current period". */
 const OWN_PERIOD = `\\b(?:this|(?:the\\s+)?(?:current|present|selected|chosen|displayed|active))\\s+(?:(?:time|date)\\s+)?(?:period|range|window|time\\s*frame|span|interval|view)\\b(?:\\s+(?:so\\s+far|to\\s+date|until\\s+now|till\\s+now|up\\s+(?:to|till|until)\\s+now)\\b)?(?!\\s+(?:(?:of|in|from)\\s+)?${YEAR_BACK}(?![\\w]))|\\bthe\\s+(?:(?:time|date)\\s+)?(?:period|range|window|time\\s*frame|dates)\\s+(?:shown|selected|chosen|displayed|in\\s+view|on\\s+(?:the\\s+)?screen)\\b`;
 
@@ -917,7 +917,7 @@ const COMPARISON_RE = regExp(
   "i"
 );
 const BASELINE_RE = regExp(
-  `(?<!\\b(?:yesterday|today|tomorrow|${WD})\\s+and\\s+)\\bthe\\s+(?:week|month|day|year|fortnight|period|quarter)\\s+before(?:\\s+that|\\s+it)?\\b(?!\\s+(?:l\\w*st\\b|las\\b|y\\w*|t\\w*day|tom\\w*|tmr?w|2mor\\w*|this|next|the\\s+(?:last|\\d)|\\d|${MONTH}|${WD}))`,
+  `(?<!\\b(?:yesterday|today|tomorrow|${WD})\\s+and\\s+)(?<!\\b(?:same|this|corresponding|equivalent|comparable)\\s+(?:(?:time|date)\\s+)?(?:period|range|window|time\\s*frame|span|dates|day|date|week|month|quarter|qtr)\\s+(?:(?:of|in|from|during)\\s+)?)\\bthe\\s+(?:week|month|day|year|fortnight|period|quarter)\\s+before(?:\\s+that|\\s+it)?\\b(?!\\s+(?:l\\w*st\\b|las\\b|y\\w*|t\\w*day|tom\\w*|tmr?w|2mor\\w*|this|next|the\\s+(?:last|\\d)|\\d|${MONTH}|${WD}))`,
   "i"
 );
 
@@ -5737,7 +5737,105 @@ function clockSpan(
   );
 }
 
+const yearsBack = (said: string): number =>
+  /\bbefore\s+last\b/i.test(said)
+    ? 2
+    : unitCount(
+        regExp(`^(an?|${COUNT_WORD})\\s+(?:years?|yrs?)\\b`, "i").exec(
+          said
+        )?.[1]
+      );
+
+/** The range in view, or the current day, week, month or quarter, a year back. */
+function yearBackRules(): Rule[] {
+  const back = `(?:(?:of|in|from|during)\\s+)?(?<back>${YEAR_BACK})`;
+  return [
+    {
+      pattern: g(
+        `${B}(?:(?:the\\s+)?(?:same|corresponding|equivalent|comparable)|this)\\s+(?:(?:time|date)\\s+)?(?:period|range|window|time\\s*frame|span|dates)\\s+${back}${E}`
+      ),
+      read: (match, clause, ctx) => {
+        const years = yearsBack(groupsOf(match).back ?? "");
+        if (!ctx.inView || !(years >= 1)) return ask("vague-period");
+        const start = inZone(ctx.inView.start, ctx.zone);
+        const end = inZone(shifted(ctx.inView.end, 1), ctx.zone);
+        const whole = [start, end].every(
+          (edge) => edge.format("HH:mm:ss.SSS") === "00:00:00.000"
+        );
+        const seconds = [start, end].some(
+          (edge) => edge.format("ss.SSS") !== "00.000"
+        );
+        return period(
+          {
+            lower: start.subtract(years, "years").toISOString(),
+            upper: end.subtract(years, "years").toISOString()
+          },
+          clause,
+          whole ? "day" : seconds ? "second" : "minute",
+          false,
+          [
+            `the range in view, ${years === 1 ? "one year" : `${years} years`} back`
+          ]
+        );
+      }
+    },
+    {
+      pattern: g(
+        `${B}(?:(?:(?:the\\s+)?same|this)\\s+(?<unit>day|date|week|month|quarter|qtr)|today)\\s+${back}${E}`
+      ),
+      read: (match, clause, ctx) => {
+        const groups = groupsOf(match);
+        const years = yearsBack(groups.back ?? "");
+        if (!(years >= 1)) return ask("unread");
+        const day = shiftMonths(ctx.today, -12 * years);
+        const unit = (groups.unit ?? "day").toLowerCase();
+        const counted = `${years === 1 ? "one year" : `${years} years`} back`;
+        if (unit === "week") {
+          const first = weekStartOf(day);
+          return period(
+            wholeDays(first, shiftDays(first, 6), ctx.zone),
+            clause,
+            "week",
+            true,
+            [
+              `the week holding ${dayText(day)}, ${counted}; weeks start on ${weekStartName()}`
+            ]
+          );
+        }
+        if (unit === "month")
+          return period(
+            unitPeriod(day, "month", ctx.zone),
+            clause,
+            "month",
+            true,
+            [`the same month ${counted}`]
+          );
+        if (unit === "quarter" || unit === "qtr") {
+          const quarter = Math.ceil(day.month / 3);
+          const first = { year: day.year, month: quarter * 3 - 2, day: 1 };
+          const last = {
+            year: day.year,
+            month: quarter * 3,
+            day: lastOfMonth(day.year, quarter * 3)
+          };
+          return period(
+            wholeDays(first, last, ctx.zone),
+            clause,
+            "month",
+            true,
+            [`quarter ${quarter} of ${day.year}, its three calendar months`]
+          );
+        }
+        return period(wholeDays(day, day, ctx.zone), clause, "day", true, [
+          `the same day ${counted}`
+        ]);
+      }
+    }
+  ];
+}
+
 const RULES: readonly Rule[] = [
+  ...yearBackRules(),
   {
     pattern: g(
       `${B}(?:on\\s+)?(?:the\\s+)?(?<wd>${WD})\\s+of\\s+the\\s+week\\s+(?:that\\s+is\\s+)?(?<n>${COUNT_WORD})\\s+weeks?\\s+(?<dir>from\\s+(?:now|today)|ahead|hence|later|ago|back|earlier)${E}`
