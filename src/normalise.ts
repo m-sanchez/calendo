@@ -94,7 +94,7 @@ const MONTH_SHORT = "jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec";
 const MONTH_WORDS = `${MONTH_NAMES}|${MONTH_SHORT}`;
 const GLUE_MONTH = `(?:${MONTH_WORDS})`;
 const YEAR_GLUED_RE = regExp(
-  `(?<![\\w/.:])(?<!\\p{L}[-_])(?:(?<year>(?:19|20)\\d{2})(?<join>[-/.]?)(?<month>${GLUE_MONTH})(?:\\k<join>(?<day>\\d{1,2})(?:st|nd|rd|th)?)?|(?<first>${GLUE_MONTH})[-/.](?<then>(?:19|20)\\d{2})(?![-/.]\\d))(?![a-z\\d])`,
+  `(?<![\\w/.:])(?<!\\p{L}[-_])(?:(?<year>(?:19|20)\\d{2})(?<join>[-/.]?)(?<month>${GLUE_MONTH})(?:\\k<join>(?<day>\\d{1,2})(?:st|nd|rd|th)?)?|(?<first>${GLUE_MONTH})[-/.](?<then>(?:19|20)\\d{2})(?![-/.]\\d)|(?<named>${GLUE_MONTH})(?<cut>[-/.])(?<date>\\d{1,2})\\k<cut>(?<full>(?:19|20)\\d{2})|(?<lead>\\d{1,2})(?<mark>[/.])(?<inner>${GLUE_MONTH})\\k<mark>(?<tail>(?:19|20)\\d{2}))(?![a-z\\d])`,
   "i"
 );
 const UNIT =
@@ -248,6 +248,13 @@ const YEAR_FORMS: readonly (readonly [RegExp, string])[] = [
       "i"
     ),
     "since the $1 of "
+  ],
+  [
+    regExp(
+      `(?<!\\b(?:\\d{1,4}(?:st|nd|rd|th)?|${NUMBER_WORD}|${ORDINAL_WORD})[\\s,-]+)(?<!\\b(?:last|this|next|in|during)\\s+)\\b(?:(?:in|during)\\s+)?((?:(?:last|this|next)\\s+)?(?:${MONTH_WORDS})\\.?(?:\\s+(?:of\\s+)?(?:last|this|next)\\s+year|,?\\s+(?:19|20)\\d{2})?)\\s*,\\s*(?:on\\s+)?its\\s+(first|second|third|fourth|fifth|last|final|penultimate|1st|2nd|3rd|4th|5th)\\s+(${WD}\\w*)\\b`,
+      "i"
+    ),
+    "on the $2 $3 of $1"
   ]
 ];
 
@@ -693,6 +700,11 @@ export function correctDateWords(
   namedDays: (source: Rewritten) => Rewritten = (same) => same
 ): Rewritten {
   source = listedReadings(source, corrections);
+  source = rewrite(
+    source,
+    RESTATED_MONTH_RE,
+    (match) => `${match[1]} ${match[2]}`
+  );
   let respoken = soundAlikes(joinSplitWords(source, corrections), corrections);
   for (const pattern of [SAID_AGAIN, SAID_AGAIN_AGO])
     respoken = rewrite(respoken, pattern, (match) => {
@@ -898,7 +910,11 @@ export function normaliseDateWords(source: Rewritten): Rewritten {
       `${match[1]} ${match[2]} ${/^h/i.test(match[3]) ? "hours" : "minutes"}`
   );
   result = rewrite(result, YEAR_GLUED_RE, (match) => {
-    const { year, month, day, first, then } = match.groups ?? {};
+    const { year, month, day, first, then, named, date, full } =
+      match.groups ?? {};
+    const { lead, inner, tail } = match.groups ?? {};
+    if (named) return `${date} ${named} ${full}`;
+    if (lead) return `${lead} ${inner} ${tail}`;
     return year
       ? `${day ? `${day} ` : ""}${month} ${year}`
       : `${first} ${then}`;
@@ -1164,6 +1180,11 @@ const CLOCK_WORDS = regExp(
 const SPOKEN_CLOCK = `(?:(?:(?:zero|oh)\\s+)?${HOUR_NAME}\\s+hundred(?:\\s+hours)?|(?:${HOUR}|\\d{1,2}(?:[:.]\\d{2})?)(?:\\s+(?:oh\\s+)?(?:twenty|thirty|forty|fifty|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|ten|five)(?:[\\s-](?:one|two|three|four|five|six|seven|eight|nine))?)?(?:\\s*[ap]\\.?m\\.?)?)`;
 const SAID_AGAIN = regExp(
   `(?<=\\b(?:at|from|to|until|till|by)\\s+)(?<old>${SPOKEN_CLOCK}),?\\s+(?:no\\s+wait|wait|sorry|no|i\\s+mean|i\\s+meant|rather|actually|make\\s+that|scratch\\s+that|correction),?\\s+(?=(?<new>${SPOKEN_CLOCK})(?![\\w]))`,
+  "i"
+);
+/** "Last April, the one last year" names April of last year. */
+const RESTATED_MONTH_RE = regExp(
+  `\\b(?:last|this|next)\\s+(${MONTH_NAMES}),?\\s+(?:the\\s+one|that\\s+is|i\\.e\\.?|meaning(?:\\s+the\\s+one)?)\\s+(?:in\\s+)?((?:last|this|next)\\s+year|(?:19|20)\\d{2})\\b`,
   "i"
 );
 const CORRECTION_WORD =

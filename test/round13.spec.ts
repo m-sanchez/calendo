@@ -2341,3 +2341,74 @@ describe("A window at an anchor reads as that window", () => {
     }
   });
 });
+
+describe("Date parts split across the sentence read as one date", () => {
+  it("reads a month name between slashes, dots or hyphens with its day and year", () => {
+    for (const at of CLOCKS) {
+      const day = span("2024-10-07", "2024-10-08", "day");
+      const cases: readonly (readonly [string, string])[] = [
+        ["calls on Oct/7/2024", day],
+        ["texts Oct/7/2024", day],
+        ["calls on Oct-7-2024", day],
+        ["calls on 7/Oct/2024", day],
+        ["calls on October/7/2024", day],
+        ["calls on 7.Oct.2024", day],
+        ["copy logs/Oct/7/2024.txt", "none"]
+      ];
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+
+  it("reads a month said again with its year and a weekday of it named after a comma", () => {
+    for (const at of CLOCKS) {
+      const cases: readonly (readonly [string, string])[] = [
+        [
+          "calls last April, the one last year, on its final Saturday",
+          span("2025-04-26", "2025-04-27", "day")
+        ],
+        [
+          "calls in April last year, on its final Saturday",
+          span("2025-04-26", "2025-04-27", "day")
+        ],
+        [
+          "calls last April, the one in 2025",
+          span("2025-04-01", "2025-05-01", "month")
+        ],
+        [
+          "calls last April, on its final Saturday",
+          span("2026-04-25", "2026-04-26", "day")
+        ],
+        [
+          "calls in May 2025, on its first Monday",
+          span("2025-05-05", "2025-05-06", "day")
+        ],
+        [
+          "calls in March 2025, its 3rd Thu",
+          span("2025-03-20", "2025-03-21", "day")
+        ],
+        [
+          "calls on April the one last year",
+          span("2025-04-01", "2025-04-02", "day")
+        ]
+      ];
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+
+  it("reads the start of a day to a later clock that night as one range", () => {
+    for (const at of CLOCKS) {
+      const wednesday = lastWeekday(at, 3);
+      const cases: readonly (readonly [string, string])[] = [
+        [
+          "calls from the start of last Wednesday to 11 that night",
+          span(`${wednesday} 00:00`, `${wednesday} 23:00`, "minute")
+        ],
+        [
+          "calls from 9am last Wednesday to 11 that night",
+          span(`${wednesday} 09:00`, `${wednesday} 23:00`, "minute")
+        ]
+      ];
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+});
