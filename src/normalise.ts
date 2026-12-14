@@ -1,5 +1,6 @@
 import {
   FUNCTION_WORD,
+  NUMBER_WORD,
   ORDINAL_THING,
   ORDINAL_WORDS,
   SPOKEN_YEAR,
@@ -382,6 +383,10 @@ const WORDS: readonly (readonly [RegExp, string])[] = [
   ],
   [/\bthe\s+(?:preceding|prior)\s+(month|year|quarter)\b/i, "last $1"],
   [
+    /\b(this|last|next|previous|current)\s+(week|month|quarter|year)['’]s\s+(first|second|third|fourth|fifth|last|final|\d{1,2}(?:st|nd|rd|th))\s+day\b/i,
+    "the $3 day of $1 $2"
+  ],
+  [
     /\b(this|last|next)\s+year['’]s\s+((?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*)\b/i,
     "$2 $1 year"
   ],
@@ -431,6 +436,25 @@ const WORDS: readonly (readonly [RegExp, string])[] = [
   [
     /\bafter\s+((?:\d{1,2}(?:[:.]\d{2}){1,2}(?:\s*[ap]\.?m\.?)?|\d{1,2}\s*[ap]\.?m\.?|noon|midnight)(?![\w:/-]|\.\d)[^,;?!]*?),?\s+(?:and|but)\s+(?:also\s+)?before\s+(?=(?:\d{1,2}(?:[:.]\d{2}){1,2}(?:\s*[ap]\.?m\.?)?|\d{1,2}\s*[ap]\.?m\.?|noon|midnight)(?![\w:/-]|\.\d))/i,
     "from $1 to "
+  ],
+  [
+    /(?<=\bnow\s+)(?:going\s+)?(?:back\s+as\s+far\s+as|as\s+far\s+back\s+as|back\s+to)(?=\s)/i,
+    "back to"
+  ],
+  [
+    /\b(leading|running)\s+up\s+to\s+but\s+(?:not\s+includ(?:ing|e)|excluding|exclusive\s+of)\s+/i,
+    "$1 up to "
+  ],
+  [
+    /\b(?:up\s+to|until|till)\s+but\s+(?:not\s+includ(?:ing|e)|excluding|exclusive\s+of)\s+(?:the\s+(?:start|beginning)\s+of\s+)?(?!(?:\d{1,2}(?:[:.]\d{2}){0,2}\s*(?:[ap]\.?m\.?|h)|\d{1,2}[:.]\d{2}|\d{4}\s*(?:hrs|hours|h)|noon|midnight|now)(?![\w:]))/i,
+    "until the start of "
+  ],
+  [
+    regExp(
+      `\\bcoming(?=\\s+(?:\\d{1,4}|${NUMBER_WORD}|few|couple(?:\\s+of)?)\\s*-?\\s*(?:hours?|hrs?|days?|weeks?|wks?|months?|minutes?|mins?|years?|yrs?|seconds?|secs?|fortnights?|quarters?)\\b)`,
+      "i"
+    ),
+    "next"
   ]
 ];
 

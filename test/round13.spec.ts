@@ -1951,3 +1951,69 @@ describe("That same year or week at a range end is the year or week of its start
     }
   });
 });
+
+describe("A range end said in other words reads as the plain form", () => {
+  it("back as far as, a possessive first day, up to but not including, the coming N", () => {
+    for (const at of CLOCKS) {
+      const today = dayOf(at, 0);
+      const monthStart = moment.tz(at.clock, ZONE).startOf("month");
+      const weekStart = moment
+        .tz(at.clock, ZONE)
+        .startOf("isoWeek")
+        .subtract(7, "days")
+        .format("YYYY-MM-DD");
+      const lastMonthStart = monthStart
+        .clone()
+        .subtract(1, "month")
+        .format("YYYY-MM-DD");
+      const clock = moment.tz(at.clock, ZONE);
+      const rolling = (hours: number): string =>
+        `${clock.clone().toISOString()} ${clock.clone().add(hours, "hours").toISOString()} minute`;
+      const cases: readonly (readonly [string, string])[] = [
+        [
+          "calls from now back as far as the start of the previous calendar week",
+          `${moment.tz(weekStart, ZONE).toISOString()} ${clock.toISOString()} minute`
+        ],
+        [
+          "texts from now as far back as the start of last month",
+          `${moment.tz(lastMonthStart, ZONE).toISOString()} ${clock.toISOString()} minute`
+        ],
+        [
+          "calls from the start of 2019 up to but excluding the start of 2021",
+          `${moment.tz("2019-01-01", ZONE).toISOString()} ${moment.tz("2021-01-01", ZONE).toISOString()} minute`
+        ],
+        [
+          "calls from 2019 up to but not including 2021",
+          `${moment.tz("2019-01-01", ZONE).toISOString()} ${moment.tz("2021-01-01", ZONE).toISOString()} minute`
+        ],
+        [
+          "Which orders shipped during the five days leading up to but not including December 1, 2025?",
+          span("2025-11-26", "2025-12-01", "day")
+        ],
+        ["calls in the coming 72hrs", rolling(72)],
+        ["texts over the coming two weeks", rolling(24 * 14)],
+        ["calls in the coming 3 days", rolling(72)],
+        ["calls in the coming 2 hrs", rolling(2)]
+      ];
+      expect(misread(cases, at)).toEqual([]);
+      if (today !== monthStart.format("YYYY-MM-DD"))
+        expect(
+          shown("calls from this month's first day through yesterday", at)
+        ).toBe(span(monthStart.format("YYYY-MM-DD"), dayOf(at, 0), "day"));
+      expect(shown("calls on last year's final day", at)).toBe(
+        span(`${clock.year() - 1}-12-31`, `${clock.year()}-01-01`, "day")
+      );
+    }
+  });
+
+  it("still asks about a clock after but not including", () => {
+    expect(
+      misread([
+        [
+          "calls from 9am up to but not including 10am yesterday",
+          "ask exclusion"
+        ]
+      ])
+    ).toEqual([]);
+  });
+});
