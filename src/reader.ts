@@ -7181,7 +7181,7 @@ function civilDayIn(
 }
 
 const LEAD_BEFORE_RE =
-  /(?<!\b(?:came|come|comes|coming|went|go|goes|going|gone|got|get|gets|put|been|look|looked|read|ran|run))(?:^|\s)((?:right\s+)?(?:through|thru|until|till|up\s+to|up\s+until|since|as\s+of)\s+(?:and\s+including\s+)?(?:the\s+(?:very\s+)?(?:end|start|beginning|close)\s+of\s+)?)$/i;
+  /(?<!\b(?:came|come|comes|coming|went|go|goes|going|gone|got|get|gets|put|been|look|looked|read|ran|run))(?:^|\s)((?:right\s+)?(?:through|thru|until|till|up\s+to|up\s+until|since|as\s+of|before|prior\s+to)\s+(?:and\s+including\s+)?(?:the\s+(?:very\s+)?(?:end|start|beginning|close)\s+of\s+)?)$/i;
 
 const LEAD_YEAR_RE = regExp(
   `${LEAD_BEFORE_RE.source.replace(/\$$/, "")}((?:19|20)\\d{2})(?![\\w:/.-])`,
@@ -7241,11 +7241,18 @@ function ledReading(
   if (!plain) return undefined;
   const [again, ...more] = scan(`${lead}${plain}`, ctx).found;
   if (again && !more.length && again.start === 0) return again.reading;
-  if (!/^(?:right )?(?:through|thru|until|till|up )/i.test(lead))
+  if (
+    !/^(?:right\s+)?(?:through|thru|until|till|up\s|before\s|prior\s+to\s)/i.test(
+      lead
+    )
+  )
     return undefined;
-  const end = /(?:start|beginning) of $/i.test(lead)
-    ? value.lower
-    : value.upper;
+  const end =
+    /(?:start|beginning)\s+of\s+$/i.test(lead) ||
+    (/^(?:before|prior\s+to)\s/i.test(lead) &&
+      !/(?:end|close)\s+of\s+$/i.test(lead))
+      ? value.lower
+      : value.upper;
   const from = ctx.inView
     ? new Date(ctx.inView.start).toISOString()
     : undefined;

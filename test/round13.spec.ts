@@ -2997,3 +2997,41 @@ describe("Two numbers joined by a dash name the real doubt", () => {
     }
   });
 });
+
+describe("Before a whole year or month asks from when, as until does", () => {
+  it("asks from when about an end with no start", () => {
+    for (const at of CLOCKS) {
+      const cases: readonly (readonly [string, string])[] = [
+        ["calls before 2023", "ask from-when"],
+        ["texts prior to 2023", "ask from-when"],
+        ["calls before May 2023", "ask from-when"],
+        ["calls before last year", "ask from-when"],
+        ["calls before the start of 2023", "ask from-when"]
+      ];
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+
+  it("ends at the start of the period inside a range in view", () => {
+    const wide = {
+      clock: MONDAY.clock,
+      inView: {
+        start: "2019-12-31T23:00:00.000Z",
+        end: "2026-12-07T22:59:59.999Z"
+      }
+    };
+    const cases: readonly (readonly [string, string])[] = [
+      ["calls before 2023", span("2020-01-01", "2023-01-01", "day")],
+      ["calls before May 2023", span("2020-01-01", "2023-05-01", "day")]
+    ];
+    expect(misread(cases, wide)).toEqual([]);
+  });
+
+  it("a period counted back from a year stays as it was", () => {
+    const cases: readonly (readonly [string, string])[] = [
+      ["calls the year before 2023", span("2022-01-01", "2023-01-01", "year")],
+      ["the month before May 2023", span("2023-04-01", "2023-05-01", "month")]
+    ];
+    expect(misread(cases)).toEqual([]);
+  });
+});
