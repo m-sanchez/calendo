@@ -263,7 +263,7 @@ test("asks about a numeric date", () => {
 
 ## Performance
 
-Measured by `npm run check:performance` on a Dell Precision 3590 laptop (Intel Core Ultra 7 155H, 64 GB, Windows 11, Node 24.9), with calendo 0.2.3. Each measure runs in a new process.
+Measured by `npm run check:performance` on a Dell Precision 3590 laptop (Intel Core Ultra 7 155H, 64 GB, Windows 11, Node 24.9), with calendo 0.2.4. Each measure runs in a new process.
 
 | Measure | Result |
 |---|---|
@@ -278,7 +278,7 @@ Every kind of text up to 10,000 characters reads within 100 ms warm on that mach
 
 ## How it compares
 
-**A fresh, independent check.** 1,500 new sentences, written by another AI model in a clean chat that knew nothing about calendo, read once by 0.2.0 with nothing changed for the run: **80.7% right, 1.4% wrong date, 16.9% needless question, 1.1% silent.** The sentences, the answer key, the prompt, the script and a list of the 21 wrong dates are in [benchmarks/fresh-2026-12](benchmarks/fresh-2026-12/). 0.2.1 fixes the 14 of them that were not conventions, as rules with tests of their own, and reads the set 83.8% right with 0.5% wrong dates; 0.2.2 reads it 87.2% right and 0.2.3 87.6% right, each with 0.5% wrong dates and no silent answer. Since the fixes came from it, the set is now a development set and the 0.2.0 run stays the independent result.
+**A fresh, independent check.** 1,500 new sentences, written by another AI model in a clean chat that knew nothing about calendo, read once by 0.2.0 with nothing changed for the run: **80.7% right, 1.4% wrong date, 16.9% needless question, 1.1% silent.** The sentences, the answer key, the prompt, the script and a list of the 21 wrong dates are in [benchmarks/fresh-2026-12](benchmarks/fresh-2026-12/). 0.2.1 fixes the 14 of them that were not conventions, as rules with tests of their own, and reads the set 83.8% right with 0.5% wrong dates; 0.2.2 reads it 87.2% right and 0.2.4 88.2% right, each with 0.5% wrong dates and no silent answer. Since the fixes came from it, the set is now a development set and the 0.2.0 run stays the independent result.
 
 The comparison below uses the older development set. calendo was tuned on it once, so read it as a comparison with the other libraries rather than as calendo's own accuracy.
 
