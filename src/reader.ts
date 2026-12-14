@@ -8680,14 +8680,23 @@ function readOutcome(
       : found.length === 3
         ? foldParts(found, text, ctx)
         : undefined;
+  // A whole year beside a list was meant to give the year its days lack.
+  const yearBeside = found.some(
+    (entry) =>
+      entry.reading.kind === "range" && entry.reading.value.precision === "year"
+  );
   if (found.length > 1 && !joined)
     return clarifyOf(
       quote(found[0].start, found[found.length - 1].end),
       "several-dates",
-      found.map((entry) =>
+      found.flatMap((entry) =>
         entry.reading.kind === "range"
-          ? rangeFromPeriod(entry.reading.value, zone, referenceClock).label
-          : quote(entry.start, entry.end)
+          ? [rangeFromPeriod(entry.reading.value, zone, referenceClock).label]
+          : !yearBeside &&
+              entry.reading.reason === "several-dates" &&
+              entry.reading.choices?.length
+            ? entry.reading.choices
+            : [quote(entry.start, entry.end)]
       )
     );
   const only = joined ?? found[0];

@@ -3081,6 +3081,23 @@ describe("Days joined by & are a list, as with and", () => {
     ).toEqual(["1 December 2026", "3 December 2026"]);
   });
 
+  it("beside another period offers each day and that period, but beside a whole year the year alone", () => {
+    const month = [
+      span("2026-05-04", "2026-05-05", "day"),
+      span("2026-05-10", "2026-05-11", "day"),
+      span("2026-12-01", "2027-01-01", "day")
+    ];
+    expect(
+      offered("calls 4 May & 10 May this month", MONDAY, "several-dates")
+    ).toEqual(month);
+    expect(
+      offered("calls 4 May and 10 May this month", MONDAY, "several-dates")
+    ).toEqual(month);
+    expect(
+      offered("calls 4 & 10 May in 2025", MONDAY, "several-dates")
+    ).toEqual([span("2025-01-01", "2026-01-01", "day")]);
+  });
+
   it("two touching days stay one range", () => {
     for (const at of CLOCKS)
       expect(
