@@ -2,6 +2,56 @@
 
 All notable changes to calendo are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.2.3 - 2026-12-14
+
+### Fixed
+
+Readings found wrong after 0.2.2, each fixed as a rule in RULES.md with generated tests.
+
+A period the text does not mean is no longer returned:
+
+- A word that narrows a period is never dropped. An hour with a hedge ("around 3ish today", "4-ish yesterday", "about 3ish tmrw") asks which hours on that day; a meal, routine or business time with a day ("thurs this wk pre dinner", "EOD Monday") asks which part of the day; a share of a period ("the first part of March 2025", "most of yesterday") asks which part; an organisation's own period ("the third accounting period of 2024", "sprint 14") asks which period instead of reading its year; a condition on an event after a date ("from Monday onward but only while she was roaming") or an event at either end of a range ("from the start of the inquiry until Friday") asks about the event. A when clause about the records or the asker's own request still reads the date.
+- Two periods joined by "and" or "&" are two periods. "During February and April of 2025" offered February 2026 and "Q1 and Q3 2025" Q1 2026, and "the 2nd & 4th of this month" and "1st & 3rd this mth" asked what they meant; each period is now offered with the words the two share, also when those words are short or follow a comma. Only "between" and "from ... to" make a range, touching days stay one, an "and" before a verb that carries one range on is one range ("begin on the first of March last year and carry on right through yesterday"), and beside another period each day is offered with it.
+- A range opened by a start verb runs to its end: "texts begin last Monday and run to Thursday" read the Monday only and is Monday to Thursday, and "calls start at 9am yesterday and stop at 5pm" is 09:00 to 17:00.
+- An end that names only a day or a month is the first such day or month from the start: "from 1 March through to the 9th" ended on 9 November and ends on 9 March, and "starting March 2025 through May" ran to May 2026 and runs to May 2025.
+- "From Tuesday morning at 7 to midnight" ran from 23:53 and runs from 07:00.
+- "3 hours before midnight today" asks whether the start or the end of the day is meant, as "midnight today" does, and "midnight tonight" is the end of today.
+- "At this exact time three days ago" read the whole day and "same time last Tuesday" read nothing; both are the minute of now on that day.
+- A zone spelled out is that zone: "today from 6 to 8 AM Gulf standard time" read as Paris time and is 02:00 to 04:00 UTC. India, Gulf, Arabia, Pacific, Eastern, Central, Mountain, Greenwich, Central and Eastern European, Japan, China, Singapore and Australian Eastern are known: their standard, daylight or summer time is a fixed offset and their time is their zone. One not known is asked about.
+- Written fractions of a second are kept: "10:00:00.250Z through 10:00:00.750Z" was the whole second and is that window. A window counted in seconds ("the last 900 secs", "in the last sixty seconds") has second precision.
+- A number inside a code or a count is no date and gets no question: "SIM 14-06-25-C" read as 14 June 2025, and "card SIM-20250312", "form 07-08", "rows 4-9", "prefix 2025 only", "an altitude above 2025 m", "the address 14/3", "durations 5..15mins", "Is the handset labeled 7pm still active?" and "LOAD 04.05.06.CAP" asked. A year and a month in digits after a record word is that month ("texts 2025/03 please").
+- A misheard number is a number only where a clock or a count goes: "between ate and ten this morning" read as 10:00 and is 08:00 to 10:00, and "the last ate hours" is the last 8 hours, while "calls for yesterday" stays yesterday.
+- A correction reads the corrected part only, after "rather than", "instead of", "no sorry", "sorry I mean", "or rather", "wait", "no make that" or "I said ... but I meant": "four hours ago, no make that six" read four hours ago, "from 2 June through 9 June, wait, through 8 June" asked, and "the last three days up to now rather than the last three calendar days" read the calendar days. What the correction leaves out carries over ("from 3 March through 20 March last year, wait, through 19 March" stays in last year), a vague correction asks about the corrected part and an open one asks between the two.
+- A count back from today is one day or unit: "14d b4 today" asked, "go back exactly one week from today and look at that day" read a whole week, and "4 hrs back" and "2 calendar yrs back" asked; they are that day, that minute and that calendar year.
+- "On the 12th, not sure which month" read the most recent 12th and "on 9 June, I can't remember which year" this year's; both ask.
+
+A clear text is read instead of asked about:
+
+- A range with relative or boundary ends is one range: "after 8pm last Wednesday but before 3am the following day", "from the first day of October last year up to November 1 at 00:00 that same year", "from start of May until end of July last year", "from now back as far as the start of the previous calendar week", "from this month's first day through yesterday", "from the start of 2019 up to but excluding the start of 2021", "in the coming 72hrs", and a clock range said again with its day parts ("Tuesday from eight to four, eight in the morning to four in the afternoon").
+- A clock with its day is that time on that day: "yesterday lunch 13:00-13:45", "at midnight starting 16aug 2024", "from 6 p.m. last Sunday through midnight at the end of that Sunday", "after 19:15 yday until midnight ending yday".
+- A window at an anchor is that window: "a twenty-minute span centred on 3pm last Monday", "3 mins either side of 07:15 UTC yesterday", "midnight UTC at the start of today"; "after end of march 2024" runs from 1 April 2024 on.
+- Date parts split across the sentence are one date: "Oct/7/2024", "after 22:00 yesterday and before 02:00 today", "last April, the one last year, on its final Saturday".
+- Spoken and short forms read as their full form: "the last half hr", "from Tuesday of last week through Friday of that same week", "last completed wknd"; "in terms of" names no school term.
+- An offset from an anchor reads from it: "a month back from yesterday", "over the weekend of last week, Saturday and Sunday", "from the second Monday in March twenty twenty-two through the immediately following Thursday", "from 4 calendar wks ago".
+- Zones and written instants read as written: "UTC−03:00" with a Unicode minus, "yesterday 1500-1545z", "at 11:15 pm UTC-03:00 on 2 June 2025", "starting 2025-07-11T09:10:04+02:00 and ending 2025-07-11T09:11:20+02:00", "from 2025-10-05T06:00:00Z to now".
+- An nth weekday is that day: "3rd thu mar 2025", "the last but one Monday in October 2025", "in June 2024, on the Friday before the last Sunday", "March last year, the third Tuesday".
+- A four-digit hour with hours, or after "at" or a day word, is that clock: "1300 hours yesterday", "at 0930 yesterday", "Calls at 1400 hrs on 9 June".
+
+A question is asked where 0.2.2 said nothing or named another doubt:
+
+- A named period it cannot place asks which one: "payday", "the Michaelmas term", "Trinity term" and school holidays ask named-period. Another name of the Night Journey ("Lailat al-Miraj") reads as that night.
+- A folk time of day asks which hours: "at knocking-off time", "at closing time".
+- A vague period asks which period: "a little further back than that", "at the usual time".
+- A time tied to an event with no date asks which date: "since Lina went offline", "while the spare handset was at the repair shop", "at the final whistle", and "that same week" with nothing before it.
+- A question names the real doubt. An hour past 23 asks whether the date exists ("at twenty five hundred hours", "at 25:17"); recurring hours are asked about with their days ("every weekday 9 to 5", "Mondays 9-11"); an open end asks until when ("10pm to ?? last fri", "from 9am to ..."); two numbers joined by a dash after "on" are a day and a month ("on 9-8" offers 9 August and 8 September), beside a day word they are hours ("8-9 yesterday"), and with no other date both readings are offered ("calls 8-9"); "before 2023" asks from when, as "until 2023" does.
+
+On the fresh set, 0.2.3 reads 87.6% right with 0.5% wrong dates, 11.9% needless questions and no silent answer, where 0.2.2 read 87.2% right, 0.5% wrong dates and 12.3% needless questions. The seven wrong dates left are the conventions 0.2.1 kept.
+
+### Added
+
+- The `fractionalSeconds` convention. `"keep"`, the default, keeps written fractions of a second; `"ask"` asks with the reason `fractional-seconds` when the written times carry fractions, and offers the whole seconds they fall in.
+- The question reasons `until-when`, for a range with a start and no end, and `time-or-date`, for two numbers joined by a dash that may be hours or a date.
+
 ## 0.2.2 - 2026-12-11
 
 ### Fixed
