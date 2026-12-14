@@ -616,7 +616,7 @@ const NAME_OR_DAY_RE = regExp(
 const ROUTINE_AFTER = `(?![\\w-])(?=\\s*(?:$|[,.;:?!)]|(?:on|in|at|of|last|this|next|yesterday|today|tonight|tomorrow|${WD}|${MONTH}|and|or|until|till|to|through|then|with|for|please|pls|did|was|were|when|where|who|which)\\b|\\d))`;
 /** A meal, a routine or a business time narrows the day it is said with. */
 const ROUTINE_TIME_RE = regExp(
-  `\\b(?:(?:at|before|after|during|over|around|by|until|till|from|since|towards?)\\s+|(?:pre|post)[\\s-]?)(?:the\\s+)?(?:(?:${MEAL_WORD}|meal)[\\s-]?(?:times?|hour|break)?|tea(?:[\\s-]?time)?|elevenses|(?:bed|nap)[\\s-]?time|first\\s+light)${ROUTINE_AFTER}|\\b(?:(?:after|before|during)\\s+|(?:pre|post)[\\s-]?)school${ROUTINE_AFTER}|\\b(?:(?:on|during|after|before)\\s+|(?:pre|post)[\\s-]?)(?:the\\s+)?school\\s+run${ROUTINE_AFTER}`,
+  `\\b(?:(?:at|before|after|during|over|around|by|until|till|from|since|towards?)\\s+|(?:pre|post)[\\s-]?)(?:the\\s+)?(?:(?:${MEAL_WORD}|meal)[\\s-]?(?:times?|hour|break)?|tea(?:[\\s-]?time)?|elevenses|(?:bed|nap)[\\s-]?time|first\\s+light|(?:knocking|clocking)[\\s-]off[\\s-]time|(?:quitting|opening|closing)[\\s-]time|(?:going[\\s-])?home[\\s-]time|chucking[\\s-]out[\\s-]time|cock[\\s-]?crow|last\\s+orders)${ROUTINE_AFTER}|\\b(?:(?:after|before|during)\\s+|(?:pre|post)[\\s-]?)school${ROUTINE_AFTER}|\\b(?:(?:on|during|after|before)\\s+|(?:pre|post)[\\s-]?)(?:the\\s+)?school\\s+run${ROUTINE_AFTER}`,
   "i"
 );
 const BUSINESS_TIME =

@@ -2717,3 +2717,32 @@ describe("A named period is asked about by name, never dropped or read as an eve
     expect(misread(cases)).toEqual([]);
   });
 });
+
+describe("A folk time of day is asked about, never dropped", () => {
+  it("asks which hours, with or without a day", () => {
+    for (const at of CLOCKS) {
+      const cases: readonly (readonly [string, string])[] = [
+        ["calls at first light", "ask part-of-day"],
+        ["calls at first light yesterday", "ask part-of-day"],
+        ["calls at knocking-off time", "ask part-of-day"],
+        ["calls at knocking off time on Friday", "ask part-of-day"],
+        ["calls at clocking-off time", "ask part-of-day"],
+        ["calls at teatime", "ask part-of-day"],
+        ["calls around supper", "ask part-of-day"],
+        ["calls at home time", "ask part-of-day"],
+        ["calls around chucking-out time", "ask part-of-day"],
+        ["calls before closing time yesterday", "ask part-of-day"],
+        ["calls at cockcrow", "ask part-of-day"]
+      ];
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+
+  it("a time zone or a closing time with its clock stays as it was", () => {
+    const cases: readonly (readonly [string, string])[] = [
+      ["calls in his home time zone", "none"],
+      ["the shop's closing time is 9pm", "ask unread"]
+    ];
+    expect(misread(cases)).toEqual([]);
+  });
+});
