@@ -339,7 +339,34 @@ const minuteOfDay = (clock: string): number | undefined => {
 
 const SHORT_DAY_BEFORE_CLOCK_RE =
   /\b(mon|tues?|wed|thu(?:rs?)?|fri|sat|sun)\.?(?=\s+(?:\d{1,2}(?:[:.h]\d{2}|\s*[ap]\.?m\b)|noon\b|midnight\b))/i;
+const SAID_POINT = `(?:\\d{4}-\\d{2}-\\d{2}(?:[T\\s]\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d+)?)?(?:\\s?(?:Z|[+-]\\d{2}:?\\d{2}|UTC|GMT))?)?|\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH}(?:,?\\s+\\d{4})?|${MONTH}\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s+\\d{4})?)`;
+const START_ROLE =
+  "(?:for|as)\\s+(?:the\\s+)?(?:start|beginning)(?:\\s+(?:time|date|point))?";
+const END_ROLE = "(?:for|as)\\s+(?:the\\s+)?end(?:\\s+(?:time|date|point))?";
+const ROLE_JOIN = "\\s*[,;]?\\s+(?:and\\s+)?";
+const ROLE_SAID = "(?:\\s+(?:time|date|point))?\\s*(?:is|=|:|at|on)?\\s*";
 const WORDS: readonly (readonly [RegExp, string])[] = [
+  [
+    regExp(
+      `\\b(?:(?:use|take|with)\\s+)?(${SAID_POINT})\\s+${START_ROLE}${ROLE_JOIN}(${SAID_POINT})\\s+${END_ROLE}\\b`,
+      "i"
+    ),
+    "from $1 to $2"
+  ],
+  [
+    regExp(
+      `\\b(?:(?:use|take|with)\\s+)?(${SAID_POINT})\\s+${END_ROLE}${ROLE_JOIN}(${SAID_POINT})\\s+${START_ROLE}\\b`,
+      "i"
+    ),
+    "from $2 to $1"
+  ],
+  [
+    regExp(
+      `\\b(?:the\\s+)?(?:start|beginning)${ROLE_SAID}(${SAID_POINT})${ROLE_JOIN}(?:the\\s+)?end${ROLE_SAID}(${SAID_POINT})(?![\\w:-])`,
+      "i"
+    ),
+    "from $1 to $2"
+  ],
   [
     /\b(noon|midday)(\s*(?:to|until|till|through|-|–)\s*)(one|two|three|four|five|six|seven|eight|nine|ten|eleven|[1-9]|1[01])(?![\w:.]|\s*(?:[ap]\.?m\b|o['’]?clock|hours?|hrs?|minutes?|mins?))/i,
     "$1$2$3 pm"

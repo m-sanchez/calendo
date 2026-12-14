@@ -700,3 +700,149 @@ describe("A range across days reads each end with its own day", () => {
     ).toEqual([]);
   });
 });
+
+describe("A zone said with a range holds for both ends", () => {
+  const offsetOf = (zone: string): number => {
+    const sign = /[-−]/.test(zone) ? -1 : 1;
+    const [hours, minutes = "0"] = (
+      /\d{1,2}(?::?\d{2})?$/.exec(zone)?.[0] ?? "0"
+    ).split(/:|(?<=^\d{2})(?=\d{2}$)/);
+    return /^(?:Z|UTC|GMT|utc|gmt)$/.test(zone.trim())
+      ? 0
+      : sign * (Number(hours) * 60 + Number(minutes));
+  };
+  const inZone = (text: string, zone: string): string =>
+    moment
+      .utc(text, ["YYYY-MM-DD HH:mm:ss", "YYYY-MM-DD HH:mm"], true)
+      .subtract(offsetOf(zone), "minutes")
+      .toISOString();
+  const zoned = (
+    from: string,
+    to: string,
+    zone: string,
+    precision = "minute"
+  ) => `${inZone(from, zone)} ${inZone(to, zone)} ${precision}`;
+
+  it("reads a zone after a written range at both ends, stopping at the end's minute", () => {
+    const zones = ["UTC", "GMT", "utc", "+04:00", "-03:00", "+0545"];
+    const ranges = [
+      ["2024-11-20 21:30", "2024-11-21 03:00"],
+      ["2025-02-28 23:15", "2025-03-01 01:45"],
+      ["2026-06-09 06:00", "2026-06-09 18:30"]
+    ] as const;
+    const forms = [
+      (a: string, b: string, z: string) => `between ${a} and ${b} ${z}`,
+      (a: string, b: string, z: string) => `from ${a} to ${b} ${z}`,
+      (a: string, b: string, z: string) => `${a} - ${b} ${z}`,
+      (a: string, b: string, z: string) => `${a} until ${b} ${z}`,
+      (a: string, b: string, z: string) =>
+        `${a.replace(" ", "T")} to ${b.replace(" ", "T")}${z.startsWith("+") || z.startsWith("-") ? z : ` ${z}`}`
+    ];
+    const cases: [string, string][] = [];
+    zones.forEach((zone, turn) =>
+      ranges.forEach(([from, to], row) => {
+        const form = forms[(turn + row) % forms.length];
+        cases.push([form(from, to, zone), zoned(from, to, zone)]);
+      })
+    );
+    expect(misread(cases)).toEqual([]);
+  });
+
+  it("reads a zone after a clock range on a named day at both ends", () => {
+    expect(
+      misread([
+        [
+          "yesterday 17:10 to 18:00 UTC",
+          zoned("2026-12-06 17:10", "2026-12-06 18:00", "UTC")
+        ],
+        [
+          "from 17:10 to 18:00 UTC yesterday",
+          zoned("2026-12-06 17:10", "2026-12-06 18:00", "UTC")
+        ],
+        [
+          "between 14:00 and 16:00 GMT last Friday",
+          zoned("2026-12-04 14:00", "2026-12-04 16:00", "GMT")
+        ],
+        [
+          "last friday 14:00 until 16:00 utc",
+          zoned("2026-12-04 14:00", "2026-12-04 16:00", "UTC")
+        ],
+        [
+          "from 06:00 UTC on 9 June 2026 to now",
+          `${inZone("2026-06-09 06:00", "UTC")} 2026-12-07T11:00:00.000Z minute`
+        ],
+        [
+          "from 6am UTC on 9 June 2026 until now",
+          `${inZone("2026-06-09 06:00", "UTC")} 2026-12-07T11:00:00.000Z minute`
+        ],
+        [
+          "starting 08:45 UTC last Wednesday, until now",
+          `${inZone("2026-12-02 08:45", "UTC")} 2026-12-07T11:00:00.000Z minute`
+        ]
+      ])
+    ).toEqual([]);
+  });
+
+  it("reads a zone named by place or written as an offset, and asks about a place it does not know", () => {
+    const minuteAt = (text: string, zone: string): string =>
+      `${inZone(text, zone)} ${moment.utc(inZone(text, zone)).add(1, "minute").toISOString()} minute`;
+    expect(
+      misread([
+        [
+          "at 9am Nepal time (UTC+5:45) yesterday",
+          minuteAt("2026-12-06 09:00", "+05:45")
+        ],
+        [
+          "at 9am Nepal time, UTC+5:45, yesterday",
+          minuteAt("2026-12-06 09:00", "+05:45")
+        ],
+        ["at 9am Nepal time yesterday", minuteAt("2026-12-06 09:00", "+05:45")],
+        ["9am Nepal time yesterday", minuteAt("2026-12-06 09:00", "+05:45")],
+        [
+          "at 9am India time (UTC+5:30) yesterday",
+          minuteAt("2026-12-06 09:00", "+05:30")
+        ],
+        ["at 9am UTC+05:45 yesterday", minuteAt("2026-12-06 09:00", "+05:45")],
+        ["at 9am UK time yesterday", minuteAt("2026-12-06 09:00", "UTC")],
+        ["at 14:00 (UTC-3) on 2 June", minuteAt("2026-06-02 14:00", "-03:00")],
+        ["at 9am Martian time yesterday", "ask time-zone"],
+        ["at 10:30 Atlantis time on Friday", "ask time-zone"],
+        ["calls at 3pm Gondor Standard Time last Friday", "ask time-zone"]
+      ])
+    ).toEqual([]);
+  });
+
+  it("reads instants said for the start and the end in either order", () => {
+    const start = "2026-05-02 08:01:05";
+    const end = "2026-05-02 08:03:40";
+    const exact = `${inZone(start, "Z")} ${moment.utc(inZone(end, "Z")).add(1, "second").toISOString()} second`;
+    const iso = (text: string): string => `${text.replace(" ", "T")}Z`;
+    expect(
+      misread([
+        [`Use ${iso(start)} for the start and ${iso(end)} for the end`, exact],
+        [`use ${iso(start)} as the start and ${iso(end)} as the end`, exact],
+        [`with ${iso(end)} as the end and ${iso(start)} as the start`, exact],
+        [`${iso(start)} for the start, ${iso(end)} for the end`, exact],
+        [`start: ${iso(start)}, end: ${iso(end)}`, exact],
+        [`start ${iso(start)}, end ${iso(end)}`, exact],
+        [
+          `the start time is ${iso(start)} and the end time is ${iso(end)}`,
+          exact
+        ],
+        [`starting at ${iso(start)} and ending at ${iso(end)}`, exact],
+        [
+          "with 3 May 2025 as the start date and 9 May 2025 as the end date",
+          span("2025-05-03", "2025-05-10", "day")
+        ],
+        [
+          "start date 3 May 2025, end date 9 May 2025",
+          span("2025-05-03", "2025-05-10", "day")
+        ],
+        [
+          "use March 3 for the start and March 9 for the end",
+          span("2026-03-03", "2026-03-10", "day")
+        ]
+      ])
+    ).toEqual([]);
+  });
+});

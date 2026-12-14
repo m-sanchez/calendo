@@ -239,8 +239,8 @@ const CLOCK = `(?:(?:${COLON_CLOCK}|${DOT_CLOCK})(?:${ZONE})?)`;
 const CLOCK_START = `(?:${CLOCK}|\\d{1,2}(?=\\s*(?:-|–|to|until|and)\\s*\\d{1,2}\\s*[ap]\\.?m))`;
 const BARE_HOUR = "\\d{1,2}(?:\\s*o['’]?clock)?(?![\\d:h.]|\\s*[ap]\\.?m)";
 const INSTANT =
-  "\\d{4}-\\d{2}-\\d{2}[T\\s]\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d+)?)?(?:Z|[+-]\\d{2}:?\\d{2}|\\s?(?:UTC|GMT))?";
-const INSTANT_ZONE_RE = /(?:Z|[+-]\d{2}:?\d{2}|\s?(?:UTC|GMT))$/i;
+  "\\d{4}-\\d{2}-\\d{2}[T\\s]\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d+)?)?(?:Z|\\s?[+-]\\d{2}:?\\d{2}(?![\\d-])|\\s?(?:UTC|GMT))?";
+const INSTANT_ZONE_RE = /(?:Z|\s?[+-]\d{2}:?\d{2}|\s?(?:UTC|GMT))$/i;
 const TO = "\\s*(?:to|until|till|through|up\\s+to|and|&|-|–|\\.\\.)\\s*";
 const COUNT = `(\\d{1,4}|${NUMBER_WORD})`;
 const B = "(?<![\\w/.:-])";
@@ -1568,6 +1568,8 @@ const SPELLED_ZONES: Readonly<
   "eastern european": ["Europe/Athens", 120, 180],
   "western european": ["Europe/Lisbon", 0, 60],
   british: ["Europe/London", 0, 60],
+  uk: ["Europe/London", 0, 60],
+  nepal: ["Asia/Kathmandu", 345, 345],
   japan: ["Asia/Tokyo", 540, 540],
   japanese: ["Asia/Tokyo", 540, 540],
   china: ["Asia/Shanghai", 480, 480],
@@ -1591,6 +1593,9 @@ const CLOCK_SAID_RE =
 /** "9am Australian Central standard time": a zone named but not known is asked about. */
 const UNKNOWN_ZONE_RE =
   /(?<=(?:\d|[ap]\.?m\.?|\bnoon|\bmidnight)\s+)(?:(?!(?:in|at|on|during|the|a|an|and|or|to|from)\b)\p{L}+\s+){1,2}(?:standard|daylight)\s+time\b/iu;
+/** "9am Nepal time": a place named before "time" but not known, with no offset. */
+const UNKNOWN_PLACE_TIME_RE =
+  /(?<=(?:\d|[ap]\.?m\.?|\b[Nn]oon|\b[Mm]idnight)\s+)(?:\p{Lu}[\p{L}\x27\u2019-]*\s+){1,2}time\b(?!\s*[,(]?\s*(?:UTC|GMT)?\s*[+\-\u2212]\s*\d)/u;
 
 /** A zone said by name is written in the form the clock reader takes. */
 function namedZones(source: Rewritten): Rewritten {
@@ -2184,7 +2189,7 @@ const writtenStep = (at: WrittenInstant, fine = false): number =>
 
 function readInstant(raw: string): WrittenInstant | undefined {
   const match =
-    /^(\d{4})-(\d{2})-(\d{2})[T\s](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}:?\d{2}|\s?(?:UTC|GMT))?$/i.exec(
+    /^(\d{4})-(\d{2})-(\d{2})[T\s](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?\s?(Z|[+-]\d{2}:?\d{2}|(?:UTC|GMT))?$/i.exec(
       raw.trim()
     );
   if (!match) return undefined;
@@ -2208,7 +2213,7 @@ function readInstant(raw: string): WrittenInstant | undefined {
   const offset =
     zone === undefined
       ? undefined
-      : /^(?:Z|\s?(?:UTC|GMT))$/i.test(zone)
+      : /^(?:Z|UTC|GMT)$/i.test(zone)
         ? 0
         : (zone.startsWith("-") ? -1 : 1) *
           (Number(zone.slice(1, 3)) * 60 + Number(zone.slice(-2)));
@@ -5719,10 +5724,13 @@ const RULES: readonly Rule[] = [
       `${B}(?:${RANGE_OPENER}\\s+)?(${INSTANT})(?:${TO}|\\s*,?\\s*${CLOSING_AND}\\s+)(${INSTANT})${E}`
     ),
     read: (match, clause, ctx) => {
-      const from = instantIn(match[1], ctx);
+      const zone = INSTANT_ZONE_RE.exec(match[2])?.[0];
+      // A zone said after a clock range holds for both ends of that range.
+      const shared = zone !== undefined && !INSTANT_ZONE_RE.test(match[1]);
+      const from = instantIn(shared ? `${match[1]}${zone}` : match[1], ctx);
       const to = instantIn(match[2], ctx);
       if (!from || !to) return ask("invalid-date");
-      const plain = !to.seconds && !INSTANT_ZONE_RE.test(match[2]);
+      const plain = !to.seconds && (shared || !zone);
       if (plain ? to.instant <= from.instant : to.instant < from.instant)
         return ask("backwards", [`from ${match[2]} to ${match[1]}`]);
       if (plain)
@@ -7606,9 +7614,15 @@ function listedPeriods(
     return undefined;
   const left = span.slice(0, joins[0].index).trim().replace(/,$/, "");
   const right = span.slice(joins[0].index + joins[0][0].length).trim();
+  const [opens, closes] = [
+    /\b(?:start|beginning)\b(?!\s+of\b)/i,
+    /\bend\b(?!\s+of\b)/i
+  ];
   if (
     !left ||
     !right ||
+    (opens.test(left) && closes.test(right)) ||
+    (closes.test(left) && opens.test(right)) ||
     LENGTH_SIDE_RE.test(left) ||
     GOING_ON_RE.test(right) ||
     left.toLowerCase() === right.toLowerCase()
@@ -8578,7 +8592,9 @@ function readOutcome(
       "part-of-period"
     );
   const zoneChoice =
-    ZONE_CHOICE_RE.exec(named.text) ?? UNKNOWN_ZONE_RE.exec(named.text);
+    ZONE_CHOICE_RE.exec(named.text) ??
+    UNKNOWN_ZONE_RE.exec(named.text) ??
+    UNKNOWN_PLACE_TIME_RE.exec(named.text);
   if (zoneChoice)
     return clarifyOf(
       typedSpan(
