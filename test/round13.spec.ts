@@ -2672,3 +2672,48 @@ describe("Nth weekday forms read as that weekday of the month", () => {
     }
   });
 });
+
+describe("A named period is asked about by name, never dropped or read as an event", () => {
+  it("asks which dates a named period means", () => {
+    for (const at of CLOCKS) {
+      const cases: readonly (readonly [string, string])[] = [
+        ["calls on payday", "ask named-period"],
+        ["any calls around payday?", "ask named-period"],
+        ["calls the day before payday", "ask named-period"],
+        ["calls on payday last month", "ask named-period"],
+        ["calls since payday", "ask named-period"],
+        ["texts during the Michaelmas term", "ask named-period"],
+        ["calls in Trinity term", "ask named-period"],
+        ["calls during Hilary term", "ask named-period"],
+        ["calls during the summer term", "ask named-period"],
+        ["texts during the school term", "ask named-period"],
+        ["calls during the school holidays last year", "ask named-period"],
+        ["calls the day before Christmas", "ask named-period"]
+      ];
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+
+  it("reads another name of a religious night as that night", () => {
+    for (const at of CLOCKS)
+      for (const text of [
+        "calls on Lailat al-Miraj",
+        "calls on Laylat al-Mi'raj",
+        "texts on Shab-e-Miraj"
+      ]) {
+        expect(shown(text, at)).not.toBe("none");
+        expect(shown(text, at)).toBe(shown("calls on Isra and Miraj", at));
+      }
+  });
+
+  it("a thing named after a period, or an exclusion, stays as it was", () => {
+    const cases: readonly (readonly [string, string])[] = [
+      ["texts about a payday loan", "none"],
+      ["the payday lender called him", "none"],
+      ["texts about payday loans", "none"],
+      ["calls except on payday last month", "ask exclusion"],
+      ["calls compared with the day before", "none"]
+    ];
+    expect(misread(cases)).toEqual([]);
+  });
+});

@@ -599,7 +599,10 @@ export const DEFAULT_NAMED_DAYS: readonly NamedDay[] = [
       "Isra' and Mi'raj",
       "Isra Mi'raj",
       "Al Isra' wal Mi'raj",
-      "Isra wal Mi'raj"
+      "Isra wal Mi'raj",
+      "Lailat al-Mi'raj",
+      "Laylat al-Mi'raj",
+      "Shab-e-Mi'raj"
     ],
     calendar: "islamic-umalqura",
     month: 7,

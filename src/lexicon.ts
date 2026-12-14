@@ -312,7 +312,7 @@ export const TIME_WORDS: ReadonlyMap<string, TimeWordDecision> = new Map([
   ...asked(
     "named-period",
     true,
-    "pay period|pay periods|payroll period|billing cycle|billing cycles|billing period|billing periods|billing month|statement period|pay cycle|school year|school years|academic year|academic years|fiscal year|fiscal years|financial year|financial years|tax year|tax years|school term|school terms|half-term|half-terms|term time|spring break|summer break|winter break|christmas break|easter break|summer holidays|summer holiday|school holidays|school holiday|bank holiday|bank holidays|public holiday|public holidays|national holiday|holidays|hols|vacation|vacations|festive season|holiday season|long weekend|long weekends|annual leave|maternity leave|paternity leave|sick leave"
+    "payday|paydays|pay day|pay days|michaelmas|michaelmas term|hilary term|trinity term|lent term|easter term|summer term|autumn term|spring term|winter term|fall term|pay period|pay periods|payroll period|billing cycle|billing cycles|billing period|billing periods|billing month|statement period|pay cycle|school year|school years|academic year|academic years|fiscal year|fiscal years|financial year|financial years|tax year|tax years|school term|school terms|half-term|half-terms|term time|spring break|summer break|winter break|christmas break|easter break|summer holidays|summer holiday|school holidays|school holiday|bank holiday|bank holidays|public holiday|public holidays|national holiday|holidays|hols|vacation|vacations|festive season|holiday season|long weekend|long weekends|annual leave|maternity leave|paternity leave|sick leave"
   ),
   ...asked(
     "named-period",

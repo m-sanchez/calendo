@@ -490,8 +490,19 @@ function neverPatterns(): RegExp[] {
   ];
 }
 const PERIOD_WORDS = `(?:(?:last|past|previous|next|first|second|third|fourth|final|whole|entire|same|current)\\s+)?(?:(?:\\d+|${NUMBER_WORD})\\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december|days?|weeks?|weekends?|months?|years?|quarters?|half|halves|fortnights?|hours?|hrs?|minutes?|mins?|seconds?|decades?|mornings?|afternoons?|evenings?|nights?|period|dates?|time|start|beginning|middle|end|case|range|window|selected)\\b`;
+/** A period that is asked about by its name alone: "the summer term", "payday". */
+const NAMED_PERIOD_WORD = `(?:${[...TIME_WORDS]
+  .filter(
+    ([, decision]) =>
+      (decision.kind === "named" ||
+        (decision.kind === "ask" && decision.reason === "named-period")) &&
+      decision.alone
+  )
+  .map(([word]) => word.replace(/[\s-]+/g, "[\\s-]+"))
+  .sort((a, b) => b.length - a.length)
+  .join("|")})(?![\\w'’-])`;
 const EVENT_RE = regExp(
-  `\\b(?:after|before|since|until|till|following|prior\\s+to|ahead\\s+of|during)\\s+(?:(?:the|his|her|their|its|this|that|our|my|a|an)\\s+(?!${PERIOD_WORDS})(?:(?:last|first|next|previous|final|same)\\s+)?(?!${FUNCTION_WORD}\\b)[a-z][a-z'’]*|(?:he|she|they|we|i|you)\\s+[a-z]+|it\\s+(?:was|is|went|got|came|had|has|did|does|lost|died|broke|fell|left|rang|[a-z]+ed)\\b)`,
+  `\\b(?:after|before|since|until|till|following|prior\\s+to|ahead\\s+of|during)\\s+(?:(?:the|his|her|their|its|this|that|our|my|a|an)\\s+(?!${PERIOD_WORDS})(?!${NAMED_PERIOD_WORD})(?:(?:last|first|next|previous|final|same)\\s+)?(?!${FUNCTION_WORD}\\b)[a-z][a-z'’]*|(?:he|she|they|we|i|you)\\s+[a-z]+|it\\s+(?:was|is|went|got|came|had|has|did|does|lost|died|broke|fell|left|rang|[a-z]+ed)\\b)`,
   "i"
 );
 const EVENT_WINDOW_RE = regExp(
@@ -526,7 +537,7 @@ const MORE_VAGUE_RE = regExp(
   "i"
 );
 const MORE_EVENT_RE = regExp(
-  `\\bonce\\s+(?:he|she|they|we|i|you)\\s+(?:had\\s+)?[a-z]+(?:ed|got|went|left|came|arrived|landed|ran|met|saw|took|made|did)?\\b|\\b(?:as\\s+soon\\s+as|the\\s+moment|by\\s+the\\s+time|whenever|right\\s+after|soon\\s+after|shortly\\s+after)\\s+(?:he|she|they|we|i|you|it|his|her|their|the\\s+[a-z]+)\\s+[a-z]+|\\bbetween\\s+(?:the|his|her|their)\\s+(?:two|both|three)\\s+[a-z]+s\\b|\\bthe\\s+(?:night|day|morning|evening|week|weekend)\\s+of\\s+(?:the|his|her|their)\\s+(?!(?:\\d|first|last|second|third|fourth|week|month|year|${MONTH})\\b)[a-z]+|\\b(?:the|this|last|next)\\s+(?:school|academic|summer|autumn|spring|winter)\\s+(?:term|semester|holidays?|break)\\b`,
+  `\\bonce\\s+(?:he|she|they|we|i|you)\\s+(?:had\\s+)?[a-z]+(?:ed|got|went|left|came|arrived|landed|ran|met|saw|took|made|did)?\\b|\\b(?:as\\s+soon\\s+as|the\\s+moment|by\\s+the\\s+time|whenever|right\\s+after|soon\\s+after|shortly\\s+after)\\s+(?:he|she|they|we|i|you|it|his|her|their|the\\s+[a-z]+)\\s+[a-z]+|\\bbetween\\s+(?:the|his|her|their)\\s+(?:two|both|three)\\s+[a-z]+s\\b|\\bthe\\s+(?:night|day|morning|evening|week|weekend)\\s+of\\s+(?:the|his|her|their)\\s+(?!(?:\\d|first|last|second|third|fourth|week|month|year|${MONTH})\\b)[a-z]+`,
   "i"
 );
 const EDGE_OF_PERIOD_RE = regExp(
@@ -567,7 +578,7 @@ const ALTERNATIVE_RE = regExp(
 const MORE_EVENTS_RE =
   /\bthe\s+(?:day|night|morning|evening|week|time|moment)\s+(?:he|she|they|we|i|you|it|his|her|their)\b|\bbetween\s+(?:his|her|their|the)\s+[a-z]+\s+and\s+(?:his|her|their|the)\b|\b(?:before|after|at|by|around|until|till)\s+(?:sunrise|sunset|sunup|sundown|dawn|dusk|daybreak|nightfall)\b|\b(?:billing|payment|renewal|due)\s+dates?\b|\bthe\s+one\s+(?:i|we|you)\s+(?:mentioned|said|told\s+you|meant)\b|\bstarting\s+(?:with|from|at)\s+(?:his|her|their)\s+[a-z]+|^(?:(?!\b(?:after|before|from|since)\b).)*\b(?:\d+|a|an|one|two|three|four|five|six|seven|ten)\s+(?:days?|weeks?|months?|hours?)\s+later\b(?!\s+than)/i;
 const MORE_NAMED_RE =
-  /\bFY\s*['’]?\d{2,4}\b|\b(?:fiscal|financial|tax)\s+(?:(?:first|second|third|fourth|1st|2nd|3rd|4th|last|this|next|current|previous)\s+)?(?:q[1-4]|h[12]|years?|yrs?|quarters?|qtrs?|halves|half|months?|weeks?|periods?)\b|\bfiscal\s+(?:year|quarter|half)\b|\b(?:reporting|financial|fiscal|business|tax|academic|school)\s+(?:year|quarter)\b|\b(?:ramadan|eid(?:\s+al[-\s]?(?:fitr|adha))?|hajj|muharram)\b|(?<!\b(?:apart\s+from|aside\s+from|except(?:\s+for)?|excluding|besides|other\s+than|minus|not\s+including|not\s+counting|but\s+not|without|bar|barring|save\s+for|skipping|ignoring|omitting|leaving\s+out)\s+(?:(?:the|any|all)\s+)?)\b(?:(?:bank|public|national|school|half[\s-]term|easter|summer|winter|christmas|xmas|new\s+year)\s+(?:holidays?|break|vacation|recess)|long\s+weekends?|half[\s-]term|(?:summer|winter)\s+solstice|(?:spring|autumn|vernal)\s+equinox|(?:billing|pay|payroll)\s+(?:month|cycle|period|week))\b/i;
+  /\bFY\s*['’]?\d{2,4}\b|\b(?:fiscal|financial|tax)\s+(?:(?:first|second|third|fourth|1st|2nd|3rd|4th|last|this|next|current|previous)\s+)?(?:q[1-4]|h[12]|years?|yrs?|quarters?|qtrs?|halves|half|months?|weeks?|periods?)\b|\bfiscal\s+(?:year|quarter|half)\b|\b(?:reporting|financial|fiscal|business|tax|academic|school)\s+(?:year|quarter)\b|\b(?:ramadan|eid(?:\s+al[-\s]?(?:fitr|adha))?|hajj|muharram)\b|(?<!\b(?:apart\s+from|aside\s+from|except(?:\s+for)?|excluding|besides|other\s+than|minus|not\s+including|not\s+counting|but\s+not|without|bar|barring|save\s+for|skipping|ignoring|omitting|leaving\s+out)\s+(?:(?:on|in|during|at|over)\s+)?(?:(?:the|any|all)\s+)?)\b(?:(?:bank|public|national|school|half[\s-]term|easter|summer|winter|christmas|xmas|new\s+year)\s+(?:holidays?|break|vacation|recess)|(?:school|academic|summer|autumn|spring|winter|fall|michaelmas|hilary|trinity|lent|easter)\s+(?:terms?|semesters?)|long\s+weekends?|half[\s-]term|(?:summer|winter)\s+solstice|(?:spring|autumn|vernal)\s+equinox|(?:billing|pay|payroll)\s+(?:month|cycle|period|week)|pay[\s-]?days?)\b/i;
 const ALTERNATIVE_AMOUNT_RE = regExp(
   `\\b${COUNT_WORD}\\s+or\\s+${COUNT_WORD}\\s+(?:minutes?|hours?|days?|weeks?|months?|years?)\\s+ago\\b|\\b(?:at|around)\\s+(?:\\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\\s+or\\s+(?:\\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\\b|\\b(?:ago|week|month|year|day)\\s*,?\\s+(?:maybe|perhaps|possibly)\\s+(?:\\d{1,2}|two|three|four|five|six)\\b`,
   "i"
@@ -739,7 +750,12 @@ function comparedBaseline(typed: string): boolean {
   if (!baseline || CHAINED_BEFORE_RE.test(typed.slice(0, baseline.index)))
     return false;
   const rest = typed.slice(baseline.index + baseline[0].length);
-  if (TIME_AFTER_RE.test(rest) || startsWithNamedDay(rest)) return false;
+  if (
+    TIME_AFTER_RE.test(rest) ||
+    startsWithNamedDay(rest) ||
+    regExp(`^\\s+(?:the\\s+)?${NAMED_PERIOD_WORD}`, "i").test(rest)
+  )
+    return false;
   const before = baseline.index + baseline[0].search(/\bbefore\b/i);
   return EVENT_RE.exec(typed.slice(before))?.index !== 0;
 }

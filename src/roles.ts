@@ -262,6 +262,9 @@ const THING = `(?:${[
   "agendas?",
   "invoices?",
   "bills?",
+  "loans?",
+  "lenders?",
+  "advances?",
   "receipts?",
   "returns"
 ].join("|")})`;

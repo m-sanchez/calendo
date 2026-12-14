@@ -397,7 +397,7 @@ describe("Every family of the new asks, never silent", () => {
     ["as soon as the shift ended", "event-relative"],
     ["between the two interviews", "event-relative"],
     ["right after he landed", "event-relative"],
-    ["the school term", "event-relative"],
+    ["the school term", "named-period"],
     ["some time last year", "vague-period"],
     ["around then", "vague-period"],
     ["back then", "vague-period"],
