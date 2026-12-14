@@ -2934,3 +2934,66 @@ describe("A range whose end is left open asks until when", () => {
     expect(misread(cases)).toEqual([]);
   });
 });
+
+describe("Two numbers joined by a dash name the real doubt", () => {
+  const labels = (text: string): string[] => {
+    const reading = read(text, MONDAY);
+    return reading?.kind === "question"
+      ? [reading.reason, ...reading.options.map((option) => option.label)]
+      : [shown(text, MONDAY)];
+  };
+
+  it("after on they are a day and a month", () => {
+    for (const at of CLOCKS) {
+      const cases: readonly (readonly [string, string])[] = [
+        ["texts on 9-8", "ask numeric-order"],
+        ["calls on 8-9", "ask numeric-order"],
+        ["texts on 12-05", "ask numeric-order"]
+      ];
+      expect(misread(cases, at)).toEqual([]);
+    }
+    expect(labels("texts on 9-8")).toEqual([
+      "numeric-order",
+      "9 August 2026",
+      "8 September 2026"
+    ]);
+    const cases: readonly (readonly [string, string])[] = [
+      ["calls on 25-8", span("2026-08-25", "2026-08-26", "day")],
+      ["calls on 9-10 May", span("2026-05-09", "2026-05-11", "day")]
+    ];
+    expect(misread(cases)).toEqual([]);
+  });
+
+  it("alone they can be hours or a date, and both are offered", () => {
+    for (const at of CLOCKS) {
+      const cases: readonly (readonly [string, string])[] = [
+        ["calls 8-9", "ask time-or-date"],
+        ["texts 11-12", "ask time-or-date"],
+        ["calls 9-5", "ask time-or-date"]
+      ];
+      expect(misread(cases, at)).toEqual([]);
+    }
+    expect(labels("calls 8-9")).toEqual([
+      "time-or-date",
+      "08:00 to 09:00 on 7 December 2026",
+      "20:00 to 21:00 on 7 December 2026",
+      "8 September 2026",
+      "9 August 2026"
+    ]);
+  });
+
+  it("beside a day word they are hours, and after a count word they are not asked as hours or a date", () => {
+    for (const at of CLOCKS) {
+      const cases: readonly (readonly [string, string])[] = [
+        ["calls 8-9 yesterday", "ask bare-hour"],
+        ["calls yesterday 8-9", "ask bare-hour"],
+        ["any bookings 2moro 8-10??", "ask bare-hour"],
+        ["pages 8-9", "ask unread"],
+        ["the score was 8-9", "ask unread"],
+        ["he made 8-9 calls", "none"],
+        ["on 2-3 phones", "none"]
+      ];
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+});

@@ -178,6 +178,7 @@
             "several-dates",
             "from-when",
             "until-when",
+            "time-or-date",
             "rolling-or-calendar",
             "exclusion",
             "invalid-date",

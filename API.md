@@ -148,6 +148,7 @@ exported.
 Question reasons: `numeric-order`, `weekday-today`, `weekday-mismatch`,
 `next-weekday`, `vague-period`, `part-of-day`, `clock-day`, `bare-hour`,
 `event-relative`, `backwards`, `hijri`, `several-dates`, `from-when`, `until-when`,
+`time-or-date`,
 `rolling-or-calendar`, `exclusion`, `invalid-date`, `unread`, `weekend`,
 `named-period`, `month-week`, `part-of-period`, `alternatives`, `time-zone`,
 `name-or-day`, `country`, `observance`, `fractional-seconds`.
@@ -161,6 +162,9 @@ are the options. Setting the `country` convention reads it instead.
 
 `until-when` asks about a range whose end is left open ("10pm to ?? last fri",
 "from the fifth to, well"): it has a start but no end.
+
+`time-or-date` asks about two numbers joined by a dash with no other date
+("calls 8-9"): they can be hours or a day and a month, and both are offered.
 
 `fractional-seconds` asks when `fractionalSeconds` is `"ask"` and the written
 times carry fractions of a second: the whole seconds they fall in are offered.

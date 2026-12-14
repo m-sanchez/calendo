@@ -112,6 +112,7 @@ export type QuestionReason =
   | "several-dates"
   | "from-when"
   | "until-when"
+  | "time-or-date"
   | "rolling-or-calendar"
   | "exclusion"
   | "invalid-date"
@@ -733,6 +734,11 @@ const MARKED_START = `(?:\\d{1,2}(?:[:.]\\d{2})?\\s*[ap]\\.?m\\.?|\\d{1,2}:\\d{2
 const LED_START = `(?:${MARKED_START}|(?:the\\s+)?(?:\\d{1,2}(?:st|nd|rd|th)|${ORDINAL_WORD})|\\d{1,2}(?:[:.]\\d{2})?|(?:[01]\\d|2[0-3])[0-5]\\d)`;
 const OPEN_END_MARK =
   "(?:\\?{2,}|(?<=[^\\s][ \\t]{1,2})\\?|(?:tbc|tbd|tba|unknown|not\\s+sure|no\\s+idea|dunno|god\\s+knows)(?![\\w'’-])|(?:…|\\.{2,}|,?[ \\t]{0,2}(?:well|um+|uh+|erm?|hmm+|whenever)(?![\\w'’-]))(?=[ \\t]{0,2}[.?!…]*[ \\t]*$))";
+/** "8-9" with no other date can be hours or a day and a month. */
+const TIME_OR_DATE_RE = regExp(
+  `(?<![\\w/.:,-])(?<!\\b(?:pages?|pp|chapters?|sections?|lines?|items?|rows?|columns?|cells?|rooms?|flats?|floors?|levels?|seats?|tables?|grades?|ages?|aged|sizes?|scores?|scored|won|lost|beat|drew|tied|versus|vs|v|odds|ratio|bands?|tiers?|steps?|stages?|phases?|rounds?|games?|sets?|years?|olds?|was|were|is|are|of)\\.?\\s+)(?:0?[1-9]|1[0-2])-(?:0?[1-9]|1[0-2])(?![\\w/.:-])(?!\\s*(?:[ap]\\.?m\\.?|h|hours?|hrs?|mins?|minutes?|secs?|seconds?|o['’]?clock|of|times?|calls?|texts?|messages?|sms|emails?|people|persons?|records?|rows?|items?|numbers?|contacts?|devices?|phones?|sims?|days?|weeks?|months?|years?|nights?|percent|${MONTH})\\b|\\s*%)`,
+  "i"
+);
 /** "10pm to ?? last fri": a range whose end is left open asks until when. */
 const OPEN_END_RE = regExp(
   `(?<![\\w:.])(?:(?:from|since|starting(?:\\s+(?:at|on|from))?)\\s+${LED_START}|${MARKED_START})\\s*(?:to|until|till|til|thru|through|-|–)[ \\t]{0,2}${OPEN_END_MARK}|\\bbetween\\s+${MARKED_START}\\s+and[ \\t]{0,2}${OPEN_END_MARK}`,
@@ -740,6 +746,7 @@ const OPEN_END_RE = regExp(
 );
 const EARLY_ASKS: readonly (readonly [RegExp, QuestionReason])[] = [
   [OPEN_END_RE, "until-when"],
+  [TIME_OR_DATE_RE, "time-or-date"],
   [IMPOSSIBLE_TIME_RE, "invalid-date"],
   [RECURRING_HOURS_RE, "several-dates"],
   [NAME_OR_DAY_RE, "name-or-day"],
@@ -6606,14 +6613,29 @@ function respellDates(source: Rewritten): Respelled {
   return { rewritten, corrections, ...(doubtful ? { doubtful } : {}) };
 }
 
+/** "On 25-8 calls": a pair after "on" that counts down is a date, not a count. */
+const datedPair = (text: string, found: string, at: number): boolean => {
+  const pair = /^(\d{1,2})\s*-\s*(\d{1,2})$/.exec(found);
+  return (
+    !!pair &&
+    Number(pair[1]) > Number(pair[2]) &&
+    /\bon\s+(?:the\s+)?$/i.test(text.slice(0, at))
+  );
+};
+
 function maskNonDates(text: string): string {
   let masked = text;
   for (const pattern of NOT_DATES)
-    masked = masked.replace(pattern, (found) =>
-      !/[a-z]/i.test(found) &&
-      /(?:^|\s)(?:[01]\d|2[0-3])[0-5]\d\s*-\s*(?:[01]\d|2[0-3])[0-5]\d(?:\s|$)|^(?:(?:19|20)\d{2}[-/]\d{1,2}(?:[-/]\d{1,2})?|\d{1,2}[-/]\d{1,2}[-/](?:19|20)\d{2}|(?:19|20)\d{2}-(?:19|20)\d{2})\s|^(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])$|^(?:19|20)\d{2}\s|^\d{4}-\d{2}-\d{2}|^\d{1,2}-\d{1,2}-\d{4}$|^(?:19|20)\d{2}\s*[-–]\s*(?:19|20)\d{2}$/.test(
-        found
-      )
+    masked = masked.replace(pattern, (found: string, ...rest: unknown[]) =>
+      datedPair(
+        masked,
+        found,
+        rest.find((value): value is number => typeof value === "number") ?? 0
+      ) ||
+      (!/[a-z]/i.test(found) &&
+        /(?:^|\s)(?:[01]\d|2[0-3])[0-5]\d\s*-\s*(?:[01]\d|2[0-3])[0-5]\d(?:\s|$)|^(?:(?:19|20)\d{2}[-/]\d{1,2}(?:[-/]\d{1,2})?|\d{1,2}[-/]\d{1,2}[-/](?:19|20)\d{2}|(?:19|20)\d{2}-(?:19|20)\d{2})\s|^(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])$|^(?:19|20)\d{2}\s|^\d{4}-\d{2}-\d{2}|^\d{1,2}-\d{1,2}-\d{4}$|^(?:19|20)\d{2}\s*[-–]\s*(?:19|20)\d{2}$/.test(
+          found
+        ))
         ? found
         : " ".repeat(found.length)
     );
@@ -6691,7 +6713,8 @@ const AFTER_A_DATE: ReadonlySet<RegExp> = new Set([CONDITION_RE]);
 const WITH_NO_DATE: ReadonlySet<RegExp> = new Set([
   UNSAID_PERIOD_RE,
   NAMED_EVENT_RE,
-  WHILE_ELSEWHERE_RE
+  WHILE_ELSEWHERE_RE,
+  TIME_OR_DATE_RE
 ]);
 const EARLY_ASKS_EACH = EARLY_ASKS.map(
   ([pattern, reason]) =>
@@ -8092,6 +8115,29 @@ function earlyChoices(
       : -((weekdayOf(ctx.today) - index + 7) % 7 || 7);
     return [weekdayText(shiftDays(ctx.today, step))];
   }
+  if (reason === "time-or-date") {
+    const pair = /(\d{1,2})-(\d{1,2})/.exec(span);
+    if (!pair) return undefined;
+    const [first, second] = [Number(pair[1]), Number(pair[2])];
+    const days = [
+      { month: second, day: first },
+      { month: first, day: second }
+    ]
+      .filter((_entry, index) => index === 0 || first !== second)
+      .map(({ month, day }) => ({
+        month,
+        day,
+        year: notAfterToday(ctx.today, month, day)
+          ? ctx.today.year
+          : ctx.today.year - 1
+      }))
+      .filter(validDay)
+      .map(dayText);
+    return [
+      ...bareHourChoices([first, second], ` on ${dayText(ctx.today)}`),
+      ...days
+    ];
+  }
   if (reason === "rolling-or-calendar") {
     const share = /\b(quarter|half)\b/i.exec(span)?.[1].toLowerCase();
     return share
@@ -8881,6 +8927,10 @@ export function questionText(
       return `${span} names separate periods (${choices || "more than one"}), and one reading covers one period, never the days between. Ask about each period on its own.`;
     case "from-when":
       return `${span} gives an end but no usable start, because the range in view does not start before it. From when do you mean?`;
+    case "time-or-date":
+      return choices
+        ? `${span} can be hours or a date: ${choices}. Which do you mean?`
+        : `${span} can be hours or a date. Which do you mean? ${example.dates}`;
     case "until-when":
       return `${span} gives a start but no end. Until when do you mean? ${example.dates}`;
     case "rolling-or-calendar":

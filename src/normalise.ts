@@ -1021,6 +1021,31 @@ export function normaliseDateWords(source: Rewritten): Rewritten {
   result = rewrite(
     result,
     regExp(
+      `(?<=\\b(?:${WEEKDAY_WORD}|today|yesterday|tomorrow|tonight)\\s+)(1[0-2]|0?[1-9])-(1[0-2]|0?[1-9])(?![\\w/.:-])(?!\\s*(?:[ap]\\.?m|h|hours?|hrs?|mins?|minutes?|calls?|texts?|messages?|times?|people|of|${GLUE_MONTH})\\b)|(?<![\\w/.:,-])(1[0-2]|0?[1-9])-(1[0-2]|0?[1-9])(?=\\s+(?:on\\s+)?(?:${WEEKDAY_WORD}|today|yesterday|tomorrow|tonight|last\\s+night)\\b)`,
+      "i"
+    ),
+    (match) => `from ${match[1] ?? match[3]} to ${match[2] ?? match[4]}`
+  );
+  result = rewrite(
+    result,
+    regExp(
+      `(?<=\\bon\\s+(?:the\\s+)?)(\\d{1,2})-(\\d{1,2})(?![\\d/.:-])(?!\\s*(?:st|nd|rd|th|[ap]\\.?m|h|hours?|hrs?|mins?|minutes?|o['’]?clock|of|${GLUE_MONTH})\\b)`,
+      "i"
+    ),
+    (match) => {
+      const [first, second] = [Number(match[1]), Number(match[2])];
+      return first >= 1 &&
+        second >= 1 &&
+        first <= 31 &&
+        second <= 31 &&
+        (first <= 12 || second <= 12)
+        ? `${match[1]}/${match[2]}`
+        : undefined;
+    }
+  );
+  result = rewrite(
+    result,
+    regExp(
       `(?<=\\b(?:at|from|to|until|till|by|since|before|after|between|and|around|about|${WEEKDAY_WORD}|today|yesterday|tomorrow|tonight|night)\\s+)([01]\\d|2[0-3])([0-5]\\d)(?:\\s*(?:hours|hrs?|h)\\b|(?<=\\bat\\s+\\d{4})(?=\\s+(?:on\\s+)?(?:${WEEKDAY_WORD}|today|yesterday|tomorrow|tonight|(?:last|this|next)\\s+(?:${WEEKDAY_WORD}|night))\\b))`,
       "i"
     ),

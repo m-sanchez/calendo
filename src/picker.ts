@@ -112,7 +112,7 @@ export function optionsFor(asked: Asked, read: Read): ExactPeriod[] {
   const periods: ExactPeriod[] = [];
   for (const choice of asked.choices ?? []) {
     const said =
-      asked.reason === "bare-hour"
+      asked.reason === "bare-hour" || asked.reason === "time-or-date"
         ? choice.replace(
             /\b(1[0-2]):(\d{2})\b/g,
             (_hour, hour: string, minute: string) =>
