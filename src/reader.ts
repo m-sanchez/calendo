@@ -208,7 +208,7 @@ const EDGE_DAY = `(?:the\\s+)?(?:first|1st|last|final|second[\\s-]to[\\s-]last)\
 const UNIT_EDGE = `(?:the\\s+)?(?:start|beginning|end)\\s+of\\s+(?:(?:the\\s+)?(?:(?:last|this|next|previous|current)\\s+)?(?:week|month|quarter|year)|(?:last|this)\\s+${WD}|${DMY}|${MDY})`;
 const WEEK_WD = `(?:the\\s+)?${WD}\\s+(?:of\\s+)?(?:the\\s+)?(?:(?:last|this|next|previous)\\s+week|week\\s+before\\s+last|${COUNT_WORD}\\s+weeks?\\s+ago)|(?:(?:last|this|next|previous)\\s+week|${COUNT_WORD}\\s+weeks?\\s+ago),?\\s+(?:on\\s+)?(?:the\\s+)?${WD}|${WD}\\s+before\\s+last|(?:the\\s+)?${WD},?\\s+(?:of\\s+|in\\s+)?(?:(?:that|the)\\s+same|that)\\s+week`;
 const WEEKDAY_DAY = `(?:(?:last|this|next|coming|previous)\\s+${WD}|(?<=\\b(?:on|since|until|till|from|to|by|before|after|starting|through|and)\\s+)${WD}|${WD_LONG})(?![\\w]|\\.\\w)(?!\\s*,?\\s*(?:the\\s+)?\\d{1,2}(?:st|nd|rd|th)?(?:\\s+(?:of\\s+)?${MONTH}|[/.-]\\d(?!\\d?(?::\\d{2})?\\s*[ap]\\.?m\\b)))`;
-const YEAR_REL_DAY = `(?:${ORD}(?:\\s+of)?[\\s-]+${MONTH}|${MONTH}\\s*(?:the\\s+)?${ORD}|(?:the\\s+)?(?:first|1st|last|final)\\s+day\\s+of\\s+${MONTH})(?![\\s,]*\\d{4}),?\\s+(?:of\\s+|in\\s+)?(?:(?:last|this|next)\\s+year|${COUNT_WORD}\\s+years?\\s+ago|the\\s+year\\s+before\\s+last|(?:that|the)\\s+same\\s+year|that\\s+year)`;
+const YEAR_REL_DAY = `(?:(?:${ORD}(?:\\s+of)?[\\s-]+${MONTH}|${MONTH}\\s*(?:the\\s+)?${ORD}|(?:the\\s+)?(?:first|1st|last|final)\\s+day\\s+of\\s+${MONTH})(?![\\s,]*\\d{4}),?\\s+(?:of\\s+|in\\s+)?(?:(?:last|this|next)\\s+year|${COUNT_WORD}\\s+years?\\s+ago|the\\s+year\\s+before\\s+last|(?:that|the)\\s+same\\s+year|that\\s+year)|(?:${ORD}(?:\\s+of)?[\\s-]+${MONTH}|${MONTH}\\s*(?:the\\s+)?${ORD}|(?:the\\s+)?(?:(?:first|1st|last|final)\\s+day\\s+of|end\\s+of)\\s+${MONTH}),?\\s+(?:the\\s+following\\s+year|the\\s+next\\s+year|the\\s+year\\s+after))`;
 const BASE_DAY = `(?:${YEAR_REL_DAY}|${REL_MONTH_DAY}|${NTH_WD}|${EDGE_DAY}|${UNIT_EDGE}|${WEEK_WD}|${MONTH_END}|${DMY}|${MDY}|${ISO_DAY}|${NUMERIC}|${NUMERIC_NO_YEAR}|${RELATIVE_DAY}|${MONTH_DAY_ALONE}|${WEEKDAY_DAY})`;
 const ANCHOR_DAY = `(?:${BASE_DAY}|(?:the\\s+)?date\\s+${COUNT_WORD}\\s+(?:days?|weeks?|months?|years?)\\s+ago|(?:the\\s+)?(?:start|beginning|end)\\s+of\\s+(?:the\\s+)?(?:this|last|next|previous)\\s+(?:week|month|quarter|year))`;
 const OFFSET_DAY = `(?:(?:the\\s+)?(?:(?:first|next)\\s+)?(?:day|${WD})|(?:the\\s+day\\s+)?(?:exactly\\s+)?${COUNT_WORD}\\s+(?:days?|weeks?))\\s+(?:(?:immediately|right|directly|exactly)\\s+)?(?:before|after|following|preceding|prior\\s+to)\\s+(?:the\\s+)?${ANCHOR_DAY}`;
@@ -429,7 +429,7 @@ function neverPatterns(): RegExp[] {
       "gi"
     ),
     regExp(
-      `\\b(?<!:\\d{0,2})(?:[2-9]|\\d{2,}|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|sixty|ninety)[\\s-](?:second|minute|hour|day|week|month|year)\\s+(?!(?:ago|back|before|after|from|later|earlier|prior|hence|todate|span|window|period|block|interval|stretch|slot|slice|chunk|range|gap|and|or|to|of|in|on|at|the|ending|starting|beginning|up|until|till|last|this|next|since|during|within|over|for|is|was|that|which|either|centred|centered|immediately|right|leading)\\b)(?!(?:[a-z][a-z-]*\\s+){0,2}${LASTING_THING}\\s+(?:${SPAN_EDGE}\\b|${SPAN_JOIN}))[a-z]+`,
+      `\\b(?<!:\\d{0,2})(?:[2-9]|\\d{2,}|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|sixty|ninety)[\\s-](?:second|minute|hour|day|week|month|year)\\s+(?!(?:ago|back|before|after|from|later|earlier|prior|hence|todate|span|window|period|block|interval|stretch|slot|slice|chunk|range|gap|and|or|to|of|in|on|at|the|ending|starting|beginning|up|until|till|last|this|next|since|during|within|over|for|is|was|that|which|either|centred|centered|immediately|right|leading)\\b)(?!(?:[a-z][a-z-]*\\s+){0,2}(?:${LASTING_THING}|month)\\s+(?:${SPAN_EDGE}\\b|${SPAN_JOIN}))[a-z]+`,
       "gi"
     ),
     /\bgood\s+(?:morning|afternoon|evening|night|day)\b/gi,
@@ -1731,26 +1731,36 @@ function composedDay(
   const offset = offsetDay(text, ctx);
   if (offset) return offset;
   const inYear = regExp(
-    `^(.+?),? (?:of |in )?(?:(last|this|next) year|(${COUNT_WORD}) years? ago|the year before last|((?:that|the) same year|that year))$`,
+    `^(.+?),? (?:of |in )?(?:(last|this|next) year|(${COUNT_WORD}) years? ago|the year before last|((?:that|the) same year|that year)|(the following year|the next year|the year after))$`,
     "i"
   ).exec(text);
   if (
     inYear &&
     regExp(
-      `^(?:${DMY}|${MDY}|(?:the )?(?:first|1st|last|final) day of ${MONTH})$`,
+      `^(?:${DMY}|${MDY}|(?:the )?(?:(?:first|1st|last|final) day of|end of) ${MONTH})$`,
       "i"
     ).test(inYear[1])
   ) {
-    if (inYear[4] && !ctx.after) return ask("event-relative");
-    const inner = readDay(inYear[1], ctx);
+    if ((inYear[4] || inYear[5]) && !ctx.after) return ask("event-relative");
+    const lastDay = regExp(
+      `^(?:the )?(?:(?:last|final) day of|end of) (${MONTH})$`,
+      "i"
+    ).exec(inYear[1]);
+    const inner = lastDay
+      ? dayOf({ year: today.year, month: monthIndex(lastDay[1]), day: 1 }, "")
+      : readDay(inYear[1], ctx);
     if (!isDay(inner)) return inner;
     const year =
-      ctx.after && inYear[4]
-        ? ctx.after.year
-        : inYear[2]
-          ? today.year + (WEEK_OFFSETS[inYear[2].toLowerCase()] ?? 0)
-          : today.year - (inYear[3] ? numberOf(inYear[3]) : 2);
-    const civil = { ...inner.civil, year };
+      ctx.after && inYear[5]
+        ? ctx.after.year + 1
+        : ctx.after && inYear[4]
+          ? ctx.after.year
+          : inYear[2]
+            ? today.year + (WEEK_OFFSETS[inYear[2].toLowerCase()] ?? 0)
+            : today.year - (inYear[3] ? numberOf(inYear[3]) : 2);
+    const civil = lastDay
+      ? { ...inner.civil, year, day: lastOfMonth(year, inner.civil.month) }
+      : { ...inner.civil, year };
     return validDay(civil)
       ? dayOf(civil, `${dayText(civil)}`)
       : ask("invalid-date");
@@ -2396,6 +2406,9 @@ function sharedMonthRange(
   );
 }
 
+const FOLLOWING_YEAR_RE =
+  /\b(?:the\s+(?:following|next)\s+year|the\s+year\s+after)\b/i;
+
 function twoDays(
   firstRaw: string,
   lastRaw: string,
@@ -2411,9 +2424,8 @@ function twoDays(
   const last = readDay(
     lastRaw,
     isDay(first) &&
-      first.inferred === undefined &&
-      !first.rule &&
-      !first.relative
+      ((first.inferred === undefined && !first.rule && !first.relative) ||
+        FOLLOWING_YEAR_RE.test(lastRaw))
       ? { ...ctx, after: first.civil }
       : ctx
   );

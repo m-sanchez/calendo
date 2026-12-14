@@ -396,6 +396,21 @@ const NTH_BACK_RE = regExp(
   "i"
 );
 /** "The first 3 weeks of Feb 2025, from Feb 1": weeks counted from the first day. */
+/** "Ending with 30 June 2023, beginning May 1st that year": the ends said in reverse. */
+const ENDS_REVERSED_RE = regExp(
+  `\\b(?:ending|ends?|finishing)\\s+(?:with|on|at)\\s+(?<end>[^,;.?!]{1,60}?)\\s*,\\s*(?:and\\s+)?(?:beginning|starting)\\s+(?:on\\s+|with\\s+|at\\s+)?(?<start>[^,;.?!]{1,60}?)(?=\\s*(?:$|[.?!]))`,
+  "i"
+);
+/** "To the first three days of September": the last of those days. */
+const FIRST_DAYS_END_RE = regExp(
+  `\\b(?<lead>to|until|till|through|thru)\\s+the\\s+first\\s+(?<count>${SPAN_COUNT})\\s+days\\s+of\\s+(?=${MONTH}\\b)`,
+  "i"
+);
+/** "Take 1 January as day one of twelve days": the days from that day. */
+const DAY_ONE_OF_RE = regExp(
+  `\\b(?:(?:take|use|count)\\s+)?(?<day>[^,;.?!]{1,50}?)\\s+as\\s+day\\s+(?:one|1)\\s+of\\s+(?:the\\s+)?(?<count>${SPAN_COUNT})\\s+days\\b`,
+  "i"
+);
 const FIRST_WEEKS_FROM_RE = regExp(
   `\\bthe\\s+first\\s+(?<count>${SPAN_COUNT})\\s+weeks\\s+of\\s+(?<month>${MONTH})(?<year>\\s+\\d{4})?\\s*,?\\s+(?:from|starting(?:\\s+(?:on|from))?|beginning(?:\\s+on)?)\\s+(?:the\\s+)?(?:(?<again>${MONTH})\\s+(?:the\\s+)?)?(?:1st|1|first)(?:\\s+(?:of\\s+)?(?<after>${MONTH}))?(?![\\w])`,
   "i"
@@ -444,6 +459,38 @@ const NTH_WEEKDAY =
 const SPAN_UNIT = "(?:hours?|hrs?|minutes?|mins?|seconds?|secs?|days?|weeks?)";
 const SPAN_LENGTH = `(?:${SPAN_COUNT}(?:\\s+and\\s+a\\s+half)?|half\\s+an?)\\s*${SPAN_UNIT}`;
 const WORDS: readonly (readonly [RegExp, string])[] = [
+  [
+    regExp(
+      `(?<=\\b(?:from|starting|beginning)\\s+(?:(?!\\b(?:to|until|till|through|thru|and)\\b)[^,;.?!]){1,40}?),?\\s+(?:please\\s+)?(?:pull|show|get|find|list|give|check|see|fetch|grab|search)\\b[^,;.?!]{0,50}?\\s+(?=(?:through|thru|until|till|up\\s+to|to)\\s+(?:the\\s+)?(?:\\d|(?:${MONTH}|${WD}|last|this|next|yesterday|today|now|end)\\b))`,
+      "i"
+    ),
+    " "
+  ],
+  [
+    /(?<=\b(?:through|thru|until|till|to)\s+[^,;.?!]{1,40}?),?\s+\(?inclusive\)?(?=\s*(?:$|[,.;!?]))/i,
+    ""
+  ],
+  [
+    regExp(
+      `\\b(?:for|on)\\s+([^,;.?!]{1,40}?),\\s+(?:only|just)\\s+(the\\s+(?:first|last)\\s+(?:${SPAN_COUNT}\\s+)?(?:hours?|minutes?))\\b`,
+      "i"
+    ),
+    "$2 of $1"
+  ],
+  [
+    regExp(
+      `\\b(?:look\\s+at|take|check)\\s+(the\\s+year\\s+before\\s+last|(?:last|this)\\s+year|(?:19|20)\\d{2})\\s+and\\s+(?:find|get|pull|show|list|give|see|check)\\b[^,;.?!]{0,40}?\\b(?:for|in|during)\\s+(${MONTH})\\b`,
+      "i"
+    ),
+    "in $2 $1"
+  ],
+  [
+    regExp(
+      `\\b(?:a|the)\\s+(\\d{1,3}|${NUMBER_WORD})[-\\s]days?\\s+(?:billing\\s+|reporting\\s+)?(?:month|cycle)\\s+(?=(?:starting|beginning|from|commencing)\\b)`,
+      "i"
+    ),
+    "$1 days "
+  ],
   [/\band\s+also\b/i, "and"],
   [
     regExp(
@@ -1351,6 +1398,25 @@ export function normaliseDateWords(source: Rewritten): Rewritten {
     if (!day) return undefined;
     return count === 1 ? `last ${day}` : `${count} ${day}s ago`;
   });
+  result = rewrite(result, ENDS_REVERSED_RE, (match) => {
+    const { end = "", start = "" } = match.groups ?? {};
+    const year = /\b(?:19|20)\d{2}\b/.exec(end)?.[0];
+    const begin = year
+      ? start.replace(/\bthat\s+(?:same\s+)?year\b/i, year)
+      : start;
+    return `from ${begin} to ${end}`;
+  });
+  result = rewrite(result, FIRST_DAYS_END_RE, (match) => {
+    const day = numberOf(match.groups?.count ?? "");
+    return day >= 1 && day <= 31
+      ? `${match.groups?.lead} the ${day}${suffixOf(day)} of `
+      : undefined;
+  });
+  result = rewrite(
+    result,
+    DAY_ONE_OF_RE,
+    (match) => `the ${match.groups?.count} days starting ${match.groups?.day}`
+  );
   result = rewrite(result, FIRST_WEEKS_FROM_RE, (match) => {
     const {
       count = "",

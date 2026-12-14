@@ -1671,3 +1671,143 @@ describe("Corrections and contrasts read the corrected part", () => {
     );
   });
 });
+
+describe("Range ends with other words between them", () => {
+  it("reads a range with a request between its ends", () => {
+    const ranges = [
+      ["From June last year", "through March this year"],
+      ["from 2 June 2025", "until 10 June 2025"],
+      ["Starting Wednesday of last week", "up to Saturday of that week"],
+      ["beginning March 2024", "to the end of May 2024"],
+      ["From 3 days ago", "through today"]
+    ] as const;
+    const requests = [
+      "pull the roaming records",
+      "show his calls",
+      "please list the texts",
+      "get her logins",
+      "find the payments",
+      "check the cell hits"
+    ];
+    const cases = ranges.flatMap(([start, end]) =>
+      requests.map(
+        (request) =>
+          [`${start}, ${request} ${end}`, shown(`${start} ${end}`)] as const
+      )
+    );
+    expect(misread(cases)).toEqual([]);
+  });
+
+  it("reads an end in the year after the start and ends said last first", () => {
+    expect(
+      misread([
+        [
+          `from 1 March three years ago to the end of February the following year`,
+          span("2023-03-01", "2024-03-01", "day")
+        ],
+        [
+          `from 1 April two years ago to the end of March the following year`,
+          span("2024-04-01", "2025-04-01", "day")
+        ],
+        [
+          `from 15 May 2023 to 14 May the following year`,
+          span("2023-05-15", "2024-05-15", "day")
+        ],
+        [
+          `from 1 March 2023 to the end of February the next year`,
+          span("2023-03-01", "2024-03-01", "day")
+        ],
+        [
+          `Ending with the last day of June 2023, beginning May 1st that year`,
+          span("2023-05-01", "2023-07-01", "day")
+        ],
+        [
+          `ending on 30 June 2023, starting 1 June that year`,
+          span("2023-06-01", "2023-07-01", "day")
+        ],
+        [
+          `Ending with the last day of March 2024, beginning February 1st that year`,
+          span("2024-02-01", "2024-04-01", "day")
+        ]
+      ])
+    ).toEqual([]);
+  });
+
+  it("reads the first days of a month as an end and a day as day one", () => {
+    expect(
+      misread([
+        [
+          `from the final day of August to the first three days of September two years ago`,
+          span("2024-08-31", "2024-09-04", "day")
+        ],
+        [
+          `from the last day of January to the first five days of February two years ago`,
+          span("2024-01-31", "2024-02-06", "day")
+        ],
+        [
+          `Take this year's opening day as day one of twelve days`,
+          span("2026-01-01", "2026-01-13", "day")
+        ],
+        [
+          `Take 1 March 2025 as day one of ten days`,
+          span("2025-03-01", "2025-03-11", "day")
+        ],
+        [
+          `use this year's first day as day 1 of 5 days`,
+          span("2026-01-01", "2026-01-06", "day")
+        ],
+        [
+          `a 30-day billing month starting 1 March 2025`,
+          span("2025-03-01", "2025-03-31", "day")
+        ],
+        [
+          `a 28-day billing month starting 1 February 2025`,
+          span("2025-02-01", "2025-03-01", "day")
+        ],
+        [
+          `a 30-day month starting 1 March 2025`,
+          span("2025-03-01", "2025-03-31", "day")
+        ]
+      ])
+    ).toEqual([]);
+  });
+
+  it("reads the hours of a day and a month of a year said before it", () => {
+    expect(
+      misread([
+        [
+          `For 3 April last year, only the first four hours`,
+          span("2025-04-03", "2025-04-03 04:00", "minute")
+        ],
+        [
+          `For 3 April last year, only the first two hours`,
+          span("2025-04-03", "2025-04-03 02:00", "minute")
+        ],
+        [
+          `for 12 May 2025, just the last three hours`,
+          span("2025-05-12 21:00", "2025-05-13", "minute")
+        ],
+        [
+          `Look at the year before last and find his logins for October`,
+          span("2024-10-01", "2024-11-01", "month")
+        ],
+        [
+          `Look at the year before last and find his calls for March`,
+          span("2024-03-01", "2024-04-01", "month")
+        ],
+        [
+          `look at 2023 and find the texts for July`,
+          span("2023-07-01", "2023-08-01", "month")
+        ],
+        [
+          `the previous month through yesterday inclusive`,
+          span("2026-11-01", "2026-12-07", "day")
+        ],
+        [
+          `last month through yesterday inclusive`,
+          span("2026-11-01", "2026-12-07", "day")
+        ]
+      ])
+    ).toEqual([]);
+  });
+});
