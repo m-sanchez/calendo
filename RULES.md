@@ -552,6 +552,11 @@ Left alone, with no question:
   whole match ("the return leg", "the replay") are events and ask which date.
 - Speed and frequency idioms: "in a flash", "in no time", "in a jiffy", "in a
   heartbeat", "in the blink of an eye", "once in a blue moon".
+- The asker's own words: "I'm after" or "we're after" is "I want" unless a
+  clock follows ("I'm after 5pm today" stays after 17:00), "as of" before a
+  clock is "until" ("as of 7am on Saturday" is Saturday up to 07:00), and
+  "went through", "came through" or "got through" is a verb, not a range end
+  ("the payment went through two days after last Monday" is 2 December).
 
 ## The picker: options and suggestions
 

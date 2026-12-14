@@ -1928,3 +1928,65 @@ describe("Restatements confirm, they do not double", () => {
     expect(misread(cases)).toEqual([]);
   });
 });
+
+describe("The asker's own words are not events or ranges", () => {
+  it("reads as of before a clock as until", () => {
+    const points = [
+      "7am on Saturday",
+      "18:30 yesterday",
+      "noon today",
+      "9.15pm last Friday"
+    ];
+    const leads = ["", "We're after where he last was ", "his last cell "];
+    const cases = points.flatMap((point) =>
+      leads.map(
+        (lead) => [`${lead}as of ${point}`, shown(`until ${point}`)] as const
+      )
+    );
+    expect(misread(cases)).toEqual([]);
+    expect(shown("We're after where he last was as of 7am on Saturday")).toBe(
+      span("2026-12-05", "2026-12-05 07:00", "minute")
+    );
+  });
+
+  it("reads went, came or got through as a verb", () => {
+    const things = ["the payment", "the call", "the transfer", "her text"];
+    const verbs = ["went through", "came through", "got through"];
+    const days = [
+      ["two days after last Monday", "2026-12-02"],
+      ["on Friday", "2026-12-04"],
+      ["on 3 May 2025", "2025-05-03"]
+    ] as const;
+    const cases = things.flatMap((thing, row) =>
+      verbs.map((verb, turn) => {
+        const [day, want] = days[(row + turn) % days.length];
+        return [`${thing} ${verb} ${day}`, daySpan(want)] as const;
+      })
+    );
+    expect(misread(cases)).toEqual([]);
+    expect(shown("I'm after whichever cell he hit nine days ago")).toBe(
+      daySpan("2026-11-28")
+    );
+  });
+
+  it("reads I'm after or we're after as I want", () => {
+    const leads = ["I'm after", "We're after", "I am after", "we are after"];
+    const things = ["his texts", "the calls", "her last location"];
+    const days = [
+      ["on Friday", "2026-12-04"],
+      ["from yesterday", "2026-12-06"],
+      ["on 3 May 2025", "2025-05-03"]
+    ] as const;
+    const cases = leads.flatMap((lead, row) =>
+      things.map((thing, turn) => {
+        const [day, want] = days[(row + turn) % days.length];
+        return [`${lead} ${thing} ${day}`, daySpan(want)] as const;
+      })
+    );
+    expect(misread(cases)).toEqual([]);
+    expect(shown("We're after his last location as of 9pm on Friday")).toBe(
+      span("2026-12-04", "2026-12-04 21:00", "minute")
+    );
+    expect(shown("I'm after 5pm today")).toBe(shown("after 5pm today"));
+  });
+});

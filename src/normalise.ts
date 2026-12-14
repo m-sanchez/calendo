@@ -527,6 +527,18 @@ const WORDS: readonly (readonly [RegExp, string])[] = [
     ),
     "the $2 day of $1"
   ],
+  [
+    /\bas\s+of\s+(?=\d{1,2}(?:[:.]\d{2})?\s*[ap]\.?m\b|\d{1,2}[:.]\d{2}\b|noon\b|midnight\b)/i,
+    "until "
+  ],
+  [
+    /\b(went|came|got|goes|go|gone|come|comes|get|gets|getting|going|coming)\s+through\b(?!\s+(?:to|until|till)\b)/i,
+    "$1"
+  ],
+  [
+    /\b(?:I['’]?m|I\s+am|we['’]?re|we\s+are)\s+after\b(?!\s+(?:\d{1,2}(?:[:.]\d{2})?\s*(?:[ap]\.?m\b|hrs?\b|h\b|o['’]?clock\b|tonight\b|today\b|tomorrow\b|yesterday\b|this\b|last\b|on\b)|\d{1,2}[:.]\d{2}\b|\d{3,4}\s*(?:hrs?|hours)\b|(?:noon|midday|midnight|lunch|lunchtime|dinner|breakfast|work|school|dark|hours|dawn|dusk|sunrise|sunset)\b))/i,
+    "I want"
+  ],
   [/\band\s+also\b/i, "and"],
   [
     regExp(
