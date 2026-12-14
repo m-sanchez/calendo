@@ -187,9 +187,10 @@ const unitOf = (raw: string): Unit =>
   raw.toLowerCase().replace(/s$/, "") as Unit;
 /** Ends on year edges give year, on month or year edges month, others day. */
 const boundary = (first: Anchor, second: Anchor): Grain => {
-  const [one, two] = [first, second].map(
-    (anchor) =>
-      anchor.edged ?? (anchor.kind === "instant" ? "day" : anchor.precision)
+  const [one, two] = [first, second].map((anchor) =>
+    anchor.edged === "week"
+      ? "day"
+      : (anchor.edged ?? (anchor.kind === "instant" ? "day" : anchor.precision))
   );
   if (one === two) return one;
   return [one, two].every((grain) => grain === "month" || grain === "year")

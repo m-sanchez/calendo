@@ -467,6 +467,10 @@ describe("The precision of a range whose ends are boundaries", () => {
           span("2025-06-01", "2025-07-04", "day")
         ],
         [
+          "from the start of last week through the end of this week",
+          span("2026-11-30", "2026-12-14", "day")
+        ],
+        [
           "from the start of last week until now",
           span("2026-11-30", "2026-12-07 12:00", "minute")
         ],

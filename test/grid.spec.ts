@@ -806,7 +806,7 @@ const OTHER: readonly (readonly [string, Outcome])[] = [
   ],
   [
     "from last Monday until the start of this week",
-    { from: at("2026-11-30"), to: at("2026-12-07"), precision: "minute" }
+    { from: at("2026-11-30"), to: at("2026-12-07"), precision: "day" }
   ],
   [
     "the day before yesterday through noon yesterday",
@@ -826,11 +826,11 @@ const OTHER: readonly (readonly [string, Outcome])[] = [
   ],
   [
     "from last Friday till the start of this week",
-    { from: at("2026-12-04"), to: at("2026-12-07"), precision: "minute" }
+    { from: at("2026-12-04"), to: at("2026-12-07"), precision: "day" }
   ],
   [
     "from yesterday up to the start of this week",
-    { from: at("2026-12-06"), to: at("2026-12-07"), precision: "minute" }
+    { from: at("2026-12-06"), to: at("2026-12-07"), precision: "day" }
   ],
   [
     "from 7pm last Thursday until midnight at the end of that day",

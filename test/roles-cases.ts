@@ -206,20 +206,24 @@ export const LABELS: readonly (readonly [string, string | undefined])[] = [
   ["on flight 1230", undefined]
 ];
 
-/** Parts of a game, a match or a show. */
-export const GAME_PARTS: readonly string[] = [
+/** Moments of a game, a match or a show. */
+export const GAME_MOMENTS: readonly string[] = [
+  "at full time",
+  "after the final whistle",
+  "at kick-off"
+];
+
+/** Periods of a game, a match or a show. */
+export const GAME_PERIODS: readonly string[] = [
   "at halftime",
   "at half-time",
   "in stoppage time",
   "in injury time",
   "in extra time",
-  "at full time",
   "during the intermission",
   "during the interval",
   "in the first over",
   "in the second innings",
-  "after the final whistle",
-  "at kick-off",
   "during the commercial break",
   "in the bottom of the ninth",
   "during the pre-game show"

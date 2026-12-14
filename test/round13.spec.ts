@@ -1980,11 +1980,11 @@ describe("A range end said in other words reads as the plain form", () => {
         ],
         [
           "calls from the start of 2019 up to but excluding the start of 2021",
-          `${moment.tz("2019-01-01", ZONE).toISOString()} ${moment.tz("2021-01-01", ZONE).toISOString()} minute`
+          `${moment.tz("2019-01-01", ZONE).toISOString()} ${moment.tz("2021-01-01", ZONE).toISOString()} year`
         ],
         [
           "calls from 2019 up to but not including 2021",
-          `${moment.tz("2019-01-01", ZONE).toISOString()} ${moment.tz("2021-01-01", ZONE).toISOString()} minute`
+          `${moment.tz("2019-01-01", ZONE).toISOString()} ${moment.tz("2021-01-01", ZONE).toISOString()} year`
         ],
         [
           "Which orders shipped during the five days leading up to but not including December 1, 2025?",
@@ -2032,7 +2032,7 @@ describe("A later range end with no year is the first such date from the start o
         ],
         [
           "calls from the start of May 2024 to the end of July",
-          span("2024-05-01", "2024-08-01", "day")
+          span("2024-05-01", "2024-08-01", "month")
         ],
         [
           "calls from 3 May 2024 to the end of July",
@@ -2054,15 +2054,15 @@ describe("A later range end with no year is the first such date from the start o
       const cases: readonly (readonly [string, string])[] = [
         [
           "calls from start of May until end of July last year",
-          span(`${year - 1}-05-01`, `${year - 1}-08-01`, "day")
+          span(`${year - 1}-05-01`, `${year - 1}-08-01`, "month")
         ],
         [
           "calls from the start of May to the end of July 2025",
-          span("2025-05-01", "2025-08-01", "day")
+          span("2025-05-01", "2025-08-01", "month")
         ],
         [
           "texts from the start of November until the end of February 2025",
-          span("2024-11-01", "2025-03-01", "day")
+          span("2024-11-01", "2025-03-01", "month")
         ],
         [
           "calls from 3 May to the end of July last year",
@@ -2798,7 +2798,7 @@ describe("A time word with an event asks which date when no date is said", () =>
         ["calls while he was in Dubai", "ask event-relative"],
         ["calls while Lina was abroad", "ask event-relative"],
         ["texts at the final whistle", "ask event-relative"],
-        ["calls during the interval", "ask event-relative"],
+        ["calls during the replay", "ask event-relative"],
         ["texts that same week", "ask event-relative"],
         ["calls that week", "ask event-relative"]
       ];

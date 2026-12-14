@@ -1097,7 +1097,7 @@ interface DayRead {
   readonly inferred?: number;
   readonly rule?: string;
   /** The unit this day starts or ends: "the end of this month". */
-  readonly edge?: "week" | "month" | "year";
+  readonly edge?: "month" | "year";
 }
 
 const ask = (reason: QuestionReason, choices?: readonly string[]): Reading => ({
@@ -1938,12 +1938,8 @@ function composedDay(
       start ? first : last,
       `the ${start ? "first" : "last"} day of ${which} ${unit}`
     );
-    return isDay(day)
-      ? {
-          ...day,
-          edge:
-            unit === "quarter" ? "month" : (unit as "week" | "month" | "year")
-        }
+    return isDay(day) && unit !== "week"
+      ? { ...day, edge: unit === "year" ? "year" : "month" }
       : day;
   }
   return undefined;
@@ -2352,8 +2348,8 @@ function dayRange(
   return period(
     wholeDays(first.civil, last.civil, ctx.zone),
     clause,
-    edges[0] && edges[0] === edges[1]
-      ? edges[0]
+    edges.every((edge) => edge === "year")
+      ? "year"
       : edges.every((edge) => edge === "month" || edge === "year")
         ? "month"
         : "day",

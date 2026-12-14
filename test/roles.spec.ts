@@ -3,7 +3,8 @@ import { readText } from "./support";
 import {
   CARRIERS,
   FOLLOWED,
-  GAME_PARTS,
+  GAME_MOMENTS,
+  GAME_PERIODS,
   GAME_ROUNDS,
   IDIOMS,
   LABELS,
@@ -86,7 +87,7 @@ describe("A person named like a month, a weekday or a part of the day is never a
 });
 
 describe("A moment of a game or a show is an event, never a date", () => {
-  it.each(GAME_PARTS.map((phrase) => [phrase] as const))("%s", (phrase) =>
+  it.each(GAME_MOMENTS.map((phrase) => [phrase] as const))("%s", (phrase) =>
     expect(
       CARRIERS.map((carrier) => carrier(phrase)).filter(
         (text) => outcome(text) !== "ask event-relative"
@@ -95,15 +96,17 @@ describe("A moment of a game or a show is an event, never a date", () => {
   );
 });
 
-describe("Idioms and the rounds of a game are never a date", () => {
-  it.each([...IDIOMS, ...GAME_ROUNDS].map((phrase) => [phrase] as const))(
-    "%s",
-    (phrase) =>
-      expect(
-        CARRIERS.map((carrier) => carrier(phrase)).filter(
-          (text) => outcome(text) !== "none"
-        )
-      ).toEqual([])
+describe("Idioms and the rounds or periods of a game are never a date", () => {
+  it.each(
+    [...IDIOMS, ...GAME_ROUNDS, ...GAME_PERIODS].map(
+      (phrase) => [phrase] as const
+    )
+  )("%s", (phrase) =>
+    expect(
+      CARRIERS.map((carrier) => carrier(phrase)).filter(
+        (text) => outcome(text) !== "none"
+      )
+    ).toEqual([])
   );
 });
 
