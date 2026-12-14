@@ -5,6 +5,7 @@ import moment from "moment-timezone";
 import type { Precision, QuestionReason } from "../src";
 import { readText, type Answer } from "./support";
 import { leavesAlone } from "../src/reader";
+import { SOURCE_NOUN } from "../src/lexicon";
 
 /** Monday 7 December 2026, 12:00 in Paris, with 1 to 7 December in view. */
 const CLOCK = new Date("2026-12-07T11:00:00.000Z");
@@ -420,6 +421,7 @@ const TIME_FRAGMENTS: readonly Fragment[] = [
 ];
 
 const ELSEWHERE = "Pacific/Kiritimati";
+const AFTER_SOURCE_RE = new RegExp(`\\b${SOURCE_NOUN}\\s*$`, "iu");
 
 describe("An extra time fragment is used or asked about, on every resolving row", () => {
   it("covers the rows of every calendar spec", () =>
@@ -473,8 +475,13 @@ describe("An extra time fragment is used or asked about, on every resolving row"
         if (keys.every((word) => clause.includes(word))) return false;
         const same = reading.start === short.start && reading.end === short.end;
         // Behind a label noun the fragment is that label, a named never-case.
+        const said =
+          place === "before"
+            ? text.slice(0, start)
+            : text.slice(0, place === "after" ? last : end);
         const labelled =
-          leavesAlone(longer) === "never" && leavesAlone(text) !== "never";
+          leavesAlone(longer) === "never" &&
+          (leavesAlone(text) !== "never" || AFTER_SOURCE_RE.test(said));
         return !(
           same &&
           (fragment.kind === "never" ||

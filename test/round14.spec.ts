@@ -369,7 +369,7 @@ const misread = (
     .map(([text, want, got]) => `${text}: wanted ${want}, read ${got}`);
 
 describe("The precision of a range whose ends are boundaries", () => {
-  const months = ["January", "March", "May", "August", "October"];
+  const months = "January March May August October".split(" ");
   const opens = [
     "from the start of",
     "from the beginning of",
@@ -497,22 +497,22 @@ describe("A range across days reads each end with its own day", () => {
 
   it("reads short, dotted and capitalised weekdays beside a clock", () => {
     const names: Record<number, readonly string[]> = {
-      5: ["fri", "Fri.", "FRI", "friday"],
-      6: ["sat", "Sat.", "SAT", "saturday"],
-      0: ["sun", "Sun.", "SUN", "Sunday"]
+      5: "fri Fri. FRI friday".split(" "),
+      6: "sat Sat. SAT saturday".split(" "),
+      0: "sun Sun. SUN Sunday".split(" ")
     };
     const starts = [
-      ["08:00", "08:00"],
-      ["8am", "08:00"],
-      ["8 a.m.", "08:00"],
-      ["9:30 am", "09:30"]
-    ] as const;
+      { said: "08:00", clock: "08:00" },
+      { said: "8am", clock: "08:00" },
+      { said: "8 a.m.", clock: "08:00" },
+      { said: "9:30 am", clock: "09:30" }
+    ];
     const ends = [
-      ["20:00", "20:00"],
-      ["8pm", "20:00"],
-      ["8 p.m.", "20:00"],
-      ["11:15pm", "23:15"]
-    ] as const;
+      { said: "20:00", clock: "20:00" },
+      { said: "8pm", clock: "20:00" },
+      { said: "8 p.m.", clock: "20:00" },
+      { said: "11:15pm", clock: "23:15" }
+    ];
     const joins = ["to", "-", "until", "till"];
     const pairs = [
       [5, 0],
@@ -524,8 +524,10 @@ describe("A range across days reads each end with its own day", () => {
       pairs.forEach(([first, last], pair) =>
         names[first].forEach((startName, turn) => {
           const endName = names[last][(turn + pair) % 4];
-          const [startSaid, startClock] = starts[(turn + pair) % 4];
-          const [endSaid, endClock] = ends[(turn + 2 * pair) % 4];
+          const { said: startSaid, clock: startClock } =
+            starts[(turn + pair) % 4];
+          const { said: endSaid, clock: endClock } =
+            ends[(turn + 2 * pair) % 4];
           const lead = turn % 2 ? "from " : "";
           const firstDay = recent(clock, first);
           const lastDay = plusDays(firstDay, (last - first + 7) % 7);
@@ -724,12 +726,12 @@ describe("A zone said with a range holds for both ends", () => {
   ) => `${inZone(from, zone)} ${inZone(to, zone)} ${precision}`;
 
   it("reads a zone after a written range at both ends, stopping at the end's minute", () => {
-    const zones = ["UTC", "GMT", "utc", "+04:00", "-03:00", "+0545"];
+    const zones = "UTC GMT utc +04:00 -03:00 +0545".split(" ");
     const ranges = [
-      ["2024-11-20 21:30", "2024-11-21 03:00"],
-      ["2025-02-28 23:15", "2025-03-01 01:45"],
-      ["2026-06-09 06:00", "2026-06-09 18:30"]
-    ] as const;
+      { from: "2024-11-20 21:30", to: "2024-11-21 03:00" },
+      { from: "2025-02-28 23:15", to: "2025-03-01 01:45" },
+      { from: "2026-06-09 06:00", to: "2026-06-09 18:30" }
+    ];
     const forms = [
       (a: string, b: string, z: string) => `between ${a} and ${b} ${z}`,
       (a: string, b: string, z: string) => `from ${a} to ${b} ${z}`,
@@ -740,7 +742,7 @@ describe("A zone said with a range holds for both ends", () => {
     ];
     const cases: [string, string][] = [];
     zones.forEach((zone, turn) =>
-      ranges.forEach(([from, to], row) => {
+      ranges.forEach(({ from, to }, row) => {
         const form = forms[(turn + row) % forms.length];
         cases.push([form(from, to, zone), zoned(from, to, zone)]);
       })
@@ -1000,10 +1002,10 @@ describe("Windows in hours, minutes and seconds", () => {
 
   it("reads between two counts ago in either order", () => {
     const units = [
-      ["hours", 60],
-      ["hrs", 60],
-      ["minutes", 1],
-      ["mins", 1]
+      [60, "hours"],
+      [60, "hrs"],
+      [1, "minutes"],
+      [1, "mins"]
     ] as const;
     const pairs = [
       [8, 3],
@@ -1014,7 +1016,7 @@ describe("Windows in hours, minutes and seconds", () => {
     for (const clock of CLOCKS) {
       const cases: [string, string][] = [];
       pairs.forEach(([one, two], row) =>
-        units.forEach(([unit, size], turn) => {
+        units.forEach(([size, unit], turn) => {
           if ((row + turn) % 2) return;
           const [far, near] = [Math.max(one, two), Math.min(one, two)];
           const from = moment.utc(clock.clock).subtract(far * size, "minutes");
