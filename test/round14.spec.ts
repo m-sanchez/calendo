@@ -3020,3 +3020,52 @@ describe("Questions name the real doubt", () => {
     expect(shown("June twenty second")).toBe(daySpan("2026-06-22"));
   });
 });
+
+describe("A month that opens the text reads as it does alone", () => {
+  it("keeps the month before a plain word", () => {
+    for (const at of CLOCKS)
+      for (const month of [
+        "March",
+        "Jan",
+        "Mar",
+        "January",
+        "march",
+        "jan",
+        "june",
+        "august"
+      ])
+        for (const rest of [
+          " from desk 3",
+          " on the Pixel 9",
+          " to his brother",
+          " sales total",
+          " calls from Bruno",
+          " order 4471"
+        ]) {
+          expect(shown(month, at)).toMatch(/ month$/);
+          expect(shown(month + rest, at)).toBe(shown(month, at));
+        }
+  });
+
+  it("leaves a name, a verb or another date as it was", () => {
+    for (const at of CLOCKS) {
+      for (const name of ["Jan", "March", "June", "April"])
+        for (const rest of [
+          "said no",
+          "texted his brother",
+          "called her",
+          "is on which handset",
+          "missed calls",
+          "Kowalski calls"
+        ])
+          expect(shown(`${name} ${rest}`, at)).toBe("none");
+      for (const name of ["June", "April", "August"])
+        for (const rest of [" to his brother", " from desk 3"])
+          expect(shown(name + rest, at)).toBe("none");
+      for (const month of ["Jan", "March"])
+        expect(shown(`${month} calls last week`, at)).toBe(
+          shown("calls last week", at)
+        );
+    }
+  });
+});

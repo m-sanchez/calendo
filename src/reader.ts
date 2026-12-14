@@ -5512,6 +5512,12 @@ function instantToClockRules(): Rule[] {
   ];
 }
 
+/** After an opening "March" or "Jan": a name, a verb, a list or another date. */
+const OPENING_MONTH_STOP = new RegExp(
+  `^\\.?\\s+(?:(?:is|isn['’]t|was|wasn['’]t|were|are|am|be|been|has|had|have|will|would|can|could|should|shall|may|might|must|said|says|told|tells|sent|sends|rang|rings|went|goes|came|comes|got|gets|took|takes|gave|gives|made|makes|left|met|meets|saw|sees|knew|knows|thought|thinks|wrote|writes|spoke|speaks|asks|wants|needs|likes|loves|lives|works|[a-z]+ed|and|or|nor|last|this|next|of|ago|back|before|after|${MONTH}|${WD})(?![\\w'’])|the\\s+\\d|(?:to|thru|through|until|till|plus)\\s+${TIME_AHEAD}|${COUNT_WORD}\\s+years?\\b)|\\b(?:yesterday|today|tonight|tomorrow|ago|weeks?|weekends?|fortnights?|months?|quarters?|years?|${WD}|${MONTH})(?![\\w'’])`,
+  "i"
+);
+
 function lateCoverageRules(): Rule[] {
   return [
     {
@@ -5633,10 +5639,23 @@ function lateCoverageRules(): Rule[] {
     },
     {
       pattern: g(
-        `(?<!\\b(?:of|to|from|with|for|by|named|called|and|or|last|this|next|coming|upcoming|since|until|till|in|during|before|after|through|thru|on)\\s+)(?<!\\d(?:st|nd|rd|th)?\\s*)${B}(?:(?<m>jan|mar|apr|january|march|april|june|august)\\.?${ALONE_AFTER}|(?<m2>feb|jun|jul|aug|sept?|oct|nov|dec|february|july|september|october|november|december)(?![\\w'’])(?!\\.?,?\\s*(?:\\d|the\\s+\\d|[-–/&+]|(?:last|this|next|of|ago|back|before|after)\\b|(?:to|thru|through|until|till|and|or|plus)\\s+${TIME_AHEAD}|${COUNT_WORD}\\s+years?\\b)))`
+        `(?<!\\b(?:of|to|from|with|for|by|named|called|and|or|last|this|next|coming|upcoming|since|until|till|in|during|before|after|through|thru|on)\\s+)(?<!\\d(?:st|nd|rd|th)?\\s*)${B}(?:(?<m>jan|mar|apr|january|march|april|june|august)\\.?${ALONE_AFTER}|(?<m3>jan|mar|apr|january|march|april|june|august)\\.?(?=\\s+[a-z])|(?<m2>feb|jun|jul|aug|sept?|oct|nov|dec|february|july|september|october|november|december)(?![\\w'’])(?!\\.?,?\\s*(?:\\d|the\\s+\\d|[-–/&+]|(?:last|this|next|of|ago|back|before|after)\\b|(?:to|thru|through|until|till|and|or|plus)\\s+${TIME_AHEAD}|${COUNT_WORD}\\s+years?\\b)))`
       ),
       read: (match, clause, ctx) => {
-        const raw = groupsOf(match).m ?? groupsOf(match).m2 ?? "";
+        const openingMonth = groupsOf(match).m3;
+        if (openingMonth !== undefined) {
+          const question = ctx.question ?? "";
+          if (
+            /^(?:April|June|August)$/.test(openingMonth) ||
+            question.search(/[a-z\d]/i) !== match.index
+          )
+            return undefined;
+          const after = question.slice(match.index + match[0].length);
+          if (/^\.?\s+[A-Z]/.test(after) || OPENING_MONTH_STOP.test(after))
+            return undefined;
+        }
+        const raw =
+          groupsOf(match).m ?? openingMonth ?? groupsOf(match).m2 ?? "";
         if (/^(?:April|June|August)$/.test(raw) && !ctx.after)
           return ask("unread");
         const month = monthIndex(raw);
