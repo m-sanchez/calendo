@@ -1006,7 +1006,7 @@ export function normaliseDateWords(source: Rewritten): Rewritten {
   result = rewrite(
     result,
     regExp(
-      `(?<=\\b(?:${WEEKDAY_WORD}|today|yesterday|tomorrow|night)\\s+)([01]\\d|2[0-3])([0-5]\\d)\\b(?!\\s*hrs?\\b)(?!\\s*(?:[-–]|to|until|till|through)\\s*\\d)|\\b([01]\\d|2[0-3])([0-5]\\d)(?=\\s+(?:thru|through|to|until|till|-|–)\\s+${WEEKDAY_WORD})`,
+      `(?<=\\b(?:${WEEKDAY_WORD}|today|yesterday|tomorrow|night)\\s+)([01]\\d|2[0-3])([0-5]\\d)\\b(?!\\s*(?:hrs?|hours)\\b)(?!\\s*(?:[-–]|to|until|till|through)\\s*\\d)|\\b([01]\\d|2[0-3])([0-5]\\d)(?=\\s+(?:thru|through|to|until|till|-|–)\\s+${WEEKDAY_WORD})`,
       "i"
     ),
     (match) =>
@@ -1017,6 +1017,14 @@ export function normaliseDateWords(source: Rewritten): Rewritten {
       ).test(result.text.slice(0, match.index))
         ? undefined
         : sureClock(match[1] ?? match[3], match[2] ?? match[4])
+  );
+  result = rewrite(
+    result,
+    regExp(
+      `(?<=\\b(?:at|from|to|until|till|by|since|before|after|between|and|around|about|${WEEKDAY_WORD}|today|yesterday|tomorrow|tonight|night)\\s+)([01]\\d|2[0-3])([0-5]\\d)(?:\\s*(?:hours|hrs?|h)\\b|(?<=\\bat\\s+\\d{4})(?=\\s+(?:on\\s+)?(?:${WEEKDAY_WORD}|today|yesterday|tomorrow|tonight|(?:last|this|next)\\s+(?:${WEEKDAY_WORD}|night))\\b))`,
+      "i"
+    ),
+    (match) => sureClock(match[1], match[2])
   );
   result = rewrite(
     result,
@@ -1211,7 +1219,7 @@ const MINUTE_WORD =
 const HOUR_NAME =
   "(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty(?:[\\s-](?:one|two|three))?)";
 const HUNDRED_HOURS = regExp(
-  `(?<=\\b(?:at|from|to|until|till|by|since|before|after|between|and)\\s+)(?:(?:zero|oh)\\s+)?${HOUR_NAME}\\s+hundred(?:\\s+hours)?\\b(?!\\s+(?:and|people|calls?|messages?|texts?|times?|records?)\\b)|\\b(?:(?:zero|oh)\\s+)?${HOUR_NAME}\\s+hundred\\s+hours\\b`,
+  `(?<=\\b(?:at|from|to|until|till|by|since|before|after|between|and)\\s+)(?:(?:zero|oh)\\s+)?${HOUR_NAME}\\s+hundred(?:\\s+hours)?\\b(?!\\s+(?:and|people|calls?|messages?|texts?|times?|records?)\\b)|(?<!\\btwenty[\\s-]+)\\b(?:(?:zero|oh)\\s+)?${HOUR_NAME}\\s+hundred\\s+hours\\b`,
   "i"
 );
 const OH_HOUR =
@@ -1220,7 +1228,7 @@ const SPOKEN_MINUTE =
   "(?:(?:twenty|thirty|forty|fifty)(?:[\\s-](?:one|two|three|four|five|six|seven|eight|nine)(?![\\w-]))?|oh\\s+(?:one|two|three|four|five|six|seven|eight|nine)|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|ten|five)";
 /** "At twenty two forty", "oh three forty five": the 24-hour clock said in words. */
 const SPOKEN_24H = regExp(
-  `(?:(?<=\\bat\\s+)(?<h>${OH_HOUR}|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty(?:[\\s-](?:one|two|three))?)|\\b(?<h0>${OH_HOUR}))\\s+(?<m>${SPOKEN_MINUTE})(?![\\w-])(?!\\s*(?:minutes?|mins?|seconds?|secs?|hours?|days?|weeks?|months?|years?|people|calls?|messages?|texts?|times?|records?|percent)\\b)(?!\\s+(?:past|after|to|before)\\s+(?:${HOUR_WORD}|\\d|noon|midnight)\\b)`,
+  `(?:(?<=\\bat\\s+)(?<h>${OH_HOUR}|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty(?:[\\s-](?:one|two|three))?)|\\b(?<h0>${OH_HOUR}))\\s+(?<m>${SPOKEN_MINUTE})(?![\\w-])(?!\\s*(?:minutes?|mins?|seconds?|secs?|hours?|days?|weeks?|months?|years?|people|calls?|messages?|texts?|times?|records?|percent|hundred)\\b)(?!\\s+(?:past|after|to|before)\\s+(?:${HOUR_WORD}|\\d|noon|midnight)\\b)`,
   "i"
 );
 /** The first hour of a range said in words that ends at an o'clock hour. */

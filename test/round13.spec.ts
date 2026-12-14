@@ -2829,3 +2829,41 @@ describe("A time word with an event asks which date when no date is said", () =>
     expect(misread(cases)).toEqual([]);
   });
 });
+
+describe("A time that does not exist is asked about, and a military hour is read", () => {
+  it("asks about an hour past the end of the day in any style", () => {
+    for (const at of CLOCKS) {
+      const cases: readonly (readonly [string, string])[] = [
+        ["calls at twenty five hundred hours", "ask invalid-date"],
+        ["calls at twenty-five hundred hours yesterday", "ask invalid-date"],
+        ["calls at 2500 hours", "ask invalid-date"],
+        ["calls at 25:17", "ask invalid-date"],
+        ["25:17", "ask invalid-date"],
+        ["calls at 24:30", "ask invalid-date"],
+        ["logs from 2026-12-06 24:30 cant retrieve", "ask invalid-date"]
+      ];
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+
+  it("reads a four-digit hour with hours or a day word", () => {
+    const yesterday = dayOf(MONDAY, -1);
+    const cases: readonly (readonly [string, string])[] = [
+      ["calls at 1300 hours yesterday", minuteSpan(`${yesterday} 13:00`)],
+      ["calls yesterday 1300 hrs", minuteSpan(`${yesterday} 13:00`)],
+      ["calls at 0930 yesterday", minuteSpan(`${yesterday} 09:30`)],
+      ["Calls at 1400 hrs on 9 June", minuteSpan("2026-06-09 14:00")]
+    ];
+    expect(misread(cases)).toEqual([]);
+  });
+
+  it("a length, midnight or another number stays as it was", () => {
+    const cases: readonly (readonly [string, string])[] = [
+      ["a 25:17 call", "none"],
+      ["calls lasting 25:17", "ask clock-day"],
+      ["calls at twenty five", "ask clock-day"],
+      ["a total of 1500 hrs", "ask unread"]
+    ];
+    expect(misread(cases)).toEqual([]);
+  });
+});

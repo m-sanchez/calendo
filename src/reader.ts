@@ -262,6 +262,8 @@ const LABEL_WORD = `(?:named|(?<=\\b(?:file|contact|someone|somebody|person|thin
 /** A unit followed by a word that shifts a date is a length, not a rate. */
 const NOT_SHIFTED = `(?!\\s+(?:ago|back|hence|(?:earlier|later)(?!\\s+(?:this|last|that|today|yesterday|than)\\b|\\s+(?:in|on)\\s+(?:the\\s+)?(?:\\d|${WD}\\b|${MONTH}(?![\\w]))))\\b)`;
 
+/** "Yesterday 1300 hrs": a four-digit hour after a day word or "at" is a clock. */
+const MILITARY_HOUR_AHEAD = `(?!(?<=\\b(?:at|on|today|yesterday|tomorrow|tonight|night|${WD})\\s+)(?:[01]\\d|2[0-3])[0-5]\\d\\s*(?:hours|hrs?)\\b)`;
 const NOT_DATES = [
   regExp(
     `(?<![\\w'’-])(?:${[...TIME_WORDS]
@@ -285,7 +287,10 @@ const NOT_DATES = [
   /(?<![\w:.'’])(?!\d{1,2}\s*-\s*\d{1,2}\s+(?:19|20)\d{2}(?!\d))\+?\d(?:[\s-]?\d){7,}/g,
   /\b24\s*\/\s*7\b/g,
   /\b(?:longer|shorter|more|less|greater|fewer|over|under)\s+(?:than\s+)?\d+(?:\.\d+)?\s*(?:seconds?|secs?|minutes?|mins?|hours?|hrs?)\b(?!\s*,?\s*(?:\d|and\b|ago\b|back\b|leading\b|ending\b|up\s+to\b|before\b|until\b|till\b))/gi,
-  /(?<!\b(?:and|for|hours?|hrs?|last|past|next|coming|first|final)\s+)\b\d+(?:\.\d+)?\s*(?:seconds?|secs?|minutes?|mins?|hours?|hrs?)\s+(?:long|calls?|or\s+(?:more|longer|less))\b/gi,
+  regExp(
+    `(?<!\\b(?:and|for|hours?|hrs?|last|past|next|coming|first|final)\\s+)\\b${MILITARY_HOUR_AHEAD}\\d+(?:\\.\\d+)?\\s*(?:seconds?|secs?|minutes?|mins?|hours?|hrs?)\\s+(?:long|calls?|or\\s+(?:more|longer|less))\\b`,
+    "gi"
+  ),
   /\b(?:lasting|lasted)\s+\d+(?:\.\d+)?\s*(?:seconds?|secs?|minutes?|mins?|hours?|hrs?)\b/gi,
   /(?<![^\s"'])[^\s"']+\.(?:wav|mp3|m4a|mp4|mov|avi|mkv|3gp|amr|aac|ogg|opus|flac|csv|tsv|pdf|xlsx?|docx?|pptx?|odt|ods|rtf|txt|md|jpe?g|png|gif|bmp|heic|tiff?|webp|apk|ipa|zip|7z|rar|gz|tgz|tar|bz2|json|xml|ya?ml|ini|cfg|conf|log|html?|cap|pcap|pcapng|erf|dat|db|sqlite|sql|bak|bin|img|iso|dmp|evtx|ufdr?|e01|kml|kmz|gpx|eml|msg|pst|mbox|vcf|ics)\b/gi,
   regExp(
@@ -404,7 +409,7 @@ function neverPatterns(): RegExp[] {
       "gi"
     ),
     regExp(
-      `(?<!\\b(?:and|for|hours?|hrs?|last|past|next|coming|first|final)\\s+)\\b${count}\\s*${small}\\s+(?:long|calls?|or\\s+(?:more|longer|less|shorter)|each(?!\\s+sides?\\b)|apiece|in\\s+(?:length|duration|total))\\b`,
+      `(?<!\\b(?:and|for|hours?|hrs?|last|past|next|coming|first|final)\\s+)\\b${MILITARY_HOUR_AHEAD}${count}\\s*${small}\\s+(?:long|calls?|or\\s+(?:more|longer|less|shorter)|each(?!\\s+sides?\\b)|apiece|in\\s+(?:length|duration|total))\\b`,
       "gi"
     ),
     regExp(
@@ -710,7 +715,11 @@ const EVENT_RANGE_RE = regExp(
   `\\b(?:from|since|between|starting(?:\\s+(?:from|at|with))?)\\s+${EVENT_SIDE}\\s*,?\\s+${RANGE_TO}\\s+${RANGE_DATE}|\\b(?:from|since|between|starting(?:\\s+(?:from|on|at))?)\\s+${RANGE_DATE_SIDE}\\s*,?\\s+${RANGE_TO}\\s+${EVENT_SIDE}(?![\\w-])`,
   "i"
 );
+/** "At 25:17", "2500 hours": an hour past the end of the day does not exist. */
+const IMPOSSIBLE_TIME_RE =
+  /(?<![\d:.])(?<!\b(?:lasting|lasted|lasts|duration|length|for|of|over|under|than|took|takes|taking|an?|that|this|the)\s+)(?:2[4-9]):[0-5]\d(?::[0-5]\d)?(?![\d:])(?<!24:00)(?<!24:00:00)|\b(?:2[4-9])[0-5]\d\s*(?:hours|hrs?)\b(?<!2400\s*(?:hours|hrs?))|\btwenty[\s-](?:five|six|seven|eight|nine)\s+hundred(?:\s+hours)?\b/i;
 const EARLY_ASKS: readonly (readonly [RegExp, QuestionReason])[] = [
+  [IMPOSSIBLE_TIME_RE, "invalid-date"],
   [NAME_OR_DAY_RE, "name-or-day"],
   [PORTION_RE, "vague-period"],
   [ORGANISATION_PERIOD_RE, "named-period"],
