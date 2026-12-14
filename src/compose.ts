@@ -757,6 +757,46 @@ class Composer {
 
   private windowsAroundAnchor(): void {
     this.each(
+      `${START}(?:(?:for|during|in|over|across|throughout)\\s+)?(?:within\\s+(?<within>${LENGTH})\\s+of(?!\\s+(?:now|today|tonight|the\\s+present)\\b)|(?<side>${LENGTH})\\s+(?:(?:on\\s+)?(?:either|each|both)\\s+sides?\\s+of|before\\s+and\\s+after)|${ARTICLE}(?<span>${LENGTH})\\s+(?:${NOUN_WORD}\\s+)?(?:centred|centered|centring|centering)\\s+(?:on|around|at))\\s+`,
+      (match, end) => {
+        const groups = match.groups ?? {};
+        const length = lengthOf(
+          groups.within ?? groups.side ?? groups.span ?? ""
+        );
+        const anchor = length && this.anchor(end, length.unit);
+        if (!length || !anchor) return undefined;
+        if (small(length.unit) && anchor.kind !== "instant") return undefined;
+        if (groups.span) {
+          if (anchor.kind !== "instant") return undefined;
+          const point = Date.parse(anchor.lower);
+          const half =
+            (Date.parse(this.move(anchor.lower, length, 1)) - point) / 2;
+          return this.window(
+            new Date(point - half).toISOString(),
+            new Date(point + half).toISOString(),
+            length,
+            anchor,
+            match.index,
+            anchor.end,
+            "that length with the point named in its middle"
+          );
+        }
+        return this.window(
+          this.move(anchor.lower, length, -1),
+          this.move(
+            anchor.kind === "instant" ? anchor.lower : anchor.upper,
+            length,
+            1
+          ),
+          length,
+          anchor,
+          match.index,
+          anchor.end,
+          "the same length on each side of the point named"
+        );
+      }
+    );
+    this.each(
       `,?\\s+(?:plus|and|then|with)\\s+the\\s+(?<len>${LENGTH})\\s+(?<dir>after|before|following|preceding)(?:\\s+(?:that|it))?(?![\\w-])(?!\\s+${TIME_AHEAD})`,
       (match, end) => {
         const length = lengthOf(match.groups?.len ?? "");

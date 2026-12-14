@@ -403,7 +403,7 @@ function neverPatterns(): RegExp[] {
       "gi"
     ),
     regExp(
-      `(?<!\\b(?:and|for|hours?|hrs?|last|past|next|coming|first|final)\\s+)\\b${count}\\s*${small}\\s+(?:long|calls?|or\\s+(?:more|longer|less|shorter)|each|apiece|in\\s+(?:length|duration|total))\\b`,
+      `(?<!\\b(?:and|for|hours?|hrs?|last|past|next|coming|first|final)\\s+)\\b${count}\\s*${small}\\s+(?:long|calls?|or\\s+(?:more|longer|less|shorter)|each(?!\\s+sides?\\b)|apiece|in\\s+(?:length|duration|total))\\b`,
       "gi"
     ),
     regExp(
@@ -6677,6 +6677,8 @@ function composeHost(ctx: Context, found: readonly Found[]): ComposeHost {
 const COMPOSED_LEAD_RE =
   /^\s*(?:in|during|for|over|across|throughout|within|on)\s+$/i;
 
+const ZONE_NOTE_RE = /the times are read (?:in|at) [^;]+/;
+
 /** Composed forms take the place of the shorter readings they cover. */
 function withComposed(text: string, ctx: Context, found: Found[]): Found[] {
   let result = found;
@@ -6708,6 +6710,13 @@ function withComposed(text: string, ctx: Context, found: Found[]): Found[] {
     if (over.some((other) => other.start < start || other.end > entry.end))
       continue;
     const clause = text.slice(start, entry.end).trim();
+    const zoneNote = over
+      .map((other) =>
+        other.reading.kind === "range"
+          ? ZONE_NOTE_RE.exec(other.reading.value.rule ?? "")?.[0]
+          : undefined
+      )
+      .find((note) => note !== undefined);
     result = [
       ...result.filter((other) => !over.includes(other)),
       {
@@ -6720,7 +6729,7 @@ function withComposed(text: string, ctx: Context, found: Found[]): Found[] {
           clause,
           entry.precision,
           true,
-          [entry.rule]
+          [zoneNote, entry.rule]
         )
       }
     ];

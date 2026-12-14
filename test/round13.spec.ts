@@ -2228,3 +2228,88 @@ describe("A clock said with its day reads as that time on that day", () => {
     }
   });
 });
+
+describe("A window at an anchor reads as that window", () => {
+  const utc = (day: string, minute: string): string =>
+    moment.utc(`${day}T${minute}`).toISOString();
+
+  it("reads the same length on each side of a point, or a span centred on it", () => {
+    for (const at of CLOCKS) {
+      const yesterday = dayOf(at, -1);
+      const monday = lastWeekday(at, 1);
+      const cases: readonly (readonly [string, string])[] = [
+        [
+          "calls in a twenty-minute span centred on 3pm last Monday",
+          span(`${monday} 14:50`, `${monday} 15:10`, "minute")
+        ],
+        [
+          "texts in a 20-minute window centered on 3pm last Monday",
+          span(`${monday} 14:50`, `${monday} 15:10`, "minute")
+        ],
+        [
+          "calls 3 mins either side of 07:15 UTC yesterday",
+          `${utc(yesterday, "07:12")} ${utc(yesterday, "07:18")} minute`
+        ],
+        [
+          "calls 10 minutes either side of 3pm yesterday",
+          span(`${yesterday} 14:50`, `${yesterday} 15:10`, "minute")
+        ],
+        [
+          "calls an hour each side of noon yesterday",
+          span(`${yesterday} 11:00`, `${yesterday} 13:00`, "minute")
+        ],
+        [
+          "calls 10 minutes before and after 15:00 yesterday",
+          span(`${yesterday} 14:50`, `${yesterday} 15:10`, "minute")
+        ],
+        [
+          "calls within 5 minutes of 07:15 yesterday",
+          span(`${yesterday} 07:10`, `${yesterday} 07:20`, "minute")
+        ],
+        [
+          "calls 3 days either side of 5 May 2025",
+          span("2025-05-02", "2025-05-09", "day")
+        ],
+        [
+          "calls within 2 days of 5 May 2025",
+          span("2025-05-03", "2025-05-08", "day")
+        ]
+      ];
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+
+  it("keeps within a length of now or today as the length from now", () => {
+    for (const at of CLOCKS) {
+      const now = moment.tz(at.clock, ZONE);
+      const cases: readonly (readonly [string, string])[] = [
+        [
+          "texts within 2 days of today",
+          `${now.toISOString()} ${now.clone().add(2, "days").toISOString()} minute`
+        ],
+        [
+          "texts within 2 days of now",
+          `${now.toISOString()} ${now.clone().add(2, "days").toISOString()} minute`
+        ]
+      ];
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+
+  it("reads the hour after a clock and midnight in UTC at the start of today", () => {
+    for (const at of CLOCKS) {
+      const today = dayOf(at, 0);
+      const cases: readonly (readonly [string, string])[] = [
+        [
+          "calls for the hour following 09:45 today",
+          span(`${today} 09:45`, `${today} 10:45`, "minute")
+        ],
+        [
+          "calls at midnight UTC at the start of today",
+          `${utc(today, "00:00")} ${utc(today, "00:01")} minute`
+        ]
+      ];
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+});
