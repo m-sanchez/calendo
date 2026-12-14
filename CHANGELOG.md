@@ -2,6 +2,35 @@
 
 All notable changes to calendo are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.2.5 - 2026-12-15
+
+### Fixed
+
+Readings found wrong after 0.2.4, each fixed as a rule in RULES.md with generated tests.
+
+- The caller's own period is no date, whatever word comes before it: "calls this period", "how many sms this period", "texts in the current period" and "calls this window" asked which period and "calls this period so far" asked from when; they have no date and no question, as "the current period" and "the selected range" had none. A date said beside them is still read ("calls this period on Friday" is that Friday), and a unit that cannot be read is asked about in its own words, never with a noun before them ("calls next period" asks about "next period").
+- The same period a year back is the range in view a year back: "the same period last year", "this period last year" and "calls in the corresponding period last year" read the whole of last year and are the range in view one year back (1 to 7 Dec 2025 for a range of 1 to 7 Dec 2026); with no range in view they ask which period. A day, week, month or quarter is the current one a year back: "this week last year" and "texts this month last year" asked whether this week or month or all of last year was meant, and "the same week last year", "the same month last year", "same day last year" and "the same quarter a year ago" asked what they meant.
+- The period before the range in view is the period as long as it that ends where it starts: "the previous period", "the prior period", "the period before" and "last period" had no date, "calls in the previous period" asked which period and "texts during the prior period" asked about an event; for a range of 1 to 7 Dec 2026 they are 24 to 30 Nov 2026, and "the period before last" is 17 to 23 Nov 2026. With no range in view they ask which period. A comparison stays no date, also after "compare" with "to" or "with": "compare calls this week to last week" asked between the two weeks.
+- A month directly before a venue or street noun is part of a name: "august cafe wifi in her scans pls", "march street cameras", "calls on march street" and "at may tower" read the month and "texts from may street" asked what "may" meant; they have no date. The nouns are cafe, café, restaurant, bar, hotel, tower, mall, plaza, square, park, street, st, road, rd, avenue, lane, station, gym, salon, store, shop and market. The month stays where the next words name a record type ("december road trips", "march bar chart", "april bank transfers", "august texts from omar"), and a venue followed by a record word with no other date said asks `name-or-day` and offers that month ("june gym visits" offers June 2026).
+
+A period counted from `now` has basis `relative`, as the README says. 0.2.4 gave `explicit`, and for two ranges `inferred`, where a day or a named day counted from now was first written out as a date, or where a rule built the period from a year counted from now. Only the basis changes, never the dates. A day counted from a written date stays `explicit` ("2 weeks before 3 May"), and a date whose year is inferred stays `inferred` ("3 May"). The rules whose basis changed:
+
+- A day counted from yesterday, today or tomorrow: "the day before yesterday", "the day after tomorrow", "2 days after tomorrow", "a week before yesterday", "a week ago yesterday", "a year ago tomorrow", "calls a week back from yesterday", "this day two years ago".
+- Weekdays counted back: "three Mondays ago", "the second Friday back", "the 4th Wednesday back".
+- A day of a month counted from now: "the 5th of two months ago", "the 3rd of the month before last", "day 15 of the month before last", "the middle day of next month", "the second-to-last day of this month", "the middle day of March next year", "Calls 2 months back on the 3rd", "On the 9th two months ago".
+- A day of the week before last, and the week of a day counted from now: "the first day of the week before last", "the week of the day before yesterday".
+- A day counted from another day counted from now: "the day after last Friday", "3 days after last Monday", "the Monday immediately before last Friday", "the Friday before the last day of last month", "the day after the first Monday of last month", "3 days before the 12th".
+- A quarter or half of a year counted from now: "Q1 2 years ago", "Q2 of the year before last", "the fourth quarter of 2 years ago", "H2 two years ago", "H1 next year", "the first half of last year".
+- A month of a year counted from now: "March last year", "June next year", "two years ago in March", "June the year before last", "last March", "this June", "this coming April", "upcoming May", "the month after March last year", "calls in the final month of last year".
+- A range of months or days in a year counted from now: "March to May last year", "June to August inclusive, the year before last", "from last month through this month", "last month to next month", "3-5 March last year", "March 1st to 10th last year", "the first 3 days of March last year", and "3 May to 5 May last year" and "March 3 to March 10 last year", which were `inferred`.
+- An ISO week of a year counted from now: "week 3 of next year", "ISO week one of this year".
+- Until a day counted from now, in a range in view: "until tomorrow", "up to yesterday", "before yesterday", "through Friday", "by the day after tomorrow", "before the start of this week".
+- A named day counted from now: "last Christmas Day", "next Good Friday", "this Hanukkah", "last Ramadan", "next US Thanksgiving", "Good Friday last year", "Hanukkah a year ago".
+- Working days and fiscal periods counted from now, when those conventions are set: "the last 3 working days", "next working day", "2 working days ago", "this working week", "this fiscal year", "last fiscal quarter".
+- The other way round, an nth weekday or a first or last day of a written month or year is not counted from now: "the first Monday of December 2026", "the final Sunday of August 2026", "the last day of 2025", "the week beginning the first Monday of January 2027" and "from the last day of 2025 to 3 January 2026" were `relative` and are `explicit`, and "the first Monday of December" and "the last Friday of November" were `relative` and are `inferred`.
+
+On the fresh set, 0.2.5 gives every sentence the dates and questions 0.2.4 gives: 88.2% right, 0.5% wrong dates, 11.3% needless questions and no silent answer.
+
 ## 0.2.4 - 2026-12-14
 
 0.2.3 was not published; its changes are part of 0.2.4.

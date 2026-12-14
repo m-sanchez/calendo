@@ -263,7 +263,7 @@ test("asks about a numeric date", () => {
 
 ## Performance
 
-Measured by `npm run check:performance` on a Dell Precision 3590 laptop (Intel Core Ultra 7 155H, 64 GB, Windows 11, Node 24.9), with calendo 0.2.4. Each measure runs in a new process.
+Measured by `npm run check:performance` on a Dell Precision 3590 laptop (Intel Core Ultra 7 155H, 64 GB, Windows 11, Node 24.9), with calendo 0.2.5. Each measure runs in a new process.
 
 | Measure | Result |
 |---|---|
@@ -272,13 +272,13 @@ Measured by `npm run check:performance` on a Dell Precision 3590 laptop (Intel C
 | A warm read, median and 95th percentile | 4.3 ms and 13 ms, over 1,000 sentences of the [fresh test set](benchmarks/fresh-2026-12/) read a second time |
 | The slowest kind of long text | 58 ms, for one run of random letters and digits with no space, 10,000 characters long, the length limit |
 | Heap used | 12.1 MB after loading, about 108 MB after 1,000 reads; it grows with the different texts read, as their compiled patterns are cached, and the cache is cleared once it reaches a fixed size |
-| The browser bundle, `docs/calendo.js` | 1,172 KB, 188 KB gzipped |
+| The browser bundle, `docs/calendo.js` | 1,220 KB, 202 KB gzipped |
 
 Every kind of text up to 10,000 characters reads within 100 ms warm on that machine. CI runs the same check on its shared runners with budgets five times larger.
 
 ## How it compares
 
-**A fresh, independent check.** 1,500 new sentences, written by another AI model in a clean chat that knew nothing about calendo, read once by 0.2.0 with nothing changed for the run: **80.7% right, 1.4% wrong date, 16.9% needless question, 1.1% silent.** The sentences, the answer key, the prompt, the script and a list of the 21 wrong dates are in [benchmarks/fresh-2026-12](benchmarks/fresh-2026-12/). 0.2.1 fixes the 14 of them that were not conventions, as rules with tests of their own, and reads the set 83.8% right with 0.5% wrong dates; 0.2.2 reads it 87.2% right and 0.2.4 88.2% right, each with 0.5% wrong dates and no silent answer. Since the fixes came from it, the set is now a development set and the 0.2.0 run stays the independent result.
+**A fresh, independent check.** 1,500 new sentences, written by another AI model in a clean chat that knew nothing about calendo, read once by 0.2.0 with nothing changed for the run: **80.7% right, 1.4% wrong date, 16.9% needless question, 1.1% silent.** The sentences, the answer key, the prompt, the script and a list of the 21 wrong dates are in [benchmarks/fresh-2026-12](benchmarks/fresh-2026-12/). 0.2.1 fixes the 14 of them that were not conventions, as rules with tests of their own, and reads the set 83.8% right with 0.5% wrong dates; 0.2.2 reads it 87.2% right and 0.2.4 and 0.2.5 88.2% right, each with 0.5% wrong dates and no silent answer. Since the fixes came from it, the set is now a development set and the 0.2.0 run stays the independent result.
 
 The comparison below uses the older development set. calendo was tuned on it once, so read it as a comparison with the other libraries rather than as calendo's own accuracy.
 
