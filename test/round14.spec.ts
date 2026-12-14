@@ -2165,3 +2165,72 @@ describe("Short, glued, split and misspelled forms", () => {
     expect(shown("just 2016 calls")).toBe("ask unread");
   });
 });
+
+describe("Records left out by kind are not an exclusion", () => {
+  it("reads the period when the part left out is not a time", () => {
+    const words = [
+      "except",
+      "except for",
+      "excluding",
+      "minus",
+      "not counting",
+      "not including",
+      "other than",
+      "bar",
+      "apart from",
+      "leaving out",
+      "but not"
+    ];
+    const things = [
+      "the deleted ones",
+      "the spam texts",
+      "his work calls",
+      "the voicemails",
+      "any group messages"
+    ];
+    const periods = [
+      ["texts last month", span("2026-11-01", "2026-12-01", "month")],
+      ["calls yesterday", daySpan("2026-12-06")],
+      ["texts last week", span("2026-11-30", "2026-12-07", "week")]
+    ] as const;
+    const cases = periods.flatMap(([said, want]) =>
+      words.flatMap((word) =>
+        things.map((thing) => [`${said} ${word} ${thing}`, want] as const)
+      )
+    );
+    expect(misread(cases)).toEqual([]);
+  });
+
+  it("reads complete units without the current one", () => {
+    expect(
+      misread([
+        [
+          "the previous 3 complete months, not counting this month",
+          span("2026-09-01", "2026-12-01", "month")
+        ],
+        [
+          "the last 4 full months excluding this month",
+          span("2026-08-01", "2026-12-01", "month")
+        ],
+        [
+          "the past 2 whole years, not including this year",
+          span("2024-01-01", "2026-01-01", "year")
+        ],
+        [
+          "the previous two calendar weeks, not counting this week",
+          span("2026-11-23", "2026-12-07", "week")
+        ]
+      ])
+    ).toEqual([]);
+  });
+
+  it("still asks when a time is left out", () => {
+    expect(
+      misread([
+        ["texts last month except the ones on Sunday", "ask exclusion"],
+        ["calls last week excluding the weekend", "ask exclusion"],
+        ["Calls this week except when he was abroad", "ask exclusion"]
+      ])
+    ).toEqual([]);
+  });
+});

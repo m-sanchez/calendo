@@ -268,6 +268,9 @@ const NOT_SHIFTED = `(?!\\s+(?:ago|back|hence|(?:earlier|later)(?!\\s+(?:this|la
 
 /** "Yesterday 1300 hrs": a four-digit hour after a day word or "at" is a clock. */
 const MILITARY_HOUR_AHEAD = `(?!(?<=\\b(?:at|on|today|yesterday|tomorrow|tonight|night|${WD})\\s+)(?:[01]\\d|2[0-3])[0-5]\\d\\s*(?:hours|hrs?)\\b)`;
+/** Records left out by kind, not by time: "except the deleted ones". */
+const EXCLUDED_THING =
+  "(?:the|those|these|his|her|their|my|our|any|all)\\s+(?:[a-z]+\\s+){0,3}(?:ones?|calls?|texts?|messages?|sms|e-?mails?|chats?|photos?|pictures?|images?|videos?|files?|contacts?|numbers?|records?|entries|spam|duplicates?|attachments?|drafts?|logs?|payments?|transfers?|transactions?|voicemails?|recordings?|notifications?|alerts?|replies|posts?|comments?|logins?|pings?)\\b(?!\\s+(?:on|in|from|during|since|before|after|at)\\b)";
 const NOT_DATES = [
   regExp(
     `(?<![\\w'’-])(?:${[...TIME_WORDS]
@@ -438,6 +441,10 @@ function neverPatterns(): RegExp[] {
     ),
     regExp(
       `(?<=\\b(?:calls?|texts?|sms|messages?|e-?mails?|voicemails?|payments?|transfers?)\\s+)from\\s+(?:${MONTH})(?=\\s+(?:at\\s+[^,;.?!]{1,25}?\\s+)?on\\s+(?:(?:(?:last|this|next)\\s+)?(?:${WD})\\b|(?:the\\s+)?\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?(?:${MONTH})\\b))`,
+      "gi"
+    ),
+    regExp(
+      `\\b(?:except(?:\\s+for)?|excluding|minus|not\\s+including|but\\s+not|other\\s+than|bar|not\\s+counting|apart\\s+from|leaving\\s+out)\\s+${EXCLUDED_THING}`,
       "gi"
     ),
     /\bgood\s+(?:morning|afternoon|evening|night|day)\b/gi,

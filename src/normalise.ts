@@ -577,6 +577,10 @@ const WORDS: readonly (readonly [RegExp, string])[] = [
     "in $1$2"
   ],
   [/\b(?:to\s+)?calendar\s+(?:years?|yrs?)\s+(?=(?:19|20)\d{2}\b)/i, "in "],
+  [
+    /(\b(?:complete|full|whole|calendar)\s+(month|week|year|quarter)s?\b[^,;.?!]{0,20}?)\s*,?\s+(?:not\s+counting|excluding|except(?:\s+for)?|but\s+not|without|not\s+including)\s+(?:this|the\s+current|the\s+present)\s+\2\b/i,
+    "$1"
+  ],
   [/\band\s+also\b/i, "and"],
   [
     regExp(

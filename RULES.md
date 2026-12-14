@@ -571,6 +571,10 @@ Left alone, with no question:
 - A month after "from" between a record and a weekday, or a date with its own
   month, names a sender: "Calls from June at 10 am on Saturday" is Saturday at
   10:00, "calls from June on 2 May 2024" is 2 May 2024.
+- Records left out by kind are not a time left out: "texts last month except
+  the deleted ones" is November, and "not counting this month" after complete
+  months only repeats them ("the previous 3 complete months, not counting this
+  month" is September to November).
 
 ## The picker: options and suggestions
 
