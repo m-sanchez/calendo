@@ -846,3 +846,101 @@ describe("A zone said with a range holds for both ends", () => {
     ).toEqual([]);
   });
 });
+
+describe("Now, the current time and onwards end a range at the request clock", () => {
+  const nowOf = (at: At): string => at.clock.toISOString();
+  const minuteSpan = (from: string, at: At): string =>
+    `${local(from)} ${nowOf(at)} minute`;
+
+  it("ends every start at the request clock however now is said", () => {
+    const ends = [
+      "until now",
+      "up to now",
+      "to the current time",
+      "up to the current time",
+      "through to now",
+      "till right now",
+      "until the present moment",
+      "up until the current moment"
+    ];
+    const starts: readonly (readonly [string, (at: At) => string])[] = [
+      ["10am last Thursday", () => "2026-12-03 10:00"],
+      ["last Thursday at 10am", () => "2026-12-03 10:00"],
+      ["3pm yesterday", (at) => `${dayOf(at, -1)} 15:00`],
+      ["7 in the morning last Wednesday", () => "2026-12-02 07:00"],
+      ["the 1st of last month", () => "2026-11-01"],
+      ["the start of today", (at) => dayOf(at, 0)],
+      ["the very first minute of today", (at) => dayOf(at, 0)],
+      ["the very beginning of the month", () => "2026-12-01"],
+      ["09:15 on 2 December", () => "2026-12-02 09:15"]
+    ];
+    const cases: [string, string][] = [];
+    starts.forEach(([start, when], row) =>
+      ends.forEach((end, turn) => {
+        if ((row + turn) % 2) return;
+        const lead = turn % 4 === 0 && row % 3 === 0 ? "Since" : "from";
+        cases.push([
+          `${lead} ${start} ${end}`,
+          minuteSpan(when(MONDAY), MONDAY)
+        ]);
+      })
+    );
+    expect(misread(cases)).toEqual([]);
+  });
+
+  it("reads onwards or on after a clock on a day as up to now", () => {
+    const forms = ["onwards", "onward", "on"];
+    const starts: readonly (readonly [string, (at: At) => string])[] = [
+      ["10am last Thursday", () => "2026-12-03 10:00"],
+      ["last Thursday at 10am", () => "2026-12-03 10:00"],
+      ["3pm yesterday", (at) => `${dayOf(at, -1)} 15:00`],
+      ["noon on Friday", () => "2026-12-04 12:00"],
+      ["22:00 on the 4th", () => "2026-12-04 22:00"],
+      ["08:30 two days ago", (at) => `${dayOf(at, -2)} 08:30`]
+    ];
+    const cases = starts.map(
+      ([start, when], row) =>
+        [
+          `from ${start} ${forms[row % forms.length]}`,
+          minuteSpan(when(MONDAY), MONDAY)
+        ] as [string, string]
+    );
+    expect(misread(cases)).toEqual([]);
+    expect(
+      misread(
+        [
+          [
+            "from 3pm yesterday onwards",
+            minuteSpan(`${dayOf(THURSDAY, -1)} 15:00`, THURSDAY)
+          ],
+          [
+            "from 08:30 two days ago onwards",
+            minuteSpan(`${dayOf(THURSDAY, -2)} 08:30`, THURSDAY)
+          ],
+          [
+            "since 3pm yesterday up to the current time",
+            minuteSpan(`${dayOf(THURSDAY, -1)} 15:00`, THURSDAY)
+          ]
+        ],
+        THURSDAY
+      )
+    ).toEqual([]);
+  });
+
+  it("keeps the readings of a day onwards and of a day range", () => {
+    expect(
+      misread([
+        ["from last Monday onwards", span("2026-11-30", "2026-12-08", "day")],
+        ["from 1 March onwards", span("2026-03-01", "2026-12-08", "day")],
+        [
+          "from 10am last Thursday until 4pm on Friday",
+          span("2026-12-03 10:00", "2026-12-04 16:00", "minute")
+        ],
+        [
+          "from this exact time one month ago until now",
+          `${local("2026-11-07 12:00")} ${nowOf(MONDAY)} minute`
+        ]
+      ])
+    ).toEqual([]);
+  });
+});

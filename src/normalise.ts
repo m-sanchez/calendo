@@ -387,6 +387,22 @@ const WORDS: readonly (readonly [RegExp, string])[] = [
     ),
     "$1 $2$3$4 $5 $2"
   ],
+  [
+    /\bthe\s+very\s+(?=(?:first|last|start|beginning|end|earliest|latest)\b)/i,
+    "the "
+  ],
+  [/\b(?:through|thru)\s+to\s+(?=(?:right\s+)?now\b)/i, "until "],
+  [
+    /\b(?:up\s+)?(?:to|until|till)\s+(?:the\s+)?(?:current|present)\s+(?:time|moment|minute)\b/i,
+    "until now"
+  ],
+  [
+    regExp(
+      `\\bfrom\\s+(?=[^,;.?!]{0,80}?\\b(?:yesterday|last|ago|previous|${WD}|${MONTH}|\\d{1,2}(?:st|nd|rd|th)|\\d{4})\\b)([^,;.?!]{0,40}?(?:\\d\\s*[ap]\\.?m\\b\\.?|\\d{1,2}[:.h]\\d{2}|\\bnoon|\\bmidnight)[^,;.?!]{0,40}?)\\s+(?:onwards?|on)(?=\\s*(?:$|[,;.?!]))`,
+      "i"
+    ),
+    "since $1"
+  ],
   [/\b(?:right|straight)\s+(?=up\s+(?:to|until|till)\b)/i, ""],
   [/\bup\s+(?=(?:until|till)\b)/i, ""],
   [/\b(?:right|straight)\s+(?:through|thru)(?:\s+to)?\b/i, "through"],
