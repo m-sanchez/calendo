@@ -18,6 +18,7 @@ import {
 import { editDistance } from "./spelling";
 import {
   conventions,
+  weekStartIndex,
   WEEKDAY_NAMES,
   type DayPart,
   type Holiday
@@ -374,6 +375,36 @@ const MEANING_DAY_RE = regExp(
   `\\b(?<month>${MONTH})\\s+(?:the\\s+)?\\S+\\s+(?<year>${SPOKEN_YEAR}|\\d{4})\\s*,?\\s+(?:meaning|i\\s+mean|that\\s+is)\\s+\\k<month>\\s+(?:the\\s+)?(?<day>${ORDINAL_DAY})\\b`,
   "i"
 );
+/** "September 2021 and the first day of October that year": the year said before. */
+const THAT_YEAR_RE = regExp(
+  `(?<=\\b(?<year>(?:19|20)\\d{2})\\b(?:(?!\\b(?:19|20)\\d{2}\\b)[^.?!;]){0,60}?\\band\\s+(?:also\\s+)?(?:(?!\\b(?:19|20)\\d{2}\\b)[^.?!;]){0,50}?)\\b(?:that|the\\s+same)\\s+year\\b`,
+  "i"
+);
+/** "ISO week one": a week number said as a word. */
+const WEEK_NUMBER_RE = regExp(
+  `(?<=\\b(?:iso\\s+)?weeks?\\s+)(?<count>${BELOW_HUNDRED})(?=\\s+(?:of|in|to|and|through|thru)\\b)`,
+  "i"
+);
+/** "Day 15 of the month before last": a day of a month said by its number. */
+const DAY_OF_MONTH_RE = regExp(
+  `\\bday\\s+(?<day>\\d{1,2})\\s+of\\s+(?=(?:the\\s+)?(?:(?:last|this|next|previous|current)\\s+)?month\\b|(?:the\\s+)?month\\s+before\\s+last\\b|${MONTH}(?![\\w]))`,
+  "i"
+);
+/** "The third Tuesday back": counted from the most recent one. */
+const NTH_BACK_RE = regExp(
+  `\\bthe\\s+(?<nth>first|second|third|fourth|fifth|sixth|1st|2nd|3rd|4th|5th|6th)\\s+(?<day>${WD})\\s+back\\b`,
+  "i"
+);
+/** "The first 3 weeks of Feb 2025, from Feb 1": weeks counted from the first day. */
+const FIRST_WEEKS_FROM_RE = regExp(
+  `\\bthe\\s+first\\s+(?<count>${SPAN_COUNT})\\s+weeks\\s+of\\s+(?<month>${MONTH})(?<year>\\s+\\d{4})?\\s*,?\\s+(?:from|starting(?:\\s+(?:on|from))?|beginning(?:\\s+on)?)\\s+(?:the\\s+)?(?:(?<again>${MONTH})\\s+(?:the\\s+)?)?(?:1st|1|first)(?:\\s+(?:of\\s+)?(?<after>${MONTH}))?(?![\\w])`,
+  "i"
+);
+/** "The last full week (Mon to Sun)": the week's own days said again. */
+const WEEK_DAYS_SAID_RE = regExp(
+  `(?<=\\bweek\\s*)[(,]\\s*(?<from>${WD})\\s*(?:to|-|–|through|thru)\\s*(?<to>${WD})\\s*\\)?`,
+  "i"
+);
 /** "Between 8 and 3 hours ago": the larger count is the earlier end. */
 const BETWEEN_AGO_RE = regExp(
   `\\bbetween\\s+(?<one>${SPAN_COUNT})\\s+and\\s+(?<two>${SPAN_COUNT})\\s*(?<unit>hours?|hrs?|minutes?|mins?|days?|weeks?)\\s+(?<ago>ago|back)\\b`,
@@ -403,9 +434,53 @@ const START_ROLE =
 const END_ROLE = "(?:for|as)\\s+(?:the\\s+)?end(?:\\s+(?:time|date|point))?";
 const ROLE_JOIN = "\\s*[,;]?\\s+(?:and\\s+)?";
 const ROLE_SAID = "(?:\\s+(?:time|date|point))?\\s*(?:is|=|:|at|on)?\\s*";
+const NTH_WEEKDAY =
+  "(?:first|second|third|fourth|fifth|last|final|1st|2nd|3rd|4th|5th)";
 const SPAN_UNIT = "(?:hours?|hrs?|minutes?|mins?|seconds?|secs?|days?|weeks?)";
 const SPAN_LENGTH = `(?:${SPAN_COUNT}(?:\\s+and\\s+a\\s+half)?|half\\s+an?)\\s*${SPAN_UNIT}`;
 const WORDS: readonly (readonly [RegExp, string])[] = [
+  [/\band\s+also\b/i, "and"],
+  [
+    regExp(
+      `\\b(?:iso\\s+)?weeks\\s+(\\d{1,2})\\s*(?:to|-|\u2013|through|thru|and)\\s*(\\d{1,2})\\s+((?:of|in)\\s+(?:\\d{4}|(?:the\\s+)?(?:last|this|next|current|previous)\\s+year))`,
+      "i"
+    ),
+    "from week $1 $3 to week $2 $3"
+  ],
+  [/\bas\s+well\s+as\b/i, "and"],
+  [/\bof\s+the\s+current\s+(?=(?:week|month|year|quarter)\b)/i, "of this "],
+  [
+    /\bthe\s+(?:weekend|wknd)\s+before\s+(?:the\s+)?last\s+(?:full\s+)?(?:weekend|wknd)\b/i,
+    "the weekend before last"
+  ],
+  [
+    regExp(
+      `,?\\s*(?:where|with|counting|taking)\\s+(?:last|the\\s+most\\s+recent)\\s+${WD}\\s+(?:is|as|being)\\s+(?:number\\s+)?(?:one|1|the\\s+first(?:\\s+one)?)\\b`,
+      "i"
+    ),
+    ""
+  ],
+  [
+    regExp(
+      `\\b(between|from)\\s+(the\\s+${NTH_WEEKDAY}\\s+${WD})\\s+(and|to|until|till|through|thru)\\s+(the\\s+${NTH_WEEKDAY}\\s+${WD})\\s+(of\\s+(?:(?:last|this|next|previous)\\s+(?:month|year)|the\\s+month\\s+before\\s+last|${MONTH}(?:\\s+\\d{4})?))`,
+      "i"
+    ),
+    "$1 $2 $5 $3 $4 $5"
+  ],
+  [
+    regExp(
+      `\\b((?:last|this|next|previous)\\s+(?:month|year))\\s*[:;\\-–]\\s*([^.?!,;:]{0,40}?)\\b(?:on\\s+)?its\\s+(${NTH_WEEKDAY})\\s+(${WD})`,
+      "i"
+    ),
+    "the $3 $4 of $1: $2"
+  ],
+  [
+    regExp(
+      `\\b(?:iso\\s+)?week\\s+(?:1|one)\\s+of\\s+((?:the\\s+)?(?:last|this|next|current|previous)\\s+year|\\d{4}),?\\s+(?:the\\s+one|i\\.e\\.?|that\\s+is)\\s+(?:spanning|containing|including|with|over|that\\s+(?:spans|contains|includes|has))\\s+(?:new\\s+year['’]?s['’]?\\s+day|1(?:st)?\\s+jan(?:uary)?|jan(?:uary)?\\s+1(?:st)?)\\b`,
+      "i"
+    ),
+    "the week of 1 January $1"
+  ],
   [
     regExp(
       `(?<=\\b(?:in|during|for|over|throughout|from|since|until|till|by|of|to|through)\\s+)(?:the\\s+)?(?:(?:full|whole|entire|complete)\\s+)?month\\s+of\\s+(?=${MONTH}(?![\\w]))`,
@@ -1236,6 +1311,49 @@ export function normaliseDateWords(source: Rewritten): Rewritten {
     (match) =>
       `${match.groups?.month} the ${match.groups?.day} ${match.groups?.year}`
   );
+  result = rewrite(result, THAT_YEAR_RE, (match) => match.groups?.year);
+  result = rewrite(result, WEEK_NUMBER_RE, (match) => {
+    const week = numberOf(match.groups?.count ?? "");
+    return week >= 1 && week <= 53 ? String(week) : undefined;
+  });
+  result = rewrite(result, DAY_OF_MONTH_RE, (match) => {
+    const day = Number(match.groups?.day);
+    return day >= 1 && day <= 31 ? `the ${day}${suffixOf(day)} of ` : undefined;
+  });
+  result = rewrite(result, NTH_BACK_RE, (match) => {
+    const count = ordinalOf(match.groups?.nth ?? "");
+    const day = WEEKDAY_NAMES.find((name) =>
+      name.startsWith((match.groups?.day ?? "").toLowerCase().slice(0, 3))
+    );
+    if (!day) return undefined;
+    return count === 1 ? `last ${day}` : `${count} ${day}s ago`;
+  });
+  result = rewrite(result, FIRST_WEEKS_FROM_RE, (match) => {
+    const {
+      count = "",
+      month = "",
+      year = "",
+      again,
+      after
+    } = match.groups ?? {};
+    const same = (other: string | undefined) =>
+      other === undefined ||
+      other.slice(0, 3).toLowerCase() === month.slice(0, 3).toLowerCase();
+    return same(again) && same(after)
+      ? `the first ${numberOf(count) * 7} days of ${month}${year}`
+      : undefined;
+  });
+  result = rewrite(result, WEEK_DAYS_SAID_RE, (match) => {
+    const indexOf = (word: string) =>
+      WEEKDAY_NAMES.findIndex((name) =>
+        name.startsWith(word.toLowerCase().slice(0, 3))
+      );
+    const first = indexOf(match.groups?.from ?? "");
+    const last = indexOf(match.groups?.to ?? "");
+    return first === weekStartIndex() && last === (first + 6) % 7
+      ? ""
+      : undefined;
+  });
   result = rewrite(result, BETWEEN_AGO_RE, (match) => {
     const { one = "", two = "", unit = "", ago = "" } = match.groups ?? {};
     const [far, near] =

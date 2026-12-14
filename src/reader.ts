@@ -5261,7 +5261,7 @@ const COVERAGE_RULES: readonly Rule[] = [
   },
   {
     pattern: g(
-      `${B}(?:(?:in|during)\\s+)?(?:the\\s+)?(?<!\\b(?:last|this|next|previous|past|a|one|per|each|every|that|first|second|third|fourth|same)\\s+)(?:iso\\s+)?week\\s*(?:no\\.?|number|#)?\\s*(?<n>\\d{1,2})(?:\\s+(?:of|in)\\s+(?<y>${YEAR})|,?\\s+(?<y2>${YEAR})|(?!\\s*(?:days?|weeks?|hours?)\\b))${E}|${B}(?<y3>${YEAR})-?W(?<n2>\\d{2})${E}`
+      `${B}(?:(?:in|during)\\s+)?(?:the\\s+)?(?<!\\b(?:last|this|next|previous|past|a|one|per|each|every|that|first|second|third|fourth|same)\\s+)(?:iso\\s+)?week\\s*(?:no\\.?|number|#)?\\s*(?<n>\\d{1,2})(?:\\s+(?:of|in)\\s+(?:(?<y>${YEAR})|(?:the\\s+)?(?<rel>last|this|next|current|previous)\\s+year)|,?\\s+(?<y2>${YEAR})|(?!\\s*(?:days?|weeks?|hours?)\\b))${E}|${B}(?<y3>${YEAR})-?W(?<n2>\\d{2})${E}`
     ),
     read: (match, clause, ctx) => {
       const groups = groupsOf(match);
@@ -5269,9 +5269,12 @@ const COVERAGE_RULES: readonly Rule[] = [
       const written = groups.y ?? groups.y2 ?? groups.y3;
       const mondayIn = (year: number) =>
         moment.utc().isoWeekYear(year).isoWeek(week).isoWeekday(1);
-      let monday = mondayIn(written ? Number(written) : ctx.today.year);
+      let monday = mondayIn(
+        written ? Number(written) : ctx.today.year + yearOffset(groups.rel)
+      );
       if (
         !written &&
+        !groups.rel &&
         monday.isAfter(
           moment.utc([ctx.today.year, ctx.today.month - 1, ctx.today.day])
         )
@@ -5316,7 +5319,7 @@ const COVERAGE_RULES: readonly Rule[] = [
   },
   {
     pattern: g(
-      `${B}(?<n>${COUNT_WORD})\\s+years?\\s+ago,?\\s+(?:in|during)\\s+(?<m>${MONTH})${E}|${B}(?:(?:in|during|on)\\s+)?(?:the\\s+month\\s+of\\s+)?(?<m2>${MONTH})\\s+(?:of\\s+)?(?:the\\s+)?year\\s+before\\s+last${E}`
+      `${B}(?<n>${COUNT_WORD})\\s+years?\\s+ago,?\\s+(?:in|during)\\s+(?<m>${MONTH})${E}|${B}(?<!\\d(?:st|nd|rd|th)?\\s+(?:of\\s+)?)(?:(?:in|during|on)\\s+)?(?:the\\s+month\\s+of\\s+)?(?<m2>${MONTH})\\s+(?:of\\s+)?(?:the\\s+)?year\\s+before\\s+last${E}`
     ),
     read: (match, clause, ctx) => {
       const groups = groupsOf(match);
@@ -5497,7 +5500,7 @@ function lateCoverageRules(): Rule[] {
     },
     {
       pattern: g(
-        `${B}${LEAD}(?:the\\s+)?(?<d>${YEAR_REL_DAY}|${REL_MONTH_DAY}|${NTH_WD}|${EDGE_DAY}|${WEEK_WD})${E}`
+        `${B}(?<!\\bweek\\s+(?:of|commencing|beginning|starting|${CONTAINING})\\s+(?:on\\s+)?(?:the\\s+)?)${LEAD}(?:the\\s+)?(?<d>${YEAR_REL_DAY}|${REL_MONTH_DAY}|${NTH_WD}|${EDGE_DAY}|${WEEK_WD})${E}`
       ),
       read: (match, clause, ctx) => {
         const day = readDay(groupsOf(match).d ?? "", ctx);
@@ -6248,15 +6251,19 @@ const RULES: readonly Rule[] = [
   },
   {
     pattern: g(
-      `${B}(?<!\\d(?:st|nd|rd|th)?\\s+(?:of\\s+)?)(?:(?:in|during|on)\\s+)?(?:the\\s+month\\s+of\\s+)?(${MONTH})\\s+(?:of\\s+)?(?:${COUNT}\\s+years?\\s+ago|(last|this|the\\s+previous|previous)\\s+year)\\b`
+      `${B}(?<!\\d(?:st|nd|rd|th)?\\s+(?:of\\s+)?)(?:(?:in|during|on)\\s+)?(?:the\\s+month\\s+of\\s+)?(${MONTH})\\s+(?:of\\s+)?(?:${COUNT}\\s+years?\\s+ago|(last|this|next|the\\s+previous|previous)\\s+year|(the\\s+year\\s+before\\s+last))\\b`
     ),
     read: (match, clause, ctx) => {
       const month = monthIndex(match[1]);
       const back = match[2]
         ? numberOf(match[2])
-        : /this/i.test(match[3])
-          ? 0
-          : 1;
+        : match[4]
+          ? 2
+          : /this/i.test(match[3])
+            ? 0
+            : /next/i.test(match[3])
+              ? -1
+              : 1;
       const year = ctx.today.year - back;
       return monthsPeriod(
         { year, month },
@@ -6270,14 +6277,18 @@ const RULES: readonly Rule[] = [
   },
   {
     pattern: g(
-      `${B}${LEAD}(?:the\\s+)?(${DMY}|${MDY}),?\\s+(?:of\\s+)?(?:${COUNT}\\s+years?\\s+ago|(last|this|the\\s+previous|previous)\\s+year)\\b`
+      `${B}(?<!\\bweek\\s+(?:of|commencing|beginning|starting|${CONTAINING})\\s+(?:on\\s+)?(?:the\\s+)?)${LEAD}(?:the\\s+)?(${DMY}|${MDY}),?\\s+(?:of\\s+)?(?:${COUNT}\\s+years?\\s+ago|(last|this|next|the\\s+previous|previous)\\s+year|(the\\s+year\\s+before\\s+last))\\b`
     ),
     read: (match, clause, ctx) => {
       const back = match[2]
         ? numberOf(match[2])
-        : /this/i.test(match[3])
-          ? 0
-          : 1;
+        : match[4]
+          ? 2
+          : /this/i.test(match[3])
+            ? 0
+            : /next/i.test(match[3])
+              ? -1
+              : 1;
       if (/\d{4}|['’]\d{2}/.test(match[1])) return ask("unread");
       const day = readDay(match[1], {
         ...ctx,
@@ -6289,7 +6300,11 @@ const RULES: readonly Rule[] = [
         clause,
         "day",
         true,
-        [`${dayText(day.civil)}, ${back} year${back === 1 ? "" : "s"} back`]
+        [
+          back < 0
+            ? `${dayText(day.civil)}, next year`
+            : `${dayText(day.civil)}, ${back} year${back === 1 ? "" : "s"} back`
+        ]
       );
     }
   },
@@ -6406,10 +6421,14 @@ const RULES: readonly Rule[] = [
   },
   {
     pattern: g(
-      `${B}${LEAD}(?:the\\s+)?week\\s+(?:of|commencing|beginning|starting|${CONTAINING})\\s+(?:on\\s+)?(?:the\\s+)?(${DAY})${E}`
+      `${B}${LEAD}(?:the\\s+)?week\\s+(?:of|commencing|beginning|starting|${CONTAINING})\\s+(?:on\\s+)?(?:the\\s+)?(${DAY})(?:,?\\s+(?:of\\s+)?(?:the\\s+)?(last|this|next|current|previous)\\s+year)?${E}`
     ),
     read: (match, clause, ctx) => {
-      const day = readDay(match[1], ctx);
+      const year = ctx.today.year + yearOffset(match[2]);
+      const day = readDay(
+        match[1],
+        match[2] ? { ...ctx, today: { year, month: 12, day: 31 } } : ctx
+      );
       if (!isDay(day)) return day;
       return period(
         unitPeriod(day.civil, "week", ctx.zone),

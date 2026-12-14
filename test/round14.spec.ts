@@ -1259,3 +1259,170 @@ describe("Spoken dates, clocks and misheard numbers", () => {
     ).toEqual([]);
   });
 });
+
+describe("A month, day or weekday of a counted unit", () => {
+  it("reads a named month of next, last or this year", () => {
+    const cases: [string, string][] = [];
+    "January April July November".split(" ").forEach((month, index) => {
+      const number = [1, 4, 7, 11][index];
+      const from = (year: number) =>
+        `${year}-${String(number).padStart(2, "0")}-01`;
+      const to = (year: number) =>
+        number === 12
+          ? `${year + 1}-01-01`
+          : `${year}-${String(number + 1).padStart(2, "0")}-01`;
+      cases.push([`${month} next year`, span(from(2027), to(2027), "month")]);
+      cases.push([
+        `${month.toLowerCase()} of next year`,
+        span(from(2027), to(2027), "month")
+      ]);
+      cases.push([
+        `calls in ${month} last year`,
+        span(from(2025), to(2025), "month")
+      ]);
+    });
+    expect(misread(cases)).toEqual([]);
+  });
+
+  it("reads a day of a month said by its number", () => {
+    expect(
+      misread([
+        ["day 15 of the month before last", daySpan("2026-10-15")],
+        ["day 3 of last month", daySpan("2026-11-03")],
+        ["Day 28 of this month", daySpan("2026-12-28")],
+        ["day 1 of March", daySpan("2026-03-01")],
+        ["9 Oct of the year before last", daySpan("2024-10-09")],
+        ["the 9th of October the year before last", daySpan("2024-10-09")],
+        ["texts on 2 March of the year before last", daySpan("2024-03-02")]
+      ])
+    ).toEqual([]);
+  });
+
+  it("reads a weekday of the current week and the nth weekday of a period", () => {
+    expect(
+      misread([
+        ["Thursday of the current week", daySpan("2026-12-10")],
+        ["monday of the current week", daySpan("2026-12-07")],
+        ["Last month: anything on its final Wednesday?", daySpan("2026-11-25")],
+        ["last month - calls on its first Monday", daySpan("2026-11-02")],
+        ["this year: logins on its first Monday", daySpan("2026-01-05")],
+        [
+          "between the 2nd Thursday and the last Thursday of last month",
+          span("2026-11-12", "2026-11-27", "day")
+        ],
+        [
+          "from the first Monday to the third Monday of last month",
+          span("2026-11-02", "2026-11-17", "day")
+        ],
+        [
+          "between the 1st Friday and the last Friday of October 2025",
+          span("2025-10-03", "2025-11-01", "day")
+        ]
+      ])
+    ).toEqual([]);
+  });
+
+  it("counts weekdays back from the most recent one", () => {
+    expect(
+      misread([
+        [
+          "the third Tuesday back, where last Tuesday is number one",
+          daySpan("2026-11-17")
+        ],
+        ["the second Friday back", daySpan("2026-11-27")],
+        ["the first Sunday back", daySpan("2026-12-06")],
+        ["the 4th Wednesday back", daySpan("2026-11-11")],
+        [
+          "the third tuesday back counting last tuesday as one",
+          daySpan("2026-11-17")
+        ]
+      ])
+    ).toEqual([]);
+  });
+
+  it("reads weekdays joined with as well as and weekends before the last full one", () => {
+    expect(
+      misread([
+        [
+          "Thursday as well as Friday of last week",
+          span("2026-12-03", "2026-12-05", "day")
+        ],
+        [
+          "Monday as well as Tuesday of this week",
+          span("2026-12-07", "2026-12-09", "day")
+        ],
+        [
+          "the wknd before the last full wknd",
+          span("2026-11-28", "2026-11-30", "day")
+        ],
+        [
+          "the weekend before the last full weekend",
+          span("2026-11-28", "2026-11-30", "day")
+        ],
+        [
+          "the last full calendar week (Mon to Sun)",
+          span("2026-11-30", "2026-12-07", "week")
+        ],
+        [
+          "the last full week (Monday to Sunday)",
+          span("2026-11-30", "2026-12-07", "week")
+        ],
+        ["last week (Mon-Sun)", span("2026-11-30", "2026-12-07", "week")]
+      ])
+    ).toEqual([]);
+  });
+
+  it("reads ISO weeks of a named or relative year", () => {
+    expect(
+      misread([
+        ["ISO week one of this year", span("2025-12-29", "2026-01-05", "week")],
+        [
+          "week 1 of this year, the one spanning New Year's Day",
+          span("2025-12-29", "2026-01-05", "week")
+        ],
+        [
+          "week one of next year, the one containing 1 January",
+          span("2026-12-28", "2027-01-04", "week")
+        ],
+        [
+          "week 1 of 2027, the one that contains New Year's Day",
+          span("2026-12-28", "2027-01-04", "week")
+        ],
+        ["ISO weeks 2 to 4 of 2024", span("2024-01-08", "2024-01-29", "week")],
+        [
+          "weeks 10 to 12 of last year",
+          span("2025-03-03", "2025-03-24", "week")
+        ],
+        ["week 3 of next year", span("2027-01-18", "2027-01-25", "week")],
+        [
+          "the week of 1 January this year",
+          span("2025-12-29", "2026-01-05", "week")
+        ],
+        [
+          "the week of 25 December last year",
+          span("2025-12-22", "2025-12-29", "week")
+        ]
+      ])
+    ).toEqual([]);
+  });
+
+  it("reads weeks counted from the first of a month and a year said once", () => {
+    expect(
+      misread([
+        [
+          "the first 3 weeks of Feb 2025, from Feb 1",
+          span("2025-02-01", "2025-02-22", "day")
+        ],
+        [
+          "the first two weeks of March 2024, starting March 1st",
+          span("2024-03-01", "2024-03-15", "day")
+        ],
+        [
+          "all of September 2021 and also the first day of October that year",
+          span("2021-09-01", "2021-10-02", "day")
+        ]
+      ])
+    ).toEqual([]);
+    expect(shown("the first 3 weeks of Feb 2025")).toBe("ask month-week");
+  });
+});
