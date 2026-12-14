@@ -228,7 +228,8 @@ function dayPartSuggestion(
   words: string,
   read: Read,
   now: Date,
-  zone: string
+  zone: string,
+  said?: string
 ): Suggestion | undefined {
   for (const [pattern, part, day] of DAY_PARTS) {
     const found = pattern.exec(words);
@@ -242,7 +243,8 @@ function dayPartSuggestion(
       return undefined;
     if (dayRead && dayRead.range.startDay !== dayRead.range.endDay)
       return undefined;
-    const start = dayRead?.range.start ?? dayStart(now.toISOString(), zone);
+    const start =
+      dayRead?.range.start ?? said ?? dayStart(now.toISOString(), zone);
     const [from, to] = conventions().suggestions.dayParts[part];
     const first = hourOn(start, from, zone);
     const last = hourOn(start, to, zone);
@@ -299,7 +301,7 @@ export function suggestionFor(
       return undefined;
     }
     case "part-of-day":
-      return dayPartSuggestion(words, read, now, zone);
+      return dayPartSuggestion(words, read, now, zone, asked.day?.start);
     case "exclusion":
       return exclusionSuggestion(words, read, zone);
     case "from-when": {

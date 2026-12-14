@@ -206,7 +206,8 @@ function readingOf(
     text: questionText(outcome, {
       zone: timeZone,
       now,
-      ...(suggestion ? { suggestion } : {})
+      ...(suggestion ? { suggestion } : {}),
+      ...(outcome.day ? { day: outcome.day.start } : {})
     }),
     options: optionsFor(outcome, read),
     ...(suggestion ? { suggestion } : {})

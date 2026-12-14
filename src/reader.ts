@@ -146,6 +146,8 @@ export type Outcome =
         readonly label: string;
         readonly range: CalendarRange;
       }[];
+      /** The day said beside a part of the day: "at teatime on Sunday". */
+      readonly day?: CalendarRange;
     };
 
 export interface ContextRange {
@@ -785,6 +787,15 @@ const EVENT_CLAUSE_RE = regExp(
   ].join("|"),
   "i"
 );
+/** "That winter", "tax season", "Fashion Week": periods known only by name. */
+const SEASON_NAMED_RE =
+  /\bthat\s+(?:winter|summer|spring|autumn|fall)\b|\b(?:quarter|month|year)(?:[\s-]end)?[\s-]close\b|\b(?:busy|quiet|slow|high|low|rainy|monsoon)\s+season\b|\b(?:during|in|within|over|throughout|through|for|before|after|until|till|by|since|from|across|inside|outside|(?:end|start|beginning|close)\s+of)\s+(?:(?:the|his|her|their|my|our|its|a|an)\s+)?(?:[a-z]+\s+)?(?:probation(?:ary)?|trial|notice|warranty|guarantee|grace|cooling[\s-]off|induction)\s+period\b|\b(?:tax|exam|exams|revision|fashion|freshers['’]?|reading|festive|flu|hurricane|wedding|planting|harvest|transfer|awards?|holiday|ski|budget|earnings|results|enrolment|enrollment)\s+(?:season|week|fortnight)\b|\b(?:cold\s+war|wartime|war|post[\s-]?war|pre[\s-]?war|interwar|victorian|edwardian|soviet|colonial|lockdown|pandemic|covid)\s+(?:years|era|period|days|times)\b/i;
+/** "Early doors", "golden hour": a folk time of day. */
+const FOLK_TIME_RE =
+  /\bearly\s+doors\b|\b(?:golden|blue|magic)\s+hour\b|\b(?:before|after|during)\s+(?:the|his|her|my|their|our)\s+(?:(?:afternoon|morning|after[\s-]?lunch)\s+)?(?:nap|siesta|snooze|kip|lie[\s-]?(?:down|in))\b/i;
+/** "In the near future", "the late nineties", "the 1800s": no exact period. */
+const VAGUE_WORDS_RE =
+  /\bin\s+the\s+(?:near|distant|not\s+too\s+distant|foreseeable)\s+future\b|\bin\s+the\s+meantime\b|\bmeanwhile\b|\brecent\s+(?:stuff|things|bits|activity|ones|items|records|data)\b|\b(?:[a-z]+|\d{1,3}\s?)-?ish\s+(?:days?|weeks?|months?|years?|hours?|minutes?)\b(?!\s*,?\s+or\s+(?:was\s+it|maybe|perhaps|possibly)\b)|(?<!\bonce\s+)\bin\s+a\s+while\b|\b(?:a\s+)?(?:short|little|long)\s+(?:time|while)\s+(?:ago|back)\b|\b(?:the\s+(?:(?:early|mid|late)[\s-]+)?|(?:early|mid|late)[\s-]+)(?:nineteen[\s-]+)?(?:twenties|thirties|forties|fifties|sixties|seventies|eighties|nineties|noughties)\b|\b1[0-8]00s\b|\b(?:this|that|the\s+(?:last|previous|next|current))\s+(?:era|epoch|age)\b/i;
 const EARLY_ASKS: readonly (readonly [RegExp, QuestionReason])[] = [
   [OPEN_END_RE, "until-when"],
   [TIME_OR_DATE_RE, "time-or-date"],
@@ -793,6 +804,9 @@ const EARLY_ASKS: readonly (readonly [RegExp, QuestionReason])[] = [
   [NAME_OR_DAY_RE, "name-or-day"],
   [PORTION_RE, "vague-period"],
   [EVENT_CLAUSE_RE, "event-relative"],
+  [SEASON_NAMED_RE, "named-period"],
+  [FOLK_TIME_RE, "part-of-day"],
+  [VAGUE_WORDS_RE, "vague-period"],
   [ORGANISATION_PERIOD_RE, "named-period"],
   [CONDITION_RE, "event-relative"],
   [EVENT_RANGE_RE, "event-relative"],
@@ -8273,6 +8287,27 @@ function restatement(
   return undefined;
 }
 
+/** "At first light on Friday": the hours are asked on the day that was said. */
+function dayKept(
+  outcome: Outcome | undefined,
+  original: string,
+  read: (text: string) => Outcome | undefined
+): Outcome | undefined {
+  if (outcome?.status !== "clarify" || outcome.reason !== "part-of-day")
+    return outcome;
+  const at = original.indexOf(outcome.span);
+  const rest =
+    at < 0
+      ? ""
+      : `${original.slice(0, at)} ${original.slice(at + outcome.span.length)}`;
+  const day = /\p{L}/u.test(rest) ? read(rest) : undefined;
+  return day?.status === "resolved" &&
+    day.range.precision === "day" &&
+    day.range.startDay === day.range.endDay
+    ? { ...outcome, day: day.range }
+    : outcome;
+}
+
 /** "Last month, or was it the month before": both readings are offered. */
 const OR_SAID_RE =
   /^(?<first>.*?\S)\s*,?\s+(?:or(?:\s+(?:was\s+it|maybe|perhaps|possibly))?|possibly|maybe|perhaps)\s+(?:(?:it\s+was|was\s+it)\s+)?(?<second>\S.*?)\s*[.?!]*$/i;
@@ -8418,7 +8453,11 @@ function readDatesOnce(
     return outcome;
   const reread = (text: string): Outcome | undefined =>
     readDates(text, zone, referenceClock, inView);
-  return alternativesSaid(original, reread) ?? outcome;
+  return dayKept(
+    alternativesSaid(original, reread) ?? outcome,
+    original,
+    reread
+  );
 
   function corrected(): Outcome | undefined {
     const spent = anchors;
@@ -9291,6 +9330,7 @@ export interface ExampleContext {
   readonly zone: string;
   readonly now: Date;
   readonly suggestion?: { readonly start?: string; readonly end?: string };
+  readonly day?: string;
 }
 
 const dateWords = (day: moment.Moment): string => day.format("D MMMM YYYY");
@@ -9347,7 +9387,7 @@ function examples(context: ExampleContext): {
     dates: suggested
       ? `For example "${suggested}".`
       : `For example "on ${day}" or "${week}".`,
-    hours: `For example "${suggested ?? `from 09:00 to 12:00 on ${day}`}".`,
+    hours: `For example "${suggested ?? `from 09:00 to 12:00 on ${context.day ? dateWords(inZone(context.day, context.zone)) : day}`}".`,
     today: day
   };
 }

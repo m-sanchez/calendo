@@ -172,7 +172,7 @@ The full API, every option and every result field: [API.md](API.md).
 - **Sloppy typing**: typos, glued words, chat shorthand (`yday`, `tmrw`, `thru`, `wk`, `mths`), ALL CAPS.
 - **Voice dictation**: sound-alike numbers (`April ate`, `the forth of March`).
 - **Time zones**: UTC, GMT, offsets and city names, with daylight saving handled.
-- **Holidays**: 190 named days read as exact dates, from Good Friday and Thanksgiving to Eid al-Fitr, Hanukkah and Chinese New Year, each in its own calendar. See [Holidays](#holidays).
+- **Holidays**: 191 named days read as exact dates, from Good Friday and Thanksgiving to Eid al-Fitr, Hanukkah and Chinese New Year, each in its own calendar. See [Holidays](#holidays).
 - **A vocabulary of 400+ time words** with plurals, short forms and chat spellings: fortnight, trimester, semester, decade, weeknight, business day. A unit word it does not know makes it ask rather than drop it.
 - **What is not a date**: durations, versions, counts, ids, products and names stay untouched.
 
@@ -201,7 +201,7 @@ read("revenue in fiscal Q1", {
 | `dayPartHours` | the hours of morning, afternoon, evening and night |
 | `workingDays` | not set: "business day" is asked about |
 | `fiscalYear` | not set: "fiscal Q1" is asked about |
-| `namedDays` | 190 holidays and named days, each by its rule, extendable |
+| `namedDays` | 191 holidays and named days, each by its rule, extendable |
 | `country` | not set: a holiday name that differs by country is asked about, unless the text names the country |
 | `religiousHolidays` | read: set `"ask"` to have Islamic and Jewish holidays ask |
 | `fractionalSeconds` | kept: set `"ask"` to have written fractions of a second ask for the whole seconds |
@@ -211,7 +211,7 @@ Asking instead of guessing is not a setting. It is the point.
 
 ## Holidays
 
-calendo reads 190 holidays and named days as exact dates, in every form it reads a day: with a year (`Good Friday 2025`), with no year (the most recent one not after today), `next`, `last` and `this`, `the week before`, `since` and ranges. The word holiday after one reads as the day itself (`the Bastille Day holiday`, `the Assumption holiday in France`). Days of other calendars (Umm al-Qura, Hebrew, Chinese and Korean) come from the calendars built into `Intl`, and each period lists the named days it was read from in `holidays`.
+calendo reads 191 holidays and named days as exact dates, in every form it reads a day: with a year (`Good Friday 2025`), with no year (the most recent one not after today), `next`, `last` and `this`, `the week before`, `since` and ranges. The word holiday after one reads as the day itself (`the Bastille Day holiday`, `the Assumption holiday in France`). Days of other calendars (Umm al-Qura, Hebrew, Chinese and Korean) come from the calendars built into `Intl`, and each period lists the named days it was read from in `holidays`.
 
 A name that means a different day in different countries (Thanksgiving, Independence Day, Mother's Day) follows the `country` setting or a country named beside it (`Independence Day in India`), and otherwise asks with each country's day as an option.
 

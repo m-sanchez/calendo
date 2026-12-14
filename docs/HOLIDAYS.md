@@ -118,6 +118,7 @@ read("calls on Eid al-Fitr 2026", options);
 | 🌍  | Arafat Day · Eid al-Adha                                 | 9 · 10 Dhu al-Hijjah                                                                |
 | 🌍  | Islamic New Year · Ashura                                | 1 · 10 Muharram                                                                     |
 | 🌍  | Isra and Mi'raj                                          | 27 Rajab                                                                            |
+| 🌍  | Laylat al-Qadr · Night of Power                          | 27 Ramadan                                                                          |
 | 🌍  | Mawlid                                                   | 12 Rabi' al-Awwal in most countries, 17 in Iran: read with `country`, asked without |
 
 Islamic days follow the Umm al-Qura calendar; local moon sighting can move them by a day, and the rule says so.

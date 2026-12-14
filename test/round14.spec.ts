@@ -2523,3 +2523,163 @@ describe("An event at either end asks which date it was", () => {
           );
   });
 });
+
+describe("Named periods, folk times, vague words and eras ask", () => {
+  const forms = (words: string): string[] => [
+    `calls ${words}`,
+    `Texts ${words}?`,
+    `${words.charAt(0).toUpperCase()}${words.slice(1)}, who called?`,
+    `SHOW LOGINS ${words.toUpperCase()}`
+  ];
+  const notAsking = (reason: string, words: readonly string[]): string[] =>
+    words.flatMap(forms).filter((text) => shown(text) !== `ask ${reason}`);
+
+  it("asks which dates a period known only by name means", () => {
+    expect(
+      notAsking("named-period", [
+        "that winter",
+        "that summer",
+        "during the quarter close",
+        "at the month-end close",
+        "during the probation period",
+        "during his notice period",
+        "within the warranty period",
+        "in the grace period",
+        "in the spring semester",
+        "during the off-season",
+        "in tax season",
+        "during exam season",
+        "in revision week",
+        "during Fashion Week",
+        "in the busy season",
+        "in the Cold War years",
+        "in the war years"
+      ])
+    ).toEqual([]);
+  });
+
+  it("leaves a period named as a length or a field alone", () => {
+    expect(
+      misread([
+        ["notice period", "none"],
+        ["the warranty period", "none"],
+        ["staff with a notice period of two months", "ask unread"]
+      ])
+    ).toEqual([]);
+  });
+
+  it("asks the hours of a folk time on the day that was said", () => {
+    const days = [
+      ["on Friday", "4 December 2026"],
+      ["yesterday", "6 December 2026"],
+      ["on Saturday", "5 December 2026"]
+    ] as const;
+    const times = [
+      "at first light",
+      "early doors",
+      "at home time",
+      "at teatime",
+      "at elevenses",
+      "at brekkie time",
+      "at golden hour",
+      "after the afternoon nap"
+    ];
+    const wrong = times.flatMap((time) =>
+      days.flatMap(([day, words]) =>
+        [
+          `calls ${time} ${day}`,
+          `${day.charAt(0).toUpperCase()}${day.slice(1)} ${time}, any texts?`
+        ].filter((text) => {
+          const reading = read(text);
+          return (
+            reading?.kind !== "question" ||
+            reading.reason !== "part-of-day" ||
+            !reading.text.includes(`on ${words}`)
+          );
+        })
+      )
+    );
+    expect(wrong).toEqual([]);
+    for (const [text, day] of [
+      ["EOD yesterday, who called him?", "6 December 2026"],
+      ["COB Friday, which texts came in?", "4 December 2026"],
+      ["calls before COB Friday", "4 December 2026"]
+    ] as const) {
+      const reading = read(text);
+      expect(
+        reading?.kind === "question" && [
+          reading.reason,
+          reading.text.includes(`on ${day}`)
+        ]
+      ).toEqual(["part-of-day", true]);
+    }
+  });
+
+  it("asks which period a vague word means", () => {
+    expect(
+      notAsking("vague-period", [
+        "in the near future",
+        "in the foreseeable future",
+        "in a little while",
+        "in the meantime",
+        "meanwhile",
+        "recent stuff only",
+        "roughly the start of the decade",
+        "mid last year or maybe the spring before",
+        "the last five-ish days or so",
+        "the last 3ish weeks",
+        "a short time ago",
+        "a little while back"
+      ])
+    ).toEqual([]);
+  });
+
+  it("asks which period an era or an unknown period word means", () => {
+    const wrong = [
+      "in the late nineties",
+      "in the mid eighties",
+      "in the last era",
+      "during the convalescence",
+      "in the first quadrimester of 2025",
+      "from the 1800s",
+      "in the late 1990s"
+    ]
+      .flatMap(forms)
+      .filter((text) => read(text)?.kind !== "question");
+    expect(wrong).toEqual([]);
+    expect(
+      misread([
+        [
+          "calls from people in their thirties last week",
+          span("2026-11-30", "2026-12-07", "week")
+        ],
+        ["calls once in a while", "none"]
+      ])
+    ).toEqual([]);
+  });
+
+  it("reads Laylat al-Qadr and asks about Islamic days when the app says so", () => {
+    const names = [
+      `Laylat al-Qadr`,
+      "Lailat al-Qadr",
+      "the Night of Power",
+      "Shab-e-Qadr",
+      "Ashura",
+      "Mawlid"
+    ];
+    expect(shown("texts on Laylat al-Qadr")).toBe(daySpan("2026-03-16"));
+    expect(shown("calls on the Night of Power 2025")).toBe(
+      daySpan("2025-03-27")
+    );
+    for (const name of names) {
+      const reading = readText(
+        `texts on ${name}`,
+        ZONE,
+        MONDAY.clock,
+        MONDAY.inView,
+        { religiousHolidays: "ask" }
+      );
+      expect(reading?.kind === "question" && reading.reason).toBe("observance");
+    }
+  });
+});

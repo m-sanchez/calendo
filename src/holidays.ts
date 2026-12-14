@@ -610,6 +610,19 @@ export const DEFAULT_NAMED_DAYS: readonly NamedDay[] = [
   },
   {
     names: [
+      "Laylat al-Qadr",
+      "Lailat al-Qadr",
+      "Laylat ul-Qadr",
+      "Night of Power",
+      "Night of Decree",
+      "Shab-e-Qadr"
+    ],
+    calendar: "islamic-umalqura",
+    month: 9,
+    day: 27
+  },
+  {
+    names: [
       "Rosh Hashanah",
       "Rosh Hashana",
       "Rosh HaShanah",

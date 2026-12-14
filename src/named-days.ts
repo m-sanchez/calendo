@@ -768,7 +768,11 @@ function sharedDays(
   }
   return {
     ask: found.slice(0, 6),
-    reason: shared.oneOf ? "named-period" : "country"
+    reason: shared.oneOf
+      ? "named-period"
+      : found.length && found.every(religious)
+        ? "observance"
+        : "country"
   };
 }
 
