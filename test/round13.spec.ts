@@ -2996,6 +2996,16 @@ describe("Two numbers joined by a dash name the real doubt", () => {
       expect(misread(cases, at)).toEqual([]);
     }
   });
+  it("a full stop after them ends them as a space does", () => {
+    for (const at of CLOCKS) {
+      const cases: readonly (readonly [string, string])[] = [
+        ["Show me texts on 12-05.", "ask numeric-order"],
+        ["Show me calls 8-9.", "ask time-or-date"],
+        ["calls on Tuesday 9-11.", "ask bare-hour"]
+      ];
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
 });
 
 describe("Before a whole year or month asks from when, as until does", () => {

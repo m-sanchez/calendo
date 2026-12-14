@@ -736,7 +736,7 @@ const OPEN_END_MARK =
   "(?:\\?{2,}|(?<=[^\\s][ \\t]{1,2})\\?|(?:tbc|tbd|tba|unknown|not\\s+sure|no\\s+idea|dunno|god\\s+knows)(?![\\w'’-])|(?:…|\\.{2,}|,?[ \\t]{0,2}(?:well|um+|uh+|erm?|hmm+|whenever)(?![\\w'’-]))(?=[ \\t]{0,2}[.?!…]*[ \\t]*$))";
 /** "8-9" with no other date can be hours or a day and a month. */
 const TIME_OR_DATE_RE = regExp(
-  `(?<![\\w/.:,-])(?<!\\b(?:pages?|pp|chapters?|sections?|lines?|items?|rows?|columns?|cells?|rooms?|flats?|floors?|levels?|seats?|tables?|grades?|ages?|aged|sizes?|scores?|scored|won|lost|beat|drew|tied|versus|vs|v|odds|ratio|bands?|tiers?|steps?|stages?|phases?|rounds?|games?|sets?|years?|olds?|was|were|is|are|of)\\.?\\s+)(?:0?[1-9]|1[0-2])-(?:0?[1-9]|1[0-2])(?![\\w/.:-])(?!\\s*(?:[ap]\\.?m\\.?|h|hours?|hrs?|mins?|minutes?|secs?|seconds?|o['’]?clock|of|times?|calls?|texts?|messages?|sms|emails?|people|persons?|records?|rows?|items?|numbers?|contacts?|devices?|phones?|sims?|days?|weeks?|months?|years?|nights?|percent|${MONTH})\\b|\\s*%)`,
+  `(?<![\\w/.:,-])(?<!\\b(?:pages?|pp|chapters?|sections?|lines?|items?|rows?|columns?|cells?|rooms?|flats?|floors?|levels?|seats?|tables?|grades?|ages?|aged|sizes?|scores?|scored|won|lost|beat|drew|tied|versus|vs|v|odds|ratio|bands?|tiers?|steps?|stages?|phases?|rounds?|games?|sets?|years?|olds?|was|were|is|are|of)\\.?\\s+)(?:0?[1-9]|1[0-2])-(?:0?[1-9]|1[0-2])(?![\\w/:-]|\\.\\w)(?!\\s*(?:[ap]\\.?m\\.?|h|hours?|hrs?|mins?|minutes?|secs?|seconds?|o['’]?clock|of|times?|calls?|texts?|messages?|sms|emails?|people|persons?|records?|rows?|items?|numbers?|contacts?|devices?|phones?|sims?|days?|weeks?|months?|years?|nights?|percent|${MONTH})\\b|\\s*%)`,
   "i"
 );
 /** "10pm to ?? last fri": a range whose end is left open asks until when. */

@@ -1021,7 +1021,7 @@ export function normaliseDateWords(source: Rewritten): Rewritten {
   result = rewrite(
     result,
     regExp(
-      `(?<=\\b(?:${WEEKDAY_WORD}|today|yesterday|tomorrow|tonight)\\s+)(1[0-2]|0?[1-9])-(1[0-2]|0?[1-9])(?![\\w/.:-])(?!\\s*(?:[ap]\\.?m|h|hours?|hrs?|mins?|minutes?|calls?|texts?|messages?|times?|people|of|${GLUE_MONTH})\\b)|(?<![\\w/.:,-])(1[0-2]|0?[1-9])-(1[0-2]|0?[1-9])(?=\\s+(?:on\\s+)?(?:${WEEKDAY_WORD}|today|yesterday|tomorrow|tonight|last\\s+night)\\b)`,
+      `(?<=\\b(?:${WEEKDAY_WORD}|today|yesterday|tomorrow|tonight)\\s+)(1[0-2]|0?[1-9])-(1[0-2]|0?[1-9])(?![\\w/:-]|\\.\\w)(?!\\s*(?:[ap]\\.?m|h|hours?|hrs?|mins?|minutes?|calls?|texts?|messages?|times?|people|of|${GLUE_MONTH})\\b)|(?<![\\w/.:,-])(1[0-2]|0?[1-9])-(1[0-2]|0?[1-9])(?=\\s+(?:on\\s+)?(?:${WEEKDAY_WORD}|today|yesterday|tomorrow|tonight|last\\s+night)\\b)`,
       "i"
     ),
     (match) => `from ${match[1] ?? match[3]} to ${match[2] ?? match[4]}`
@@ -1029,7 +1029,7 @@ export function normaliseDateWords(source: Rewritten): Rewritten {
   result = rewrite(
     result,
     regExp(
-      `(?<=\\bon\\s+(?:the\\s+)?)(\\d{1,2})-(\\d{1,2})(?![\\d/.:-])(?!\\s*(?:st|nd|rd|th|[ap]\\.?m|h|hours?|hrs?|mins?|minutes?|o['’]?clock|of|${GLUE_MONTH})\\b)`,
+      `(?<=\\bon\\s+(?:the\\s+)?)(\\d{1,2})-(\\d{1,2})(?![\\d/:-]|\\.\\d)(?!\\s*(?:st|nd|rd|th|[ap]\\.?m|h|hours?|hrs?|mins?|minutes?|o['’]?clock|of|${GLUE_MONTH})\\b)`,
       "i"
     ),
     (match) => {
