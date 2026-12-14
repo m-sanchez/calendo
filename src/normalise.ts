@@ -505,14 +505,14 @@ const WORDS: readonly (readonly [RegExp, string])[] = [
       `\\b(?:(?:use|take|with)\\s+)?(${SAID_POINT})\\s+${START_ROLE}${ROLE_JOIN}(${SAID_POINT})\\s+${END_ROLE}\\b`,
       "i"
     ),
-    "from $1 to $2"
+    "from $1 to $2,"
   ],
   [
     regExp(
       `\\b(?:(?:use|take|with)\\s+)?(${SAID_POINT})\\s+${END_ROLE}${ROLE_JOIN}(${SAID_POINT})\\s+${START_ROLE}\\b`,
       "i"
     ),
-    "from $2 to $1"
+    "from $2 to $1,"
   ],
   [
     regExp(
@@ -580,7 +580,7 @@ const WORDS: readonly (readonly [RegExp, string])[] = [
   ],
   [
     regExp(
-      `(\\b(?:starting|beginning)\\s+[^,;.?!]{1,60}?),\\s+(?!for\\b)(?=${SPAN_LENGTH}(?:\\s+of\\b|\\s*(?:$|[,.;!?])))`,
+      `(\\b(?:starting|beginning)\\s+[^,;.?!]{1,60}?),\\s+(?!for\\b)(?=${SPAN_LENGTH}(?![\\w-])(?!\\s+(?:ago|back|earlier|later)\\b|\\s+(?:before|after|from|since|until|till|into)\\s+(?:his|her|their|its|my|our)\\b|\\s+(?:before|after|from|since|until|till|to|into)\\s+(?:(?:now|today|tonight|tomorrow|yesterday|noon|midnight|then|that|this|last|next|the|${WD}|${MONTH})\\b|\\d)))`,
       "i"
     ),
     "$1, for "
@@ -594,7 +594,7 @@ const WORDS: readonly (readonly [RegExp, string])[] = [
   ],
   [
     regExp(
-      `(?<!\\b(?:plus|and|then|with)\\s+(?:the\\s+)?)\\b(?:the\\s+)?(?:next|nxt|coming)\\s+(${SPAN_COUNT})\\s*(hours?|hrs?|minutes?|mins?|seconds?|secs?)\\b(?!\\s+(?:from|after|before|of|ago|later|following|starting|beginning|since|until|till|to)\\b)`,
+      `(?<!\\b(?:plus|and|then|with)\\s+(?:the\\s+)?)\\b(?:the\\s+)?(?:next|nxt|coming)\\s+(${SPAN_COUNT})\\s*(hours?|hrs?|minutes?|mins?|seconds?|secs?)\\b(?!\\s+(?:of|ago|later)\\b|\\s+(?:from|after|before|following|starting|beginning|since|until|till)\\s+(?:his|her|their|its|my|our)\\b|\\s+(?:from|after|before|following|starting|beginning|since|until|till|to)\\s+(?:(?:now|today|tonight|tomorrow|yesterday|noon|midnight|then|that|this|last|next|the|${WD}|${MONTH})\\b|\\d))`,
       "i"
     ),
     "the next $1 $2 from now"
@@ -639,7 +639,7 @@ const WORDS: readonly (readonly [RegExp, string])[] = [
   ],
   [
     regExp(
-      `\\bfrom\\s+(?=[^,;.?!]{0,80}?\\b(?:yesterday|last|ago|previous|${WD}|${MONTH}|\\d{1,2}(?:st|nd|rd|th)|\\d{4})\\b)([^,;.?!]{0,40}?(?:\\d\\s*[ap]\\.?m\\b\\.?|\\d{1,2}[:.h]\\d{2}|\\bnoon|\\bmidnight)[^,;.?!]{0,40}?)\\s+(?:onwards?|on)(?=\\s*(?:$|[,;.?!]))`,
+      `\\bfrom\\s+(?=[^,;.?!]{0,80}?\\b(?:yesterday|last|ago|previous|${WD}|${MONTH}|\\d{1,2}(?:st|nd|rd|th)|\\d{4})\\b)([^,;.?!]{0,40}?(?:\\d\\s*[ap]\\.?m\\b\\.?|\\d{1,2}[:.h]\\d{2}|\\bnoon|\\bmidnight)[^,;.?!]{0,40}?)\\s+(?:onwards?\\b|on(?=[,;.?!]|$))`,
       "i"
     ),
     "since $1"
@@ -736,6 +736,7 @@ const WORDS: readonly (readonly [RegExp, string])[] = [
   ],
   [/\b(year|month|week|quarter|qtr)[-\s]?(?:2|to)[-\s]?date\b/i, "$1 to date"],
   [/\btodate\b/i, "to date"],
+  [/\bthis\s+(?:exact|very|precise|same)\s+(?=time\b)/i, "this "],
   [/\b([YMWQ])\s+T\s+D\b/, "$1TD"],
   [/\b([ymwq])\.\s?t\.\s?d\b\.?/i, "$1td"],
   [

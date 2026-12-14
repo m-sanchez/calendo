@@ -552,7 +552,9 @@ describe("A fragment that is not a date changes nothing, on every row", () => {
         );
       // A number or a length right before "calls" may count or describe the calls.
       const countable =
-        /(?:\d|\b(?:hours?|hrs?|minutes?|mins?|seconds?|secs?))$/i.test(head);
+        /(?:\d|(?<![a-z])(?:hours?|hrs?|minutes?|mins?|seconds?|secs?))$/i.test(
+          head
+        );
       // After a closing "that", the next word reads as what "that" points to.
       const pointing = /\bthat$/i.test(head);
       const changed = HARMLESS.filter((fragment) => {

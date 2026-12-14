@@ -1119,7 +1119,7 @@ describe("Windows in hours, minutes and seconds", () => {
             ["half a dozen weeks ending now", "the last 6 weeks"],
             ["a dozen weeks ending now", "the last 12 weeks"],
             [
-              "the last 7 days from now rather than last week",
+              `the last 7 days from now rather than last week`,
               "the last 7 days"
             ],
             ["the past 30 days from now", "the last 30 days"]
