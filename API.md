@@ -151,7 +151,8 @@ Question reasons: `numeric-order`, `weekday-today`, `weekday-mismatch`,
 `time-or-date`,
 `rolling-or-calendar`, `exclusion`, `invalid-date`, `unread`, `weekend`,
 `named-period`, `month-week`, `part-of-period`, `alternatives`, `time-zone`,
-`name-or-day`, `country`, `observance`, `fractional-seconds`.
+`name-or-day`, `country`, `observance`, `fractional-seconds`, `year-alone`,
+`clock-invalid`, `recurring`.
 
 `country` asks about a holiday name that means a different day in different
 countries ("Thanksgiving", "Independence Day"): the common countries' days
@@ -168,6 +169,11 @@ are the options. Setting the `country` convention reads it instead.
 
 `fractional-seconds` asks when `fractionalSeconds` is `"ask"` and the written
 times carry fractions of a second: the whole seconds they fall in are offered.
+
+`year-alone` asks about a year said with no time word ("2024 Lina call count"):
+that whole year is offered as the one choice. `clock-invalid` asks about
+minutes that cannot be read ("at 4:2X pm"), and `recurring` about a time that
+repeats ("every Friday", "only on weekends").
 
 The example a question gives is written from the question: its suggestion when
 there is one, as text that reads back to exactly that period, otherwise today.

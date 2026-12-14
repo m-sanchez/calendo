@@ -225,9 +225,9 @@ const ROWS: Readonly<Record<string, readonly Row[]>> = {
     ["Logins yesterday in the small hours", { ask: "part-of-day" }]
   ],
   "Days now and then": [
-    ["Does he use the spare SIM on the odd Sunday", { ask: "several-dates" }],
-    ["Calls on a Friday every so often", { ask: "several-dates" }],
-    ["Texts most Tuesdays", { ask: "several-dates" }]
+    ["Does he use the spare SIM on the odd Sunday", { ask: "recurring" }],
+    ["Calls on a Friday every so often", { ask: "recurring" }],
+    ["Texts most Tuesdays", { ask: "recurring" }]
   ],
   "Two days joined are not a range": [
     ["Calls mon & wed last week", { ask: "several-dates" }],
@@ -664,7 +664,7 @@ const ROWS: Readonly<Record<string, readonly Row[]>> = {
         precision: "day"
       }
     ],
-    ["Logins every 6 hours", { ask: "several-dates" }],
+    ["Logins every 6 hours", { ask: "recurring" }],
     [
       "He made 2 calls a week ago",
       {

@@ -293,6 +293,7 @@ export type StrayReason =
   | "vague-period"
   | "exclusion"
   | "several-dates"
+  | "recurring"
   | "alternatives"
   | "event-relative";
 
@@ -902,7 +903,7 @@ class Sentence {
     if (kind === "hedge") return "vague-period";
     if (/^(?:early|late|mid|earlier|later)$/i.test(word)) return "part-of-day";
     if (/^(?:except|excluding|minus)$/i.test(word)) return "exclusion";
-    if (/^(?:every|each)$/i.test(word)) return "several-dates";
+    if (/^(?:every|each)$/i.test(word)) return "recurring";
     if (/^(?:until|till|before|after|since|following)$/i.test(word))
       return index === run.last ? "event-relative" : "unread";
     if (kind === "unit" && /^(?:earlier|later)$/i.test(this.word(index + 1)))

@@ -506,7 +506,7 @@ describe("Every line of the first gap hunt that round 3d did not get right", () 
       }
     ],
     ["calls the first 2 weeks of nov", { ask: "month-week" }],
-    ["2023 calls", { ask: "unread" }],
+    ["2023 calls", { ask: "year-alone" }],
     [
       "calls nov",
       {
@@ -1274,7 +1274,7 @@ describe("Every line of the first gap hunt that round 3d did not get right", () 
       }
     ],
     ["calls last week between 9am and 5pm", { ask: "several-dates" }],
-    ["calls every day last week after 6pm", { ask: "several-dates" }],
+    ["calls every day last week after 6pm", { ask: "recurring" }],
     [
       "calls yesterday and today",
       {
@@ -1413,7 +1413,7 @@ describe("Every line of the first batch that round 3d did not get right", () => 
         precision: "minute"
       }
     ],
-    ["evry Friday who calls this handset first?", { ask: "several-dates" }],
+    ["evry Friday who calls this handset first?", { ask: "recurring" }],
     [
       "Go to the sixth of May twenty twenty-six and read me the first sender.",
       {
@@ -1584,10 +1584,7 @@ describe("Every line of the first batch that round 3d did not get right", () => 
         precision: "minute"
       }
     ],
-    [
-      "EVERY 2ND TUESDY DOES HIS DEVICE CHANGE TOWERS",
-      { ask: "several-dates" }
-    ],
+    ["EVERY 2ND TUESDY DOES HIS DEVICE CHANGE TOWERS", { ask: "recurring" }],
     [
       "Which contacts were on the handset a year and a half ago today?",
       {
@@ -2326,7 +2323,7 @@ describe("Every line of the first batch that round 3d did not get right", () => 
       "Locations all mnth minus the 12th, can you do that?",
       { ask: "exclusion" }
     ],
-    ["is she on wifi on weeknds or mobile data", { ask: "several-dates" }],
+    ["is she on wifi on weeknds or mobile data", { ask: "recurring" }],
     [
       "Who did he contact yesterday from 2:30 p.m. to a quarter past three that afternoon?",
       {
@@ -4028,7 +4025,7 @@ describe("Every example of the rules file", () => {
     ["calls this morning", { ask: "part-of-day" }],
     ["calls yesterday evening", { ask: "part-of-day" }],
     ["calls tonight", { ask: "part-of-day" }],
-    ["calls 2024", { ask: "unread" }],
+    ["calls 2024", { ask: "year-alone" }],
     ["calls 20260506", { ask: "unread" }],
     ["calls since Monday", { ask: "weekday-today" }],
     ["sms from Sunday Brightwell", "none"],
@@ -4404,10 +4401,10 @@ describe("Every example of the rules file", () => {
     ["calls except Sunday", { ask: "exclusion" }],
     ["calls all month minus the 12th", { ask: "exclusion" }],
     ["calls since March apart from school holidays", { ask: "exclusion" }],
-    ["calls every Friday", { ask: "several-dates" }],
-    ["calls each Monday morning", { ask: "several-dates" }],
-    ["calls on weekends", { ask: "several-dates" }],
-    ["calls every 2nd Tuesday", { ask: "several-dates" }],
+    ["calls every Friday", { ask: "recurring" }],
+    ["calls each Monday morning", { ask: "recurring" }],
+    ["calls on weekends", { ask: "recurring" }],
+    ["calls every 2nd Tuesday", { ask: "recurring" }],
     ["calls three weeks or maybe four weeks ago", { ask: "alternatives" }],
     ["calls this coming midnight or the one after", { ask: "alternatives" }],
     ["calls around lunchtime last Friday", { ask: "part-of-day" }],
@@ -4417,7 +4414,7 @@ describe("Every example of the rules file", () => {
     ["calls a whlie ago", { ask: "vague-period" }],
     ["calls recentley", { ask: "vague-period" }],
     ["calls arond march", { ask: "vague-period" }],
-    ["calls on weeknds", { ask: "several-dates" }],
+    ["calls on weeknds", { ask: "recurring" }],
     [
       "calls during Ramdan",
       {
@@ -4808,8 +4805,8 @@ describe("Lead-in words and the self-audit findings", () => {
       }
     ],
     ["on which days did he travel", "none"],
-    ["calls each Monday", { ask: "several-dates" }],
-    ["calls every Friday", { ask: "several-dates" }],
+    ["calls each Monday", { ask: "recurring" }],
+    ["calls every Friday", { ask: "recurring" }],
     ["Keep the same instants, but use UTC for the hours.", "none"],
     [
       "calls at 10:00 UTC yesterday",

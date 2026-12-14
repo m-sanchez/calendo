@@ -30,7 +30,10 @@ const TEXTS = [
   "calls on 3 May and on 9 May",
   "upgrade to version 4.2.1",
   "the top 10 customers",
-  "2026-03-01T10:00:00.250Z through 2026-03-01T10:00:00.750Z"
+  "2026-03-01T10:00:00.250Z through 2026-03-01T10:00:00.750Z",
+  "orders 2025 by region",
+  "calls at 4:2X pm",
+  "calls every Friday"
 ];
 const SETTINGS: readonly (ConventionsInput | undefined)[] = [
   undefined,

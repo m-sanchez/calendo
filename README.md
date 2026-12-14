@@ -161,7 +161,7 @@ When there is more than one reading, calendo says exactly what it is unsure abou
 | `sales until 2019` | from when? | |
 | `orders on Thanksgiving` | the US or the Canadian one? | both, as exact days |
 
-The reasons are a fixed list your code can switch on: `numeric-order`, `bare-hour`, `next-weekday`, `vague-period`, `part-of-day`, `from-when`, `event-relative`, `several-dates`, `alternatives`, `exclusion`, `named-period`, `country`, `time-zone` and more.
+The reasons are a fixed list your code can switch on: `numeric-order`, `bare-hour`, `next-weekday`, `vague-period`, `part-of-day`, `from-when`, `event-relative`, `several-dates`, `recurring`, `alternatives`, `exclusion`, `named-period`, `year-alone`, `country`, `time-zone` and more.
 
 The full API, every option and every result field: [API.md](API.md).
 

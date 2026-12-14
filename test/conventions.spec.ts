@@ -823,7 +823,7 @@ describe("Near misses decided in the round 3c self-review", () => {
       "Calls in the last 7 days excluding today",
       { ask: "rolling-or-calendar" }
     ],
-    ["Calls on Fridays", { ask: "several-dates" }],
+    ["Calls on Fridays", { ask: "recurring" }],
     ["Calls this past week", { ask: "rolling-or-calendar" }],
     ["Calls 2 hours ago", clock("2026-06-17 09:00:00", "2026-06-17 09:01:00")],
     ["Calls over the last few days", { ask: "vague-period" }],
@@ -1033,7 +1033,7 @@ describe("Round 3d: the whole expression or nothing", () => {
       { ask: "invalid-date" },
       dec
     ],
-    ["calls every Friday in May", { ask: "several-dates" }, dec],
+    ["calls every Friday in May", { ask: "recurring" }, dec],
     ["calls between 3 and 5 days ago", { ask: "unread" }, dec],
     ["calls on 9 June 2 years later", { ask: "unread" }, dec],
     ["calls yesterday and 2 days", { ask: "unread" }, dec],

@@ -128,7 +128,10 @@ export type QuestionReason =
   | "name-or-day"
   | "country"
   | "observance"
-  | "fractional-seconds";
+  | "fractional-seconds"
+  | "year-alone"
+  | "clock-invalid"
+  | "recurring";
 
 export type Outcome =
   | {
@@ -469,7 +472,7 @@ function neverPatterns(): RegExp[] {
       "gi"
     ),
     regExp(
-      `\\b${SHOWING_VERB}\\s+${dateWord}(?![\\w])(?![^]*?\\b(?:(?:for|on|from|during|about)\\s+that\\b(?!\\s+(?:call|number|contact|phone|device|sim|message|text|chat|screen|screenshot|one))|that\\s+(?:day|date|week|month|time)\\b))`,
+      `\\b${SHOWING_VERB}\\s+${dateWord}(?![\\w])(?!\\s+(?:twenty|thirty)\\b)(?![^]*?\\b(?:(?:for|on|from|during|about)\\s+that\\b(?!\\s+(?:call|number|contact|phone|device|sim|message|text|chat|screen|screenshot|one))|that\\s+(?:day|date|week|month|time)\\b))`,
       "gi"
     ),
     regExp(
@@ -580,6 +583,7 @@ const VAGUE_RE = regExp(
     "\\b(?:the\\s+(?:recent|not\\s+too\\s+distant|distant)\\s+past|(?:in|over|during|for)\\s+recent\\s+(?:days|weeks|months|years|times)|(?:a|the\\s+(?:last|past))\\s+(?:little|short|long)\\s+while(?:\\s+(?:back|ago))?|not\\s+(?:so\\s+|too\\s+|that\\s+)?long\\s+ago|of\\s+late|the\\s+other\\s+(?:night|week|evening|morning|afternoon))\\b",
     "\\b(?:last|past|next|previous|prior)\\s+\\d{1,3}\\s?m\\b(?![\\w/:.-])",
     "\\b(?:the\\s+)?(?:last|past|previous|next)\\s+(?:few|several|couple(?:\\s+of)?)\\s+(?:days|weeks|months|years|hours)\\b",
+    "\\b(?:a\\s+)?couple(?:\\s+of)?\\s+(?:minutes|hours|days|weeks|months|years)\\s+(?:before|after|earlier\\s+than|later\\s+than|prior\\s+to)\\b",
     "\\b(?:an?|one|two|three|few|couple(?:\\s+of)?|\\d+)\\s+(?:days?|weeks?|months?|years?|hours?)\\s+or\\s+so\\b|\\b(?:a\\s+while|some\\s+time|a\\s+bit)\\s+back\\b|\\bthe\\s+other\\s*day\\b|\\b(?:several|a\\s+few|some|many)\\s+(?:days|weeks|months|years|hours)\\s+(?:ago|back)\\b",
     `\\b(?:around|about|roughly|approximately|circa|early|late)[\\s-]+(?:the\\s+)?(?:${DAY}|${MONTH}(?:\\s+${YEAR})?|${YEAR})`
   ].join("|"),
@@ -756,7 +760,7 @@ const ORDINAL_WORD =
 const MARKED_START = `(?:\\d{1,2}(?:[:.]\\d{2})?\\s*[ap]\\.?m\\.?|\\d{1,2}:\\d{2}|\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH}|${MONTH}(?:\\s+\\d{1,2}(?:st|nd|rd|th)?)?|(?:(?:last|this|next)\\s+)?${WD}|yesterday|today|tonight|noon|midnight)`;
 const LED_START = `(?:${MARKED_START}|(?:the\\s+)?(?:\\d{1,2}(?:st|nd|rd|th)|${ORDINAL_WORD})|\\d{1,2}(?:[:.]\\d{2})?|(?:[01]\\d|2[0-3])[0-5]\\d)`;
 const OPEN_END_MARK =
-  "(?:\\?{2,}|(?<=[^\\s][ \\t]{1,2})\\?|(?:tbc|tbd|tba|unknown|not\\s+sure|no\\s+idea|dunno|god\\s+knows)(?![\\w'’-])|(?:…|\\.{2,}|,?[ \\t]{0,2}(?:well|um+|uh+|erm?|hmm+|whenever)(?![\\w'’-]))(?=[ \\t]{0,2}[.?!…]*[ \\t]*$))";
+  "(?:\\?{2,}|(?<=[^\\s][ \\t]{1,2})\\?|(?:tbc|tbd|tba|unknown|not\\s+sure|no\\s+idea|dunno|god\\s+knows)(?![\\w'’-])|(?:…|\\.{2,}|,?[ \\t]{0,2}(?:well|um+|uh+|erm?|hmm+|whenever)(?![\\w'’-]))(?=[ \\t]{0,2}[.?!…]*[ \\t]*$)|(?:…|\\.{2,}|,)?[ \\t]*(?:(?:um+|uh+|erm?|well|hmm+),?[ \\t]*)?(?:(?:hang|hold)\\s+on,?[ \\t]*)?(?:(?:i\\s+)?(?:can(?:no|['’])?t|don['’]?t|do\\s+not)\\s+(?:recall|remember|say|know)|lost\\s+it|forgot(?:\\s+it)?|no\\s+idea)(?=[ \\t]{0,2}[.?!…]*[ \\t]*$))";
 /** "8-9" with no other date can be hours or a day and a month. */
 const TIME_OR_DATE_RE = regExp(
   `(?<![\\w/.:,-])(?<!\\b(?:pages?|pp|chapters?|sections?|lines?|items?|rows?|columns?|cells?|rooms?|flats?|floors?|levels?|seats?|tables?|grades?|ages?|aged|sizes?|scores?|scored|won|lost|beat|drew|tied|versus|vs|v|odds|ratio|bands?|tiers?|steps?|stages?|phases?|rounds?|games?|sets?|years?|olds?|was|were|is|are|of)\\.?\\s+)(?:0?[1-9]|1[0-2])-(?:0?[1-9]|1[0-2])(?![\\w/:-]|\\.\\w)(?!\\s*(?:[ap]\\.?m\\.?|h|hours?|hrs?|mins?|minutes?|secs?|seconds?|o['’]?clock|of|times?|calls?|texts?|messages?|sms|emails?|people|persons?|records?|rows?|items?|numbers?|contacts?|devices?|phones?|sims?|days?|weeks?|months?|years?|nights?|percent|${MONTH})\\b|\\s*%)`,
@@ -765,6 +769,34 @@ const TIME_OR_DATE_RE = regExp(
 /** "10pm to ?? last fri": a range whose end is left open asks until when. */
 const OPEN_END_RE = regExp(
   `(?<![\\w:.])(?:(?:from|since|starting(?:\\s+(?:at|on|from))?)\\s+${LED_START}|${MARKED_START})\\s*(?:to|until|till|til|thru|through|-|–)[ \\t]{0,2}${OPEN_END_MARK}|\\bbetween\\s+${MARKED_START}\\s+and[ \\t]{0,2}${OPEN_END_MARK}`,
+  "i"
+);
+/** "At 4:2X pm": minutes that cannot be read. */
+const CLOCK_INVALID_RE =
+  /(?<![\w:])\d{1,2}:(?:\d[x?#*_]|[x?#*_]\d|[x?#*_]{2})(?:\s*[ap]\.?m\.?)?(?![\w])/i;
+/** "All of Saturday bar 3 to 4pm": a part of the day left out. */
+const EXCLUDED_PART_RE =
+  /\b(?:bar|except(?:\s+for)?|excluding|other\s+than|apart\s+from|not\s+including|but\s+not)\s+(?:(?:the|in\s+the)\s+)?(?:mornings?|afternoons?|evenings?|nights?|lunch(?:time)?|(?:between\s+|from\s+)?\d{1,2}(?:[:.]\d{2})?\s*(?:[ap]\.?m\.?)?\s*(?:-|–|to|until|till|and)\s*\d{1,2}(?:[:.]\d{2})?\s*(?:[ap]\.?m\.?)?(?![\w:]))/i;
+/** "The last 9, the unit is cut off": a count with no unit. */
+const COUNT_WITHOUT_UNIT_RE =
+  /\bthe\s+(?:last|past|previous|next|first)\s+\d{1,3}(?=\s*(?:[,;.?!]|$))/i;
+/** "In week 3" with no month or year: a week of a month or of the year. */
+const LOW_WEEK_NUMBER_RE = regExp(
+  `\\b(?:week|wk)\\s*[1-5](?![\\w:./-])(?!\\s*(?:of|in|for|from|to|and|or|ago|later|before|after|(?:seconds?|minutes?|hours?|days?|nights?|weeks?|months?|years?)|${MONTH}|,?\\s*(?:19|20)\\d{2})\\b)`,
+  "i"
+);
+/** "The opening days of last month", "the last third of May": a share of it. */
+const SHARE_OF_PERIOD_RE =
+  /\bthe\s+(?:(?:opening|closing|first|last|final|early|earliest|late|latter|dying)\s+(?:days|weeks|months)|(?:first|1st|middle|last|final)\s+(?:third|3rd|fifth|5th))\s+of\b/i;
+/** "Some of the Fridays in May": an unsaid number of them. */
+const SOME_OF_RE =
+  /\b(?:some|a\s+few|several|most|many|a\s+couple|one|two|three)\s+of\s+(?:the|those|these)\s+(?:(?:mon|tues|wednes|thurs|fri|satur|sun)days|weekends|evenings|mornings|nights)\b/i;
+/** "Between one and three", "says nine fifteen": a clock time with no day. */
+const SPELLED_CLOCK_RE =
+  /\bbetween\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+and\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?![\w-])(?!\s+(?:of|in|days?|weeks?|months?|years?|hours?|minutes?|seconds?|times?|[a-z]+s)\b)|\b(?:says|said|reads|read|wrote|written|noted|shows?|showing)\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(?:fifteen|thirty|forty[\s-]five|o['’]?clock)\b/i;
+/** "June twenty two": the 22nd of June or June 2022. */
+const MONTH_TWENTY_RE = regExp(
+  `\\b(?:${MONTH})\\s+twenty[\\s-](?:one|two|three|four|five|six|seven|eight|nine)\\b(?![\\s-]*(?:st|nd|rd|th|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)\\b)(?!\\s+(?:nineteen|twenty|two\\s+thousand|\\d))`,
   "i"
 );
 /** "While the laptop was being fixed", "the day the router was reset": events. */
@@ -800,9 +832,18 @@ const EARLY_ASKS: readonly (readonly [RegExp, QuestionReason])[] = [
   [OPEN_END_RE, "until-when"],
   [TIME_OR_DATE_RE, "time-or-date"],
   [IMPOSSIBLE_TIME_RE, "invalid-date"],
-  [RECURRING_HOURS_RE, "several-dates"],
+  [RECURRING_HOURS_RE, "recurring"],
   [NAME_OR_DAY_RE, "name-or-day"],
   [PORTION_RE, "vague-period"],
+  [CLOCK_INVALID_RE, "clock-invalid"],
+  [EXCLUDED_PART_RE, "exclusion"],
+  [COUNT_WITHOUT_UNIT_RE, "vague-period"],
+  [LOW_WEEK_NUMBER_RE, "part-of-period"],
+  [SHARE_OF_PERIOD_RE, "part-of-period"],
+  [SOME_OF_RE, "vague-period"],
+  [SPELLED_CLOCK_RE, "clock-day"],
+  [/^\s*(?:midnight|noon|midday)[\s.?!]*$/i, "clock-day"],
+  [MONTH_TWENTY_RE, "numeric-order"],
   [EVENT_CLAUSE_RE, "event-relative"],
   [SEASON_NAMED_RE, "named-period"],
   [FOLK_TIME_RE, "part-of-day"],
@@ -841,7 +882,7 @@ const EARLY_ASKS: readonly (readonly [RegExp, QuestionReason])[] = [
   [MORE_EVENT_RE, "event-relative"],
   [MORE_VAGUE_RE, "vague-period"],
   [MORE_NAMED_RE, "named-period"],
-  [RECURRING_RE, "several-dates"],
+  [RECURRING_RE, "recurring"],
   [ALTERNATIVE_RE, "alternatives"],
   [EDGE_OF_PERIOD_RE, "vague-period"],
   [DAY_PART_RE, "part-of-day"],
@@ -1693,7 +1734,7 @@ function namedZones(source: Rewritten): Rewritten {
   );
   return rewrite(
     abbreviated,
-    /(?<=\d(?:\s?[ap]\.?m\.?)?),?\s+(?:local|our|my)\s+time\b(?!\s*,?\s*or\b)/i,
+    /(?<=\d(?:\s?[ap]\.?m\.?)?|\bmidnight|\bnoon|\bmidday),?\s+(?:local|our|my)\s+time\b(?!\s*,?\s*or\b)/i,
     () => ""
   );
 }
@@ -6258,7 +6299,7 @@ const RULES: readonly Rule[] = [
   },
   {
     pattern: g(`${B}(?:on\\s+)?(?!tues\\b|thurs\\b)(${WD})s\\b`),
-    read: (match) => ask("several-dates", [`every ${match[1]}`])
+    read: (match) => ask("recurring", [`every ${match[1]}`])
   },
   {
     pattern: g(`${B}${LEAD}(?:the\\s+)?this\\s+past\\s+(week|month|year)\\b`),
@@ -6871,6 +6912,8 @@ const blanked = (text: string, start: number, end: number): string =>
 /** These narrow a date said before them, so alone they ask nothing. */
 const AFTER_A_DATE: ReadonlySet<RegExp> = new Set([CONDITION_RE]);
 const WITH_NO_DATE: ReadonlySet<RegExp> = new Set([
+  SPELLED_CLOCK_RE,
+  COUNT_WITHOUT_UNIT_RE,
   UNSAID_PERIOD_RE,
   NAMED_EVENT_RE,
   WHILE_ELSEWHERE_RE,
@@ -7518,9 +7561,10 @@ const PRECISE_ASKS: readonly (readonly [RegExp, QuestionReason])[] = [
     "event-relative"
   ],
   [
-    /\b(?:each|every)\s+(?:night|nite|day|working\s+day|quarter|month|week)\b|\bon\s+(?:mon|tues|wednes|thurs|fri|satur|sun)days\b|\b\d{1,2}\s*[ap]m-ish\b/i,
-    "several-dates"
+    /\b(?:each|every)\s+(?:night|nite|day|working\s+day|quarter|month|week)\b|\bon\s+(?:mon|tues|wednes|thurs|fri|satur|sun)days\b/i,
+    "recurring"
   ],
+  [/\b\d{1,2}\s*[ap]m-ish\b/i, "several-dates"],
   [
     /\b(?:about|around|roughly|give\s+or\s+take|a\s+little\s+after|ages\s+ago|the\s+other\s+night|a\s+few\s+(?:minutes|weeks|days)|stroke\s+of)\b/i,
     "vague-period"
@@ -8287,6 +8331,16 @@ function restatement(
   return undefined;
 }
 
+const YEAR_ALONE_RE = /^(?:19|20)\d{2}$/;
+/** "Exactly 2024 euros", "more than 2026 connections": an amount, not a year. */
+const AMOUNT_BEFORE_RE =
+  /(?:\b(?:exactly|above|below|over|under|than|least|most|numbered|number|no\.?|band|id|code|rate|balance|size|total|count)|[\d.,#$€£])\s*$/i;
+/** "Founders Day 2025": a year after a name the reader does not know. */
+const NAME_BEFORE_RE =
+  /(?:\b(?:day|days|eve|night|week|weekend|sale|sales|festival|fair|f[eê]te|carnival|parade|marathon|race|tournament|championships?|concert|gala|reunion|trip|tour|camp|retreat|ceremony|election|census|show|cup|games|season|term|holidays?|anniversary|party|conference|summit|expo|launch|release)|\b\p{Lu}\p{Ll}+(?:['’]s?)?)\s*$/u;
+const AMOUNT_AFTER_RE =
+  /^\s*(?:[a-z]+\s+)?(?:euros?|dollars?|pounds?|usd|eur|gbp|aed|dirhams?|riyals?|yen|bytes?|kb|mb|gb|tb|points?|items?|units?|rows?|people|users?|connections?|km|miles?|metres?|meters?|kg|grams?|%|percent|years|decades?|centur(?:y|ies)|era|millenni(?:um|a))\b/i;
+
 /** "At first light on Friday": the hours are asked on the day that was said. */
 function dayKept(
   outcome: Outcome | undefined,
@@ -8306,6 +8360,40 @@ function dayKept(
     day.range.startDay === day.range.endDay
     ? { ...outcome, day: day.range }
     : outcome;
+}
+
+/** "2024 Lina call count": a year with no time word offers that year. */
+function yearAlone(
+  outcome: Outcome | undefined,
+  original: string,
+  read: (text: string) => Outcome | undefined
+): Outcome | undefined {
+  if (
+    outcome?.status !== "clarify" ||
+    outcome.reason !== "unread" ||
+    !YEAR_ALONE_RE.test(outcome.span)
+  )
+    return undefined;
+  const at = original.indexOf(outcome.span);
+  const before = original.slice(0, at);
+  const after = original.slice(at + outcome.span.length);
+  if (
+    AMOUNT_BEFORE_RE.test(before) ||
+    NAME_BEFORE_RE.test(before) ||
+    AMOUNT_AFTER_RE.test(after) ||
+    // "On 9 June from the old handset 2024": the year may belong to that day.
+    read(`${before} ${after}`)
+  )
+    return undefined;
+  const year = read(`in ${outcome.span}`);
+  if (year?.status !== "resolved") return undefined;
+  return {
+    status: "clarify",
+    span: outcome.span,
+    reason: "year-alone",
+    choices: [year.range.label],
+    offered: [{ label: year.range.label, range: year.range }]
+  };
 }
 
 /** "Last month, or was it the month before": both readings are offered. */
@@ -8454,7 +8542,9 @@ function readDatesOnce(
   const reread = (text: string): Outcome | undefined =>
     readDates(text, zone, referenceClock, inView);
   return dayKept(
-    alternativesSaid(original, reread) ?? outcome,
+    alternativesSaid(original, reread) ??
+      yearAlone(outcome, original, reread) ??
+      outcome,
     original,
     reread
   );
@@ -8590,6 +8680,12 @@ function earlyChoices(
     const ahead = (weekdayIndex(named[1]) - weekdayOf(ctx.today) + 7) % 7;
     const coming = shiftDays(ctx.today, ahead);
     return [weekdayText(shiftDays(coming, -7)), weekdayText(coming)];
+  }
+  const spoken = reason === "numeric-order" && MONTH_TWENTY_RE.exec(span);
+  if (spoken) {
+    const [month, , ones] = spoken[0].split(/[\s-]+/);
+    const unit = numberOf(ones);
+    return [`${20 + unit} ${month}`, `${month} ${2020 + unit}`];
   }
   if (reason === "name-or-day") {
     const named = regExp(`\\b(${WD})`, "i").exec(span);
@@ -8898,7 +8994,7 @@ function readOutcome(
     /\b(?:daily|nightly|every\s+(?:day|night)|each\s+(?:day|night))\s+(?:(?:at|around|from)\s+\S+|\d{1,2}(?:[:.]?\d{2})?\s*(?:[ap]\.?m\.?)?\s*(?:-|–|to|until|till)\s*\d{1,2}(?:[:.]?\d{2})?(?:\s*[ap]\.?m\.?)?(?![\w:]))/i.exec(
       visible
     );
-  if (everyDay) return clarifyOf(everyDay[0], "several-dates");
+  if (everyDay) return clarifyOf(everyDay[0], "recurring");
   const corrected: Correction[] = [];
   const today = calendarZones.civilAt(referenceClock.toISOString(), zone);
   const dayContext: Context = { zone, clock: referenceClock, today };
@@ -8961,7 +9057,12 @@ function readOutcome(
         ),
       (rest) => readOutcome(rest, zone, referenceClock, inView, probeZone)
     );
-  if (respelled.doubtful) return clarifyOf(respelled.doubtful, "unread");
+  if (respelled.doubtful) {
+    const left = EXCLUDED_PART_RE.exec(visible);
+    return left?.[0].includes(respelled.doubtful)
+      ? clarifyOf(left[0], "exclusion")
+      : clarifyOf(respelled.doubtful, "unread");
+  }
   const sameHour = SAME_HOUR_PART_RE.exec(respelled.rewritten.text);
   if (sameHour)
     return clarifyOf(
@@ -9185,6 +9286,18 @@ function readOutcome(
     (entry) =>
       entry.reading.kind === "range" && entry.reading.value.precision === "year"
   );
+  if (
+    found.length > 1 &&
+    !joined &&
+    found.some(
+      (entry) =>
+        entry.reading.kind === "clarify" && entry.reading.reason === "recurring"
+    )
+  )
+    return clarifyOf(
+      quote(found[0].start, found[found.length - 1].end),
+      "recurring"
+    );
   if (found.length > 1 && !joined)
     return clarifyOf(
       quote(found[0].start, found[found.length - 1].end),
@@ -9496,6 +9609,12 @@ export function questionText(
       return choices
         ? `${span} names a time zone, and the period depends on it. It can mean ${choices}. Which do you mean?`
         : `${span} does not say which time zone the time is in. Which zone should it be read in? For example "at 14:30 UTC on ${example.today}".`;
+    case "year-alone":
+      return `${span} is a year with no word saying it is a time. Do you mean ${choices || "that whole year"}?`;
+    case "clock-invalid":
+      return `${span} has minutes that cannot be read. Which time do you mean? For example "at 14:30 on ${example.today}".`;
+    case "recurring":
+      return `${span} names a time that repeats, and one reading covers one period. Which period do you mean? ${example.dates}`;
     case "unread":
       return `The date in ${span} could not be read exactly, so the range in view is not used in its place. Which dates do you mean? ${example.dates}`;
   }

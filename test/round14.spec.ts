@@ -2162,7 +2162,7 @@ describe("Short, glued, split and misspelled forms", () => {
         ]
       ])
     ).toEqual([]);
-    expect(shown("just 2016 calls")).toBe("ask unread");
+    expect(shown("just 2016 calls")).toBe("ask year-alone");
   });
 });
 
@@ -2681,5 +2681,218 @@ describe("Named periods, folk times, vague words and eras ask", () => {
       );
       expect(reading?.kind === "question" && reading.reason).toBe("observance");
     }
+  });
+});
+
+describe("Questions name the real doubt", () => {
+  it("offers the whole year for a year said alone", () => {
+    const templates = [
+      (year: number) => `${year} how many of her photos have locations`,
+      (year: number) => `${year} Lina call count`,
+      (year: number) => `did omar swap sims ${year}`,
+      (year: number) => `calls ${year}`,
+      (year: number) => `HOW MANY LOGINS ${year}?`
+    ];
+    for (const year of [2018, 2023, 2024])
+      for (const template of templates) {
+        const reading = read(template(year));
+        expect(
+          reading?.kind === "question" && [
+            reading.reason,
+            reading.options.map(({ start, end }) => `${start} ${end}`)
+          ]
+        ).toEqual([
+          "year-alone",
+          [`${local(`${year}-01-01`)} ${local(`${year + 1}-01-01`)}`]
+        ]);
+      }
+    expect(shown("calls in 2024")).toBe(
+      span("2024-01-01", "2025-01-01", "year")
+    );
+    for (const text of [
+      "routers with more than 2026 open sessions",
+      "a refund of exactly 2024 dollars",
+      "the card numbered 2025",
+      "uploads of 2026 bytes",
+      "accounts with at least 2024 points",
+      "Founders' Day 2025",
+      "the spring sale 2025",
+      "the summer fete 2025",
+      "Harvest Festival 2024",
+      "texts 2024 era"
+    ])
+      expect(shown(text)).toBe("ask unread");
+    for (const year of [2019, 2026])
+      for (const word of ["decade", "years"])
+        for (const glue of ["", " "])
+          expect(shown(`${year}${glue}${word}`)).toBe("ask unread");
+  });
+
+  it("leaves a year beside another date unread", () => {
+    for (const day of ["on 9 June", "last Friday", "on the 3rd", "yesterday"])
+      for (const source of [
+        "from the old handset",
+        "on the work phone",
+        "via the spare SIM"
+      ])
+        for (const year of [2019, 2024]) {
+          const text = `texts ${day} ${source} ${year}`;
+          expect([shown(text), shown(text.toUpperCase())]).toEqual([
+            "ask unread",
+            "ask unread"
+          ]);
+        }
+  });
+
+  it("says which dates or minutes cannot be read", () => {
+    expect(
+      misread([
+        ["texts last feb 30", "ask invalid-date"],
+        ["calls on the leap day of 2027", "ask invalid-date"],
+        ["texts on 30 February", "ask invalid-date"],
+        ["calls at 4:2X pm", "ask clock-invalid"],
+        ["calls at 10:?5", "ask clock-invalid"],
+        ["texts at 7:XX on Friday", "ask clock-invalid"],
+        ["texts at 11:3_ yesterday", "ask clock-invalid"],
+        ["calls on the leap day of 2028", daySpan("2028-02-29")]
+      ])
+    ).toEqual([]);
+  });
+
+  it("asks about a time that repeats as recurring", () => {
+    expect(
+      misread(
+        [
+          "weekdays 8 to 4, how many texts",
+          "texts at the start of every month",
+          "calls every weekday 7-8am last week",
+          "texts only on weekends",
+          "calls on Fridays",
+          "Texts every other Tuesday",
+          "CALLS EACH SUNDAY",
+          "calls every Monday in May",
+          "calls on Fridays in May",
+          "logins on weekdays",
+          "every evening after 9pm"
+        ].map((text) => [text, "ask recurring"] as const)
+      )
+    ).toEqual([]);
+  });
+
+  it("asks about a part of a day left out as an exclusion", () => {
+    expect(
+      misread(
+        [
+          "all of Saturday bar 3 to 4pm",
+          "any time except 11pm to 1am",
+          "Thursday, other than the morning",
+          "yesterday excluding the afternoon",
+          "Friday apart from lunchtime",
+          "calls on Sunday but not the evening",
+          "texts last week except 9-10am"
+        ].map((text) => [text, "ask exclusion"] as const)
+      )
+    ).toEqual([]);
+  });
+
+  it("asks until when or from when an end was lost", () => {
+    expect(
+      misread([
+        ["from March until, um, I can't recall", "ask until-when"],
+        ["from 3pm to... hang on, lost it", "ask until-when"],
+        ["from May to... no idea", "ask until-when"],
+        ["texts from 2pm until, hmm, I don't remember", "ask until-when"],
+        ["Forget the rest, just texts before 2022", "ask from-when"]
+      ])
+    ).toEqual([]);
+  });
+
+  it("asks which period a count or a share with a missing part means", () => {
+    expect(
+      misread([
+        ["the last 9, the unit is cut off", "ask vague-period"],
+        ["texts the past 12", "ask vague-period"],
+        ["calls a couple of hours before 6pm yesterday", "ask vague-period"],
+        ["calls a couple of days before 3 May", "ask vague-period"],
+        ["some of the Fridays in May", "ask vague-period"],
+        ["one of the evenings last week", "ask vague-period"],
+        ["the opening days of last month", "ask part-of-period"],
+        ["the early days of last month", "ask part-of-period"],
+        ["the last third of May 2025", "ask part-of-period"],
+        ["the first weeks of 2025", "ask part-of-period"],
+        ["texts in week 3", "ask part-of-period"],
+        ["calls in wk 2", "ask part-of-period"],
+        ["calls in week 49", span("2026-11-30", "2026-12-07", "week")],
+        ["calls a couple of hours ago", hoursBack(MONDAY, 2)],
+        ["the first half of 2025", span("2025-01-01", "2025-07-01", "month")]
+      ])
+    ).toEqual([]);
+  });
+
+  it("asks morning or evening for an hour that may be either", () => {
+    const offered = (text: string): string[] => {
+      const reading = read(text);
+      return reading?.kind === "question" && reading.reason === "bare-hour"
+        ? reading.options.map(({ start }) => start)
+        : [shown(text)];
+    };
+    expect(offered("half six on Friday")).toEqual([
+      local("2026-12-04 06:30"),
+      local("2026-12-04 18:30")
+    ]);
+    expect(offered("half ten on the 3rd of last month")).toEqual([
+      local("2026-11-03 10:30"),
+      local("2026-11-03 22:30")
+    ]);
+    for (const [text, early, late] of [
+      ["texts 5 to 6 on Saturday", "2026-12-05 05:00", "2026-12-05 17:00"],
+      ["calls 7 to 8 yesterday", "2026-12-06 07:00", "2026-12-06 19:00"]
+    ] as const)
+      expect(offered(text)).toEqual([local(early), local(late)]);
+  });
+
+  it("asks which day a clock with no day means", () => {
+    expect(
+      misread(
+        [
+          "who called him at 8pm",
+          "calls between one and three",
+          "calls between two and four",
+          "my note just says nine fifteen",
+          "the slip says ten thirty",
+          "midnight local time",
+          "calls at midnight local time"
+        ].map((text) => [text, "ask clock-day"] as const)
+      )
+    ).toEqual([]);
+    expect(shown("texts today in UTC")).toBe("ask time-zone");
+    expect(shown("midnight local time on Friday")).toBe("ask part-of-period");
+  });
+
+  it("asks which way numbers said aloud read", () => {
+    const labels = (text: string): string[] => {
+      const reading = read(text);
+      return reading?.kind === "question" && reading.reason === "numeric-order"
+        ? reading.options.map(({ label }) => label)
+        : [shown(text)];
+    };
+    expect(labels("three slash four slash twenty three")).toEqual([
+      "3 April 2023",
+      "4 March 2023"
+    ]);
+    expect(labels("four slash five slash twenty four")).toEqual([
+      "4 May 2024",
+      "5 April 2024"
+    ]);
+    expect(labels("texts on 05-06-24")).toEqual(["5 June 2024", "6 May 2024"]);
+    expect(labels("the note says June twenty two")).toEqual([
+      "22 June",
+      "June 2022"
+    ]);
+    expect(labels("the note says March twenty four")).toEqual([
+      "24 March",
+      "March 2024"
+    ]);
+    expect(shown("June twenty second")).toBe(daySpan("2026-06-22"));
   });
 });

@@ -411,6 +411,11 @@ const DAY_ONE_OF_RE = regExp(
   `\\b(?:(?:take|use|count)\\s+)?(?<day>[^,;.?!]{1,50}?)\\s+as\\s+day\\s+(?:one|1)\\s+of\\s+(?:the\\s+)?(?<count>${SPAN_COUNT})\\s+days\\b`,
   "i"
 );
+/** "Three slash four slash twenty three": a numeric date said aloud. */
+const SLASHED_WORDS_RE = regExp(
+  `\\b(?<day>${BELOW_HUNDRED}|\\d{1,2})\\s+slash\\s+(?<month>${BELOW_HUNDRED}|\\d{1,2})\\s+slash\\s+(?<year>${BELOW_HUNDRED}|\\d{2}|\\d{4})\\b`,
+  "i"
+);
 /** "Three nights ago at quarter to eleven": an evening clock of that night. */
 const NIGHTS_AGO_AT_RE = regExp(
   `\\b(?<count>${SPAN_COUNT})\\s+nights?\\s+ago\\s+at\\s+(?<clock>(?:(?:quarter|half|\\d{1,2}|${NUMBER_WORD})\\s+(?:past|to)\\s+)?(?:\\d{1,2}(?:[:.][0-5]\\d)?|${NUMBER_WORD}))\\b(?!\\s*(?:[ap]\\.?m\\b|o['’]?clock\\s+in\\b|in\\s+the\\b))`,
@@ -580,6 +585,13 @@ const WORDS: readonly (readonly [RegExp, string])[] = [
   [
     /(\b(?:complete|full|whole|calendar)\s+(month|week|year|quarter)s?\b[^,;.?!]{0,20}?)\s*,?\s+(?:not\s+counting|excluding|except(?:\s+for)?|but\s+not|without|not\s+including)\s+(?:this|the\s+current|the\s+present)\s+\2\b/i,
     "$1"
+  ],
+  [
+    regExp(
+      `(?<![\\w:.-])(\\d{1,2})\\s+to\\s+(\\d{1,2})(?=\\s+(?:on\\s+|last\\s+|this\\s+|next\\s+)?(?:(?:${WD})\\b|yesterday\\b|today\\b|tomorrow\\b|the\\s+\\d{1,2}(?:st|nd|rd|th)\\b))`,
+      "i"
+    ),
+    "$1-$2"
   ],
   [/\band\s+also\b/i, "and"],
   [
@@ -1020,7 +1032,7 @@ const WORDS: readonly (readonly [RegExp, string])[] = [
   ],
   [/\bmidday\b/i, "noon"],
   [
-    /\b(?:a\s+)?couple(?:\s+of)?\b(?=\s+(?:days|weeks|months|years|hours)\b)/i,
+    /\b(?:a\s+)?couple(?:\s+of)?\b(?=\s+(?:days|weeks|months|years|hours)\b(?!\s+(?:before|after|earlier\s+than|later\s+than|prior\s+to)\b))/i,
     "2"
   ],
   [/\b(?:an?\s+|one\s+)?fortnights?\b/i, "2 weeks"],
@@ -1487,6 +1499,14 @@ export function normaliseDateWords(source: Rewritten): Rewritten {
     );
     if (!day) return undefined;
     return count === 1 ? `last ${day}` : `${count} ${day}s ago`;
+  });
+  result = rewrite(result, SLASHED_WORDS_RE, (match) => {
+    const [day, month, year] = ["day", "month", "year"].map((part) =>
+      numberOf(match.groups?.[part] ?? "")
+    );
+    return [day, month, year].every(Number.isFinite)
+      ? `${day}/${month}/${year}`
+      : undefined;
   });
   result = rewrite(result, NIGHTS_AGO_AT_RE, (match) => {
     const { count = "", clock = "" } = match.groups ?? {};

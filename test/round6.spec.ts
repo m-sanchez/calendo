@@ -965,7 +965,7 @@ describe("Each unclear form gets its own question", () => {
       { ask: "clock-day" }
     ],
     ["Calls in the hour leading up to the meeting", { ask: "event-relative" }],
-    ["Texts each night after 11pm", { ask: "several-dates" }],
+    ["Texts each night after 11pm", { ask: "recurring" }],
     ["Calls about two hours before now", { ask: "vague-period" }],
     ["Calls at 4 or 5 yesterday", { ask: "alternatives" }],
     ["Calls this month without Sundays", { ask: "exclusion" }],

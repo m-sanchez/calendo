@@ -1067,7 +1067,7 @@ describe("The nth or last weekday of a quarter or another period is that day", (
         "the last Sunday in October 2026",
         span("2026-10-25", "2026-10-26", "day")
       ],
-      ["the first Monday of every month", "ask several-dates"]
+      ["the first Monday of every month", "ask recurring"]
     ] as const;
     expect(misread(cases)).toEqual([]);
   });

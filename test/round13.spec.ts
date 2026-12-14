@@ -2869,7 +2869,7 @@ describe("A time that does not exist is asked about, and a military hour is read
 });
 
 describe("Hours that recur name the days and the hours", () => {
-  it("asks about recurring hours as separate periods, naming them whole", () => {
+  it("asks about recurring hours, naming them whole", () => {
     for (const at of CLOCKS)
       for (const [text, words] of [
         ["calls weekdays 0900-1700", "weekdays 0900-1700"],
@@ -2885,13 +2885,13 @@ describe("Hours that recur name the days and the hours", () => {
         expect([
           reading?.kind === "question" && reading.reason,
           reading?.kind === "question" && reading.words
-        ]).toEqual(["several-dates", words]);
+        ]).toEqual(["recurring", words]);
       }
   });
 
   it("a single day with hours stays as it was", () => {
     const cases: readonly (readonly [string, string])[] = [
-      ["calls on Mondays", "ask several-dates"],
+      ["calls on Mondays", "ask recurring"],
       [
         "0900 to 1700 last Monday",
         span("2026-11-30 09:00", "2026-11-30 17:00", "minute")

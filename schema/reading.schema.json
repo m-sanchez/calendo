@@ -192,7 +192,10 @@
             "name-or-day",
             "country",
             "observance",
-            "fractional-seconds"
+            "fractional-seconds",
+            "year-alone",
+            "clock-invalid",
+            "recurring"
           ],
           "description": "Why calendo asks, from a fixed list code can switch on."
         },
