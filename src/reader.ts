@@ -597,6 +597,14 @@ const DAY_PART_RE =
   /\b(?:(?:this|last|yesterday|tomorrow|today)\s+(?:morning|afternoon|evening|night|eve)|(?:after|before|during)\s+work|lunch\s*time|lunch\s+(?:break|hour)|(?:at|after|over|during|around|before)\s+(?:lunch|dinner|breakfast|supper|brunch)|tea\s*time|(?:dinner|supper|breakfast)\s*time|(?:business|office|working)\s+hours|(?:shortly|just|soon|right)\s+(?:after|before)\s+(?:midnight|noon|\d{1,2}(?::\d{2})?\s*[ap]\.?m\.?|\d{1,2}:\d{2}))\b/i;
 const SAME_HOUR_PART_RE =
   /\b(?:morning|afternoon|evening|night)\s+(\d{1,2})\s*[-–]\s*\1(?![\d:])/i;
+const RECURRING_CLOCK =
+  "(?:\\d{1,2}(?:[:.]\\d{2})?\\s*(?:[ap]\\.?m\\.?)?|(?:[01]\\d|2[0-3])[0-5]\\d|noon|midnight)";
+const RECURRING_DAYS = `(?:(?:every|each)\\s+(?:week\\s*day|working\\s+day|business\\s+day|work\\s*day|day|night|morning|afternoon|evening|${WD})|week\\s*days|weeknights|weekends|working\\s+days|business\\s+days|work\\s*days|(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)s)`;
+/** "Weekdays 0900-1700": hours that recur name every day they fall on. */
+const RECURRING_HOURS_RE = regExp(
+  `\\b(?:on\\s+)?${RECURRING_DAYS}\\s*,?\\s*(?:(?:from|between)\\s+)?${RECURRING_CLOCK}\\s*(?:-|–|to|until|till|and)\\s*${RECURRING_CLOCK}(?![\\w:])|\\b(?:(?:from|between)\\s+)?${RECURRING_CLOCK}\\s*(?:-|–|to|until|till|and)\\s*${RECURRING_CLOCK}\\s*,?\\s*(?:on\\s+)?${RECURRING_DAYS}(?![\\w])|\\b(?:every|each)\\s+(?:week\\s*day|working\\s+day|business\\s+day|work\\s*day)(?![\\w])`,
+  "i"
+);
 const RECURRING_RE = regExp(
   `\\b(?:every|each)\\s+(?:other\\s+|single\\s+)?(?:\\d{1,2}(?:st|nd|rd|th)\\s+|second\\s+|third\\s+)?(?:${WD}|day|week|weekend|month|year|morning|afternoon|evening|night|hour)\\b|\\bon\\s+weekends\\b|\\b(?:weekdays|weeknights)\\b|\\b(?:the\\s+odd|the\\s+occasional|an?\\s+occasional|most|some|certain|alternate|random)\\s+${WD}s?\\b|\\b(?:${WD}|day|night|morning|evening|weekend)s?\\b[^.?!]{0,30}?\\b(?:here\\s+and\\s+there|now\\s+and\\s+(?:then|again)|every\\s+so\\s+often|once\\s+in\\s+a\\s+while|from\\s+time\\s+to\\s+time|on\\s+and\\s+off)\\b`,
   "i"
@@ -720,6 +728,7 @@ const IMPOSSIBLE_TIME_RE =
   /(?<![\d:.])(?<!\b(?:lasting|lasted|lasts|duration|length|for|of|over|under|than|took|takes|taking|an?|that|this|the)\s+)(?:2[4-9]):[0-5]\d(?::[0-5]\d)?(?![\d:])(?<!24:00)(?<!24:00:00)|\b(?:2[4-9])[0-5]\d\s*(?:hours|hrs?)\b(?<!2400\s*(?:hours|hrs?))|\btwenty[\s-](?:five|six|seven|eight|nine)\s+hundred(?:\s+hours)?\b/i;
 const EARLY_ASKS: readonly (readonly [RegExp, QuestionReason])[] = [
   [IMPOSSIBLE_TIME_RE, "invalid-date"],
+  [RECURRING_HOURS_RE, "several-dates"],
   [NAME_OR_DAY_RE, "name-or-day"],
   [PORTION_RE, "vague-period"],
   [ORGANISATION_PERIOD_RE, "named-period"],
@@ -8326,7 +8335,7 @@ function readOutcome(
     return undefined;
   const moment = GAME_MOMENT_RE.exec(typed);
   const everyDay =
-    /\b(?:daily|nightly|every\s+(?:day|night)|each\s+(?:day|night))\s+(?:at|around|from)\s+\S+/i.exec(
+    /\b(?:daily|nightly|every\s+(?:day|night)|each\s+(?:day|night))\s+(?:(?:at|around|from)\s+\S+|\d{1,2}(?:[:.]?\d{2})?\s*(?:[ap]\.?m\.?)?\s*(?:-|–|to|until|till)\s*\d{1,2}(?:[:.]?\d{2})?(?:\s*[ap]\.?m\.?)?(?![\w:]))/i.exec(
       visible
     );
   if (everyDay) return clarifyOf(everyDay[0], "several-dates");

@@ -2867,3 +2867,36 @@ describe("A time that does not exist is asked about, and a military hour is read
     expect(misread(cases)).toEqual([]);
   });
 });
+
+describe("Hours that recur name the days and the hours", () => {
+  it("asks about recurring hours as separate periods, naming them whole", () => {
+    for (const at of CLOCKS)
+      for (const [text, words] of [
+        ["calls weekdays 0900-1700", "weekdays 0900-1700"],
+        ["calls every weekday 9 to 5", "every weekday 9 to 5"],
+        ["calls Mondays 9-11", "Mondays 9-11"],
+        ["calls weekends 10:00-12:00", "weekends 10:00-12:00"],
+        ["calls 0900-1700 on weekdays", "0900-1700 on weekdays"],
+        ["texts daily 0800-1000", "daily 0800-1000"],
+        ["calls each weekday from 9am to 5pm", "each weekday from 9am to 5pm"],
+        ["calls every weekday", "every weekday"]
+      ] as const) {
+        const reading = read(text, at);
+        expect([
+          reading?.kind === "question" && reading.reason,
+          reading?.kind === "question" && reading.words
+        ]).toEqual(["several-dates", words]);
+      }
+  });
+
+  it("a single day with hours stays as it was", () => {
+    const cases: readonly (readonly [string, string])[] = [
+      ["calls on Mondays", "ask several-dates"],
+      [
+        "0900 to 1700 last Monday",
+        span("2026-11-30 09:00", "2026-11-30 17:00", "minute")
+      ]
+    ];
+    expect(misread(cases)).toEqual([]);
+  });
+});
