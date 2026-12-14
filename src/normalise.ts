@@ -251,10 +251,28 @@ const YEAR_FORMS: readonly (readonly [RegExp, string])[] = [
   ],
   [
     regExp(
-      `(?<!\\b(?:\\d{1,4}(?:st|nd|rd|th)?|${NUMBER_WORD}|${ORDINAL_WORD})[\\s,-]+)(?<!\\b(?:last|this|next|in|during)\\s+)\\b(?:(?:in|during)\\s+)?((?:(?:last|this|next)\\s+)?(?:${MONTH_WORDS})\\.?(?:\\s+(?:of\\s+)?(?:last|this|next)\\s+year|,?\\s+(?:19|20)\\d{2})?)\\s*,\\s*(?:on\\s+)?its\\s+(first|second|third|fourth|fifth|last|final|penultimate|1st|2nd|3rd|4th|5th)\\s+(${WD}\\w*)\\b`,
+      `(?<!\\b(?:\\d{1,4}(?:st|nd|rd|th)?|${NUMBER_WORD}|${ORDINAL_WORD})[\\s,-]+)(?<!\\b(?:last|this|next|in|during)\\s+)\\b(?:(?:in|during)\\s+)?((?:(?:last|this|next)\\s+)?(?:${MONTH_WORDS})\\.?(?:\\s+(?:of\\s+)?(?:last|this|next)\\s+year|,?\\s+(?:19|20)\\d{2})?)(?:\\s*,\\s*(?:on\\s+)?|\\s+on\\s+)(?:its|the)\\s+((?:${WD}\\w*\\s+(?:before|after)\\s+the\\s+)?(?:first|second|third|fourth|fifth|last|final|penultimate|1st|2nd|3rd|4th|5th)\\s+${WD}\\w*)\\b(?!\\s+(?:before|after)\\b|\\s+(?:of|in)\\s+(?:the\\s+)?(?:(?:last|this|next)\\s+)?(?:${MONTH_WORDS}|(?:19|20)\\d{2}|month|week|quarter|year|q[1-4])\\b)`,
       "i"
     ),
-    "on the $2 $3 of $1"
+    "on the $2 of $1"
+  ],
+  [
+    regExp(
+      `\\b(?:the\\s+)?(first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th)\\s+(${WD}\\w*)\\.?\\s+(?=(?:${MONTH_WORDS})\\.?(?:\\s*,?\\s*(?:19|20)\\d{2}\\b|\\s+(?:of\\s+)?(?:last|this|next)\\s+year\\b|\\s*$|\\s*[,;.?!]|\\s+(?:at|from|between|to|until|till|and)\\b))`,
+      "i"
+    ),
+    "the $1 $2 of "
+  ],
+  [
+    regExp(
+      `\\b(?:the\\s+)?(?:(?:second|next)[\\s-]+to[\\s-]+last|second[\\s-]+last|last\\s+but\\s+one|penultimate)\\s+(${WD}\\w*)\\s+(?=(?:of|in)\\s)|\\b(?:the\\s+)?last\\s+(${WD}\\w*)\\s+but\\s+one\\s+(?=(?:of|in)\\s)`,
+      "i"
+    ),
+    "the $1$2 before the last $1$2 "
+  ],
+  [
+    /\b(?:the\s+)?(?:(?:second|next)[\s-]+to[\s-]+last|second[\s-]+last|last\s+but\s+one|penultimate)\s+day\s+of\b/i,
+    "the second-to-last day of"
   ],
   [
     regExp(

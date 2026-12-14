@@ -2619,3 +2619,56 @@ describe("Zones and written instants read as written", () => {
     }
   });
 });
+
+describe("Nth weekday forms read as that weekday of the month", () => {
+  const day = (date: string): string =>
+    span(date, moment.tz(date, ZONE).add(1, "day").format("YYYY-MM-DD"), "day");
+
+  it("reads an ordinal and a weekday right before a month", () => {
+    for (const at of CLOCKS) {
+      const cases: readonly (readonly [string, string])[] = [
+        ["calls 3rd thu mar 2025", day("2025-03-20")],
+        ["calls 3rd thursday march 2025", day("2025-03-20")],
+        ["calls the 1st Mon Sep 2025", day("2025-09-01")],
+        ["calls on the second Friday June 2024", day("2024-06-14")]
+      ];
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+
+  it("reads the one before the last as the second to last", () => {
+    for (const at of CLOCKS) {
+      const cases: readonly (readonly [string, string])[] = [
+        ["calls the last but one Monday in October 2025", day("2025-10-20")],
+        ["calls the second to last Monday in October 2025", day("2025-10-20")],
+        ["calls the second-to-last Monday of October 2025", day("2025-10-20")],
+        ["calls the penultimate Monday in October 2025", day("2025-10-20")],
+        ["calls the next to last Friday in September 2025", day("2025-09-19")],
+        ["calls the last Monday but one in October 2025", day("2025-10-20")],
+        ["calls the second to last day of October 2025", day("2025-10-30")],
+        ["calls the penultimate day of March 2024", day("2024-03-30")]
+      ];
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+
+  it("reads a month then its nth weekday", () => {
+    for (const at of CLOCKS) {
+      const lastYear = moment.tz(at.clock, ZONE).year() - 1;
+      const march = moment.tz({ year: lastYear, month: 2, day: 1 }, ZONE);
+      const want = day(
+        march.add(((2 - march.day() + 7) % 7) + 14, "days").format("YYYY-MM-DD")
+      );
+      const cases: readonly (readonly [string, string])[] = [
+        [
+          "calls in June 2024, on the Friday before the last Sunday",
+          day("2024-06-28")
+        ],
+        ["calls March last year, the third Tuesday", want],
+        ["calls in March last year on the third Tuesday", want],
+        ["calls in May 2025, the first Monday", day("2025-05-05")]
+      ];
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+});
