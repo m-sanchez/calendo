@@ -548,6 +548,8 @@ const CLOCK_WORD_BEFORE = regExp(
   "i"
 );
 const LASTING_BEFORE = regExp(`\\b${LASTING_THING}\\s+$`, "i");
+/** "Three days back from Friday" counts from a day, not from a person. */
+const COUNTED_BACK_BEFORE = /\b(?:back|ago)\s+$/i;
 /** Weekdays stay times beside a name: "for Otso and Friday". */
 const PAIRED_WORD =
   "(?:january|february|march|april|may|june|july|august|september|october|november|december|dawn|dusk|noon|summer|autumn|winter|eve)";
@@ -599,7 +601,8 @@ function people(text: string): string {
   )) {
     const end = match.index + match[0].length;
     if (!named(match[1])) continue;
-    if (LASTING_BEFORE.test(text.slice(0, match.index))) continue;
+    const lead = text.slice(0, match.index);
+    if (LASTING_BEFORE.test(lead) || COUNTED_BACK_BEFORE.test(lead)) continue;
     const ahead = /^\s+to\s+(\p{L}+)/iu.exec(text.slice(end));
     if (
       ahead &&

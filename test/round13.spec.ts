@@ -2469,3 +2469,72 @@ describe("Spoken and short forms read as their full form", () => {
     }
   });
 });
+
+describe("An offset from an anchor reads from that anchor", () => {
+  const before = (
+    day: string,
+    amount: number,
+    unit: "day" | "week" | "month"
+  ): string => moment.tz(day, ZONE).subtract(amount, unit).format("YYYY-MM-DD");
+  const next = (day: string): string =>
+    moment.tz(day, ZONE).add(1, "day").format("YYYY-MM-DD");
+
+  it("reads a length back from a day as that length before it", () => {
+    for (const at of CLOCKS) {
+      const yesterday = dayOf(at, -1);
+      const friday = lastWeekday(at, 5);
+      const day = (date: string): string => span(date, next(date), "day");
+      const cases: readonly (readonly [string, string])[] = [
+        [
+          "calls a month back from yesterday",
+          day(before(yesterday, 1, "month"))
+        ],
+        ["calls a week back from yesterday", day(before(yesterday, 1, "week"))],
+        ["calls 3 days back from Friday", day(before(friday, 3, "day"))],
+        ["calls two days back from 9 May 2025", day("2025-05-07")],
+        ["calls 3 days ago from Friday", day(before(friday, 3, "day"))]
+      ];
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+
+  it("reads the weekend of a week as its Saturday and Sunday", () => {
+    for (const at of CLOCKS) {
+      const monday = moment.tz(at.clock, ZONE).startOf("isoWeek");
+      const weekend = (weeks: number): string => {
+        const saturday = monday.clone().add(weeks, "weeks").add(5, "days");
+        return span(
+          saturday.format("YYYY-MM-DD"),
+          saturday.clone().add(2, "days").format("YYYY-MM-DD"),
+          "day"
+        );
+      };
+      const cases: readonly (readonly [string, string])[] = [
+        [
+          "calls over the weekend of last week, Saturday and Sunday",
+          weekend(-1)
+        ],
+        ["calls the weekend of last week", weekend(-1)],
+        ["calls the weekend of this week", weekend(0)],
+        ["calls the weekend of the week before last", weekend(-2)]
+      ];
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+
+  it("reads the immediately following weekday as the following weekday", () => {
+    for (const at of CLOCKS) {
+      const cases: readonly (readonly [string, string])[] = [
+        [
+          "calls from the second Monday in March twenty twenty-two through the immediately following Thursday",
+          span("2022-03-14", "2022-03-18", "day")
+        ],
+        [
+          "calls from the second Monday in March 2022 through the directly following Thursday",
+          span("2022-03-14", "2022-03-18", "day")
+        ]
+      ];
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+});

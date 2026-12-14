@@ -255,8 +255,26 @@ const YEAR_FORMS: readonly (readonly [RegExp, string])[] = [
       "i"
     ),
     "on the $2 $3 of $1"
+  ],
+  [
+    regExp(
+      `(?<!\\b(?:the|last|past|those|these|over|for|during|in|within|throughout|go|going|look|looking|search|searching|count|counting)\\s+)\\b((?:an?|\\d{1,4}|${NUMBER_WORD})\\s+${UNIT})\\s+(?:back|ago)\\s+from\\s+(?!(?:now|today|tonight)\\b)(?=yesterday\\b|tomorrow\\b|(?:last|this|next|the)\\s|${WD}\\b|\\d|${MONTH})`,
+      "i"
+    ),
+    "$1 before "
+  ],
+  [
+    regExp(
+      `\\b(the\\s+)(?:immediately|directly|very)\\s+(following|next|preceding|previous)(?=\\s+${WD}\\b)`,
+      "i"
+    ),
+    "$1$2"
   ]
 ];
+
+/** The weekend of a week is its Saturday and Sunday when the week holds both in order. */
+const WEEKEND_OF_WEEK_RE =
+  /\b(?:(?:over|during|on|at|in)\s+)?the\s+weekend\s+of\s+((?:last|this|next)\s+week|the\s+week\s+before\s+last)(?:,?\s+(?:on\s+)?(?:the\s+)?(?:saturday|sat)\s+(?:and|&)\s+(?:sunday|sun))?\b/i;
 
 const WORDS: readonly (readonly [RegExp, string])[] = [
   [/\bsofar\b/i, "so far"],
@@ -941,6 +959,12 @@ export function normaliseDateWords(source: Rewritten): Rewritten {
     result = rewrite(result, regExp(gap, "i"), () => " ");
   result = wordForms(result);
   result = spokenOrdinals(wordForms(spokenYears(result), YEAR_FORMS));
+  if (conventions().weekStart !== "sunday")
+    result = rewrite(
+      result,
+      WEEKEND_OF_WEEK_RE,
+      (match) => `from Saturday of ${match[1]} to Sunday of ${match[1]}`
+    );
   result = rewrite(result, /\b(\d{1,3})\.(\d)\s+(hours?|days?)\b/i, (match) => {
     const whole = Number(match[1]);
     const tenth = Number(match[2]);
