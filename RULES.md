@@ -83,6 +83,13 @@ carries the rule it used in `rule`, so the reading can be shown and corrected.
   recognises them as never a date, it asks. It never returns `none` for them.
 - **A date that could not be read is asked about.** The context range is never
   used silently in its place.
+- **A period counted from now says so.** A period whose dates come from `now`
+  has basis `relative`, also where a day or a named day in it was first written
+  as a date: "the day before yesterday", "three Mondays ago", "the 5th of two
+  months ago", "Q2 two years ago", "March last year", "last Good Friday", "the
+  last 3 working days" and, in a range in view, "until tomorrow". A day counted
+  from a written date stays `explicit` ("2 weeks before 3 May"), and a date
+  whose year is inferred stays `inferred` ("3 May").
 - The question asked is always the one for the form. The general "could not be
   read" question is only for words that fit no row here.
 

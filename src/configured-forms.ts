@@ -46,6 +46,13 @@ const span = (first: Civil, last: Civil): string =>
   stamp(first) === stamp(last)
     ? dayText(first)
     : `from ${dayText(first)} to ${dayText(last)}`;
+const typedRange = (
+  source: Rewritten,
+  match: RegExpExecArray
+): [number, number] => [
+  source.starts[match.index] ?? 0,
+  source.ends[match.index + match[0].length - 1] ?? 0
+];
 const countOf = (raw: string): number =>
   /^\d+$/.test(raw) ? Number(raw) : numberOf(raw.toLowerCase());
 
@@ -156,7 +163,11 @@ function workingDayForms(
     result = rewrite(result, pattern, (match) => {
       const replacement = replace(match);
       if (replacement !== undefined)
-        corrections.push({ from: match[0], to: `${replacement}, ${note}` });
+        corrections.push({
+          from: match[0],
+          to: `${replacement}, ${note}`,
+          counted: typedRange(result, match)
+        });
       return replacement;
     });
   return result;
@@ -245,7 +256,8 @@ function fiscalForms(
     "(?:FY|fiscal\\s+year|financial\\s+year|tax\\s+year)\\s*['’]?(\\d{4}|\\d{2})(?![/–-]\\d)";
   const forms: readonly (readonly [
     RegExp,
-    (match: RegExpExecArray) => string | undefined
+    (match: RegExpExecArray) => string | undefined,
+    boolean?
   ])[] = [
     [
       regExp(`\\b(?:Q([1-4])\\s+${FY}|${FY}\\s+Q([1-4]))\\b`, "gi"),
@@ -279,7 +291,8 @@ function fiscalForms(
         `\\b(?:the\\s+)?(this|current|last|previous|prior|next)\\s+${KIND}\\s+quarter\\b`,
         "gi"
       ),
-      (match) => quarterText(currentBegin, currentQuarter + relative(match[1]))
+      (match) => quarterText(currentBegin, currentQuarter + relative(match[1])),
+      true
     ],
     [
       regExp(
@@ -293,7 +306,8 @@ function fiscalForms(
         `\\b(?:the\\s+)?(this|current|last|previous|prior|next)\\s+${KIND}\\s+year\\b`,
         "gi"
       ),
-      (match) => yearText(currentBegin + relative(match[1]))
+      (match) => yearText(currentBegin + relative(match[1])),
+      true
     ],
     [
       regExp(`\\b${FY}\\b`, "gi"),
@@ -301,11 +315,15 @@ function fiscalForms(
     ]
   ];
   let result = source;
-  for (const [pattern, replace] of forms)
+  for (const [pattern, replace, fromNow] of forms)
     result = rewrite(result, pattern, (match) => {
       const replacement = replace(match);
       if (replacement !== undefined)
-        corrections.push({ from: match[0], to: `${replacement}, ${note}` });
+        corrections.push({
+          from: match[0],
+          to: `${replacement}, ${note}`,
+          ...(fromNow ? { counted: typedRange(result, match) } : {})
+        });
       return replacement;
     });
   return result;

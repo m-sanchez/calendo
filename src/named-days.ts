@@ -1006,7 +1006,10 @@ export function namedDayForms(
         note: [`${what}: ${describe(day.entry)}`, countryNote, note]
           .filter(Boolean)
           .join("; "),
-        holiday: { day: holidayOf(day), at: typedStart(item.nameFrom) }
+        holiday: { day: holidayOf(day), at: typedStart(item.nameFrom) },
+        ...(spec && !groups.year && !groups.short
+          ? { counted: [typedStart(from), typedEnd(item.to)] as const }
+          : {})
       }
     };
   }

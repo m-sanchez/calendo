@@ -1352,6 +1352,12 @@ function period(
     : ask("invalid-date");
 }
 
+/** A reading made from a part counted from now is counted from now too. */
+const countedWith = (reading: Reading, relative = true): Reading =>
+  relative && reading.kind === "range" && !reading.value.relative
+    ? { ...reading, value: { ...reading.value, relative: true } }
+    : reading;
+
 const yearRule = (year: number): string =>
   `no year was given, so ${year} is used`;
 
@@ -1540,7 +1546,10 @@ function offsetDay(text: string, ctx: Context): DayRead | Reading | undefined {
       ? numberOf(moved[3]) * (/^w/i.test(moved[4]) ? 7 : 1)
       : 1;
     if (!(days >= 1)) return ask("unread");
-    return { civil: shiftDays(base.civil, forward * days), relative: true };
+    return {
+      civil: shiftDays(base.civil, forward * days),
+      relative: base.relative
+    };
   }
   const agoFrom = regExp(
     `^(an?|${COUNT_WORD}) (day|week|month|year)s? (?:ago|back from) (yesterday|today|tomorrow)$`,
@@ -1597,7 +1606,7 @@ function offsetDay(text: string, ctx: Context): DayRead | Reading | undefined {
     const wanted = weekdayIndex(weeksFrom[1]);
     return {
       civil: weekdayOf(moved7) === wanted ? moved7 : stepTo(moved7, wanted, -1),
-      relative: true
+      relative: base.relative
     };
   }
   const monthDayEdge = regExp(
@@ -1625,10 +1634,16 @@ function offsetDay(text: string, ctx: Context): DayRead | Reading | undefined {
     const day = /^middle$/i.test(monthDayEdge[1])
       ? Math.ceil(length / 2)
       : length - 1;
-    return dayOf(
+    const edgeDay = dayOf(
       { year, month, day },
       `that day of ${monthTitle(month)} ${year}`
     );
+    return isDay(edgeDay)
+      ? {
+          ...edgeDay,
+          relative: !monthDayEdge[2] || monthDayEdge[4] !== undefined
+        }
+      : edgeDay;
   }
   const dayMonthsAgo = regExp(
     `^(?:the )?(\\d{1,2})(?:st|nd|rd|th) (?:of )?(?:(${COUNT_WORD}) months? (?:ago|back)|the month before last)$`,
@@ -1830,7 +1845,11 @@ const dayWords = (civil: Civil): string =>
   `${civil.day} ${monthTitle(civil.month)} ${civil.year}`;
 
 /** Days reached from other days are written as dates so every rule reads them. */
-function resolveDayPhrases(source: Rewritten, ctx: Context): Rewritten {
+function resolveDayPhrases(
+  source: Rewritten,
+  ctx: Context,
+  fromNow: [number, number][] = []
+): Rewritten {
   let result = source;
   for (let round = 0; round < 3; round++) {
     const next = rewrite(result, RELATIVE_DAY_PHRASE, (match) => {
@@ -1853,7 +1872,13 @@ function resolveDayPhrases(source: Rewritten, ctx: Context): Rewritten {
         match[0].trim().replace(/\s+/g, " ").replace(/^the /i, ""),
         ctx
       );
-      return day && isDay(day) ? dayWords(day.civil) : undefined;
+      if (!day || !isDay(day)) return undefined;
+      if (day.relative)
+        fromNow.push([
+          result.starts[match.index] ?? 0,
+          result.ends[match.index + match[0].length - 1] ?? 0
+        ]);
+      return dayWords(day.civil);
     });
     if (next === result) break;
     result = next;
@@ -2831,7 +2856,7 @@ function untilDay(
     { lower: new Date(start).toISOString(), upper: bounds.upper },
     clause,
     "day",
-    false,
+    day.relative,
     [dayRule(day), "from the start of the range in view"],
     day.inferred !== undefined
   );
@@ -4159,7 +4184,10 @@ function composedRules(): Rule[] {
             ? ctx.today.year + yearOffset(groups.ry)
             : monthYear(month, ctx.today);
         const civil = shiftMonths({ year, month, day: 1 }, shift);
-        return monthsPeriod(civil, civil, clause, ctx, "month");
+        return countedWith(
+          monthsPeriod(civil, civil, clause, ctx, "month"),
+          groups.ry !== undefined
+        );
       }
     },
     {
@@ -4197,16 +4225,17 @@ function composedRules(): Rule[] {
         const first = { year, month, day: 1 };
         const end = shiftDays(shiftMonths(first, 1), -1);
         if (!(days >= 1) || days > end.day) return ask("invalid-date");
+        const relative = groups.rel !== undefined;
         return /^first$/i.test(groups.edge ?? "")
           ? dayRange(
-              { civil: first, relative: false },
-              { civil: shiftDays(first, days - 1), relative: false },
+              { civil: first, relative },
+              { civil: shiftDays(first, days - 1), relative },
               clause,
               ctx
             )
           : dayRange(
-              { civil: shiftDays(end, 1 - days), relative: false },
-              { civil: end, relative: false },
+              { civil: shiftDays(end, 1 - days), relative },
+              { civil: end, relative },
               clause,
               ctx
             );
@@ -5057,7 +5086,7 @@ const COVERAGE_RULES: readonly Rule[] = [
         yearOffset(groups.b),
         ctx.today
       );
-      return monthsPeriod(first, last, clause, ctx, "month");
+      return countedWith(monthsPeriod(first, last, clause, ctx, "month"));
     }
   },
   {
@@ -5069,13 +5098,15 @@ const COVERAGE_RULES: readonly Rule[] = [
       const year = groups.n
         ? ctx.today.year - numberOf(groups.n)
         : ctx.today.year + yearOffset(groups.rel);
-      return monthsPeriod(
-        { year, month: monthIndex(groups.m1 ?? "") },
-        { year, month: monthIndex(groups.m2 ?? "") },
-        clause,
-        ctx,
-        "month",
-        [`the months of ${year}`]
+      return countedWith(
+        monthsPeriod(
+          { year, month: monthIndex(groups.m1 ?? "") },
+          { year, month: monthIndex(groups.m2 ?? "") },
+          clause,
+          ctx,
+          "month",
+          [`the months of ${year}`]
+        )
       );
     }
   },
@@ -5128,9 +5159,11 @@ const COVERAGE_RULES: readonly Rule[] = [
       const groups = groupsOf(match);
       const year = ctx.today.year + yearOffset(groups.rel);
       const inYear = { ...ctx, today: { year, month: 12, day: 31 } };
+      const counted = (day: DayRead | Reading): DayRead | Reading =>
+        isDay(day) ? { civil: day.civil, relative: true } : day;
       return dayRange(
-        readDay(groups.a ?? "", inYear),
-        readDay(groups.b ?? "", inYear),
+        counted(readDay(groups.a ?? "", inYear)),
+        counted(readDay(groups.b ?? "", inYear)),
         clause,
         ctx
       );
@@ -5389,13 +5422,16 @@ const COVERAGE_RULES: readonly Rule[] = [
           : half === 1 || ctx.today.month >= 7
             ? ctx.today.year
             : ctx.today.year - 1;
-      return monthsPeriod(
-        { year, month: half === 1 ? 1 : 7 },
-        { year, month: half === 1 ? 6 : 12 },
-        clause,
-        ctx,
-        "month",
-        [`${half === 1 ? "January to June" : "July to December"} ${year}`]
+      return countedWith(
+        monthsPeriod(
+          { year, month: half === 1 ? 1 : 7 },
+          { year, month: half === 1 ? 6 : 12 },
+          clause,
+          ctx,
+          "month",
+          [`${half === 1 ? "January to June" : "July to December"} ${year}`]
+        ),
+        groups.rel !== undefined
       );
     }
   },
@@ -5448,7 +5484,7 @@ const COVERAGE_RULES: readonly Rule[] = [
         wholeDays(first, shiftDays(first, 6), ctx.zone),
         clause,
         "week",
-        false,
+        !written && groups.rel !== undefined,
         [`ISO week ${week}, Monday to Sunday`]
       );
     }
@@ -5484,13 +5520,10 @@ const COVERAGE_RULES: readonly Rule[] = [
         ? ctx.today.year - numberOf(groups.n)
         : ctx.today.year - 2;
       const month = monthIndex(groups.m ?? groups.m2 ?? "");
-      return monthsPeriod(
-        { year, month },
-        { year, month },
-        clause,
-        ctx,
-        "month",
-        [`${monthTitle(month)} of ${year}`]
+      return countedWith(
+        monthsPeriod({ year, month }, { year, month }, clause, ctx, "month", [
+          `${monthTitle(month)} of ${year}`
+        ])
       );
     }
   },
@@ -6596,13 +6629,10 @@ const RULES: readonly Rule[] = [
               ? -1
               : 1;
       const year = ctx.today.year - back;
-      return monthsPeriod(
-        { year, month },
-        { year, month },
-        clause,
-        ctx,
-        "month",
-        [`${monthTitle(month)} of ${year}`]
+      return countedWith(
+        monthsPeriod({ year, month }, { year, month }, clause, ctx, "month", [
+          `${monthTitle(month)} of ${year}`
+        ])
       );
     }
   },
@@ -6654,19 +6684,14 @@ const RULES: readonly Rule[] = [
         : coming && month <= ctx.today.month
           ? ctx.today.year + 1
           : ctx.today.year;
-      return monthsPeriod(
-        { year, month },
-        { year, month },
-        clause,
-        ctx,
-        "month",
-        [
+      return countedWith(
+        monthsPeriod({ year, month }, { year, month }, clause, ctx, "month", [
           last
             ? `the most recent ${monthTitle(month)} that is over`
             : coming
               ? `the next ${monthTitle(month)} after today`
               : `${monthTitle(month)} of this year`
-        ]
+        ])
       );
     }
   },
@@ -7679,14 +7704,15 @@ function leadApplied(scanned: Scanned, text: string, ctx: Context): Scanned {
 /** A range word before a whole day, month or year: read as before its plain date. */
 function ledReading(
   lead: string,
-  value: { readonly lower: string; readonly upper: string },
+  value: Pick<Period, "lower" | "upper"> & { readonly relative?: boolean },
   clause: string,
   ctx: Context
 ): Reading | undefined {
   const plain = plainPeriod(value, ctx.zone);
   if (!plain) return undefined;
   const [again, ...more] = scan(`${lead}${plain}`, ctx).found;
-  if (again && !more.length && again.start === 0) return again.reading;
+  if (again && !more.length && again.start === 0)
+    return countedWith(again.reading, value.relative === true);
   if (
     !/^(?:right\s+)?(?:through|thru|until|till|up\s|before\s|prior\s+to\s)/i.test(
       lead
@@ -7737,6 +7763,7 @@ function partInFrame(
 ): { readonly text: string; readonly reading: Found["reading"] } | undefined {
   if (frame.reading.kind !== "range") return undefined;
   const outer = frame.reading.value;
+  const plain = plainFrame(outer, partText, ctx.zone);
   for (const candidate of [
     `${partText} ${frameText}`,
     `${partText} of ${frameText}`,
@@ -7744,9 +7771,10 @@ function partInFrame(
     `${partText} on ${frameText}`,
     `on ${frameText} ${partText}`,
     `on ${frameText} at ${partText}`,
-    ...plainFrame(outer, partText, ctx.zone)
+    ...plain
   ]) {
-    const prepared = resolveDayPhrases(unchanged(candidate), ctx).text;
+    const counted: [number, number][] = [];
+    const prepared = resolveDayPhrases(unchanged(candidate), ctx, counted).text;
     const scanned = scan(prepared, ctx);
     if (scanned.found.length !== 1) continue;
     const [only] = scanned.found;
@@ -7760,7 +7788,13 @@ function partInFrame(
         Date.parse(inner.upper) > Date.parse(outer.upper))
     )
       continue;
-    return { text: candidate, reading: only.reading };
+    return {
+      text: candidate,
+      reading: countedWith(
+        only.reading,
+        counted.length > 0 || (plain.includes(candidate) && outer.relative)
+      )
+    };
   }
   return undefined;
 }
@@ -9336,10 +9370,12 @@ function readOutcome(
       "time-zone"
     );
   const zoned = spreadZones(named);
-  const normal = resolveDayPhrases(zoned.rewritten, {
-    ...base,
-    question: ""
-  });
+  const countedDays: [number, number][] = [];
+  const normal = resolveDayPhrases(
+    zoned.rewritten,
+    { ...base, question: "" },
+    countedDays
+  );
   const text = normal.text;
   const quote = (start: number, end: number): string =>
     typedSpan(normal, typed, start, end);
@@ -9603,6 +9639,13 @@ function readOutcome(
     .map((correction) => correction.holiday)
     .filter((named) => named && named.at >= from && named.at < to)
     .map((named) => named!.day);
+  // Words counted from now may have been rewritten as plain dates.
+  const counted = [
+    ...countedDays,
+    ...corrected.flatMap((correction) =>
+      correction.counted ? [correction.counted] : []
+    )
+  ].some(([start, end]) => start < to && from < end);
   return {
     status: "resolved",
     clause,
@@ -9610,6 +9653,7 @@ function readOutcome(
       ...rangeFromPeriod(
         {
           ...only.reading.value,
+          ...(counted ? { relative: true } : {}),
           clause,
           ...(readAs
             ? {

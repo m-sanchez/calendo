@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@jest/globals";
 import moment from "moment-timezone";
+import type { ConventionsInput, Weekday } from "../src";
 import { readText, type Answer } from "./support";
 
 const ZONE = "Europe/Paris";
@@ -655,6 +656,282 @@ describe("A month used as the name of a place", () => {
     ]) {
       expect(shown(text)).toBe("none");
       expect(shownAlone(text)).toBe("none");
+    }
+  });
+});
+
+describe("A reading counted from now has basis relative", () => {
+  const list = (words: string): string[] => words.split("|");
+  const lines = (block: string): string[] => block.trim().split(/\s*\n\s*/);
+  const every = (...parts: readonly string[][]): string[] =>
+    parts.reduce(
+      (texts, part) => texts.flatMap((head) => part.map((tail) => head + tail)),
+      [""]
+    );
+  const SET_UP: ConventionsInput = {
+    workingDays: list("monday|tuesday|wednesday|thursday|friday") as Weekday[],
+    fiscalYear: { startMonth: 4 }
+  };
+  const basisOf = (reading: Answer | undefined): string =>
+    reading?.kind === "period" ? reading.basis : shownOf(reading);
+  const notCounted = (
+    texts: readonly string[],
+    alone = true,
+    conventions?: ConventionsInput
+  ): string[] =>
+    texts.flatMap((text) =>
+      CLOCKS.flatMap((at) =>
+        (alone ? [undefined, at.inView] : [at.inView])
+          .map((inView) => {
+            const reading = readText(text, ZONE, at.clock, inView, conventions);
+            const way = inView ? "in view" : "alone";
+            return `${text} (${at.clock.toISOString()}, ${way}): ${basisOf(reading)}`;
+          })
+          .filter((line) => !line.endsWith(": relative"))
+      )
+    );
+
+  const families: Record<string, string[]> = {
+    "days from yesterday, today or tomorrow": [
+      ...every(
+        list("2 days |three days |2 weeks "),
+        list("before |after "),
+        list("yesterday|today|tomorrow")
+      ),
+      ...every(
+        list("a day |a week "),
+        list("before |after "),
+        list("yesterday|tomorrow")
+      ),
+      ...list(
+        "2 days prior to today|the day before yesterday|the day after tomorrow|day after tmrw|day b4 yday"
+      )
+    ],
+    "a length ago from yesterday or tomorrow": every(
+      list("a week |two weeks |a month |a year "),
+      list("ago |back from "),
+      list("yesterday|tomorrow")
+    ),
+    "weekdays counted back": [
+      ...every(list("two |three "), list("Fridays|Wednesdays"), list(" ago")),
+      ...list("the 4th Wednesday back|the second Friday back")
+    ],
+    "a day of a month counted from now": [
+      ...every(
+        list("the 5th of |the 21st of "),
+        list("two months ago|the month before last")
+      ),
+      ...every(
+        list("the middle day of |the second-to-last day of "),
+        list("last|this|next"),
+        list(" month")
+      ),
+      ...every(
+        list("the middle day of "),
+        list("March |June "),
+        list("last|next"),
+        list(" year")
+      ),
+      ...list(
+        "day 15 of the month before last|this day two years ago|Calls 2 months back on the 3rd|On the 9th two months ago"
+      )
+    ],
+    "days of a week counted from now": [
+      ...every(
+        list("the first|the last"),
+        list(" day of the week before last")
+      ),
+      "the week of the day before yesterday"
+    ],
+    "days reached from a day counted from now": [
+      ...every(
+        list("the day after |the day before |3 days after "),
+        list("last Friday|last Tuesday")
+      ),
+      ...list(
+        "the Monday immediately before last Friday|the Friday before the last day of last month|the day after the first Monday of last month"
+      ),
+      ...list(
+        "3 days before the 12th|the day after the 12th|3pm the day before yesterday|from the day before yesterday to today|calls a week back from yesterday"
+      )
+    ],
+    "quarters and halves of a year counted from now": [
+      ...every(list("Q1 |Q4 "), list("2 years ago|of the year before last")),
+      "the fourth quarter of 2 years ago",
+      ...every(
+        list("H1 |H2 "),
+        list("two years ago|last year|this year|next year")
+      ),
+      ...every(
+        list("the first half of |the second half of "),
+        list("last|this|next"),
+        list(" year")
+      )
+    ],
+    "months of a year counted from now": [
+      ...every(
+        list("March |June "),
+        list("last year|this year|next year|the year before last")
+      ),
+      ...every(list("two years ago in |3 years ago in "), list("March|June")),
+      ...every(list("last |this |this coming |upcoming "), list("March|June")),
+      ...every(
+        list("the month after |the month before "),
+        list("March |June "),
+        list("last|next"),
+        list(" year")
+      ),
+      ...list(
+        "Septmber four years back|calls june 1 year ago|calls in the final month of last year"
+      )
+    ],
+    "ranges in a year counted from now": [
+      ...every(
+        list("March to May |June to August "),
+        list("last year|2 years ago")
+      ),
+      ...every(list("3-5 |10-12 "), list("March|June"), list(" last year")),
+      ...every(
+        list("the first |the last "),
+        list("3 days of "),
+        list("March |June "),
+        list("last|next"),
+        list(" year")
+      ),
+      ...list(
+        "June to August inclusive, the year before last|from last month through this month|last month to next month"
+      ),
+      ...list(
+        "March 1st to 10th last year|3 May to 5 May last year|March 3 to March 10 last year|the twenty-eighth of April through the second of May last year"
+      )
+    ],
+    "ISO weeks of a year counted from now": [
+      ...every(
+        list("week 3 of |week 10 of "),
+        list("last|this|next"),
+        list(" year")
+      ),
+      "ISO week one of this year"
+    ],
+    "named days counted from now": [
+      ...every(
+        list("last |next |this "),
+        list("Christmas Day|Good Friday|US Thanksgiving")
+      ),
+      ...every(
+        list("Good Friday |Easter Monday |Hanukkah "),
+        list("last year|a year ago")
+      ),
+      ...list("this Hanukkah|last Ramadan")
+    ]
+  };
+
+  it.each(Object.entries(families))("%s", (_, texts) => {
+    expect(notCounted(texts)).toEqual([]);
+  });
+
+  it("until a day counted from now, in the range in view", () => {
+    expect(
+      notCounted(
+        list(
+          "until tomorrow|up to yesterday|before yesterday|through Friday|by the day after tomorrow|before the start of this week|until the day before yesterday"
+        ),
+        false
+      )
+    ).toEqual([]);
+  });
+
+  it("working days and fiscal periods counted from now", () => {
+    expect(
+      notCounted(
+        [
+          ...list(
+            "the last 3 working days|the next 2 business days|next working day|the previous business day|2 working days ago"
+          ),
+          ...list(
+            "in 2 business days|3 working days from now|this working week|last work week|fiscal year to date"
+          ),
+          ...every(
+            list("this |last |next "),
+            list("fiscal year|fiscal quarter|financial year")
+          )
+        ],
+        true,
+        SET_UP
+      )
+    ).toEqual([]);
+  });
+
+  it("keeps its dates", () => {
+    expect(
+      misread(
+        lines(`
+          the day before yesterday | 2026-12-05 | 2026-12-06 | day
+          the day after tomorrow | 2026-12-09 | 2026-12-10 | day
+          three days before yesterday | 2026-12-03 | 2026-12-04 | day
+          a week ago yesterday | 2026-11-29 | 2026-11-30 | day
+          three Mondays ago | 2026-11-16 | 2026-11-17 | day
+          the 5th of two months ago | 2026-10-05 | 2026-10-06 | day
+          the middle day of next month | 2027-01-16 | 2027-01-17 | day
+          the last day of the week before last | 2026-11-29 | 2026-11-30 | day
+          the day after last Friday | 2026-12-05 | 2026-12-06 | day
+          3 days before the 12th | 2026-11-09 | 2026-11-10 | day
+          the week of the day before yesterday | 2026-11-30 | 2026-12-07 | week
+          Q2 of the year before last | 2024-04-01 | 2024-07-01 | month
+          H2 two years ago | 2024-07-01 | 2025-01-01 | month
+          3-5 March last year | 2025-03-03 | 2025-03-06 | day
+          Calls 2 months back on the 3rd | 2026-10-03 | 2026-10-04 | day
+          the month after March last year | 2025-04-01 | 2025-05-01 | month
+          the first 3 days of March last year | 2025-03-01 | 2025-03-04 | day
+          from last month through this month | 2026-11-01 | 2027-01-01 | month
+          March to May last year | 2025-03-01 | 2025-06-01 | month
+          March 3 to March 10 last year | 2025-03-03 | 2025-03-11 | day
+          H1 next year | 2027-01-01 | 2027-07-01 | month
+          week 3 of next year | 2027-01-18 | 2027-01-25 | week
+          June the year before last | 2024-06-01 | 2024-07-01 | month
+          March last year | 2025-03-01 | 2025-04-01 | month
+          last March | 2026-03-01 | 2026-04-01 | month
+          this coming April | 2027-04-01 | 2027-05-01 | month
+          last Christmas Day | 2025-12-25 | 2025-12-26 | day
+          Good Friday last year | 2025-04-18 | 2025-04-19 | day
+          next US Thanksgiving | 2027-11-25 | 2027-11-26 | day
+        `)
+          .map((line) => line.split(" | "))
+          .map(([text, from, to, precision]) => [
+            text,
+            span(from, to, precision)
+          ]),
+        (text) => shownAlone(text)
+      )
+    ).toEqual([]);
+  });
+
+  it("a written date stays explicit and an inferred year stays inferred", () => {
+    const bases = (texts: readonly string[], conventions?: ConventionsInput) =>
+      texts.flatMap((text) =>
+        CLOCKS.flatMap((at) =>
+          [undefined, at.inView].map((inView) =>
+            basisOf(readText(text, ZONE, at.clock, inView, conventions))
+          )
+        )
+      );
+    for (const text of list(
+      "2 weeks before 3 May|three days after 3 May|the day before 3 May|the middle day of March 2027|calls on 2 December 2026|Q2 2024|March 2026"
+    ))
+      expect([text, ...new Set(bases([text]))]).toEqual([text, "explicit"]);
+    expect([...new Set(bases(["FY2026"], SET_UP))]).toEqual(["explicit"]);
+    for (const text of list("3 May|March 3rd|in March|calls on 2 December"))
+      expect([text, ...new Set(bases([text]))]).toEqual([text, "inferred"]);
+  });
+
+  it("the examples", () => {
+    for (const [text, from, to, precision] of lines(`
+      who called him the day before yesterday | 2026-12-05 | 2026-12-06 | day
+      texts in March last year | 2025-03-01 | 2025-04-01 | month
+    `).map((line) => line.split(" | "))) {
+      const reading = readAlone(text);
+      expect(shownOf(reading)).toBe(span(from, to, precision));
+      expect(basisOf(reading)).toBe("relative");
     }
   });
 });

@@ -1099,6 +1099,8 @@ export interface Correction {
   readonly note?: string;
   /** The named day the words name, and where its name starts in the typed text. */
   readonly holiday?: { readonly day: Holiday; readonly at: number };
+  /** Where the words start and end in the typed text, when counted from now. */
+  readonly counted?: readonly [number, number];
 }
 
 function wordForms(
