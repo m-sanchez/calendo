@@ -809,6 +809,15 @@ export function normaliseDateWords(source: Rewritten): Rewritten {
     }
   );
   result = wordForms(result);
+  result = rewrite(result, RESTATED_RE, (match) => {
+    const [, first, join, last, said, saidFirst, end, saidLast] = match;
+    const parts = `${said.slice(saidFirst.length)}${end.slice(saidLast.length)}`;
+    return /[a-z]/i.test(parts) &&
+      saidHour(first) === saidHour(saidFirst) &&
+      saidHour(last) === saidHour(saidLast)
+      ? `${said}${join}${end}`
+      : undefined;
+  });
   result = rewrite(
     result,
     /\b(?:(an?)\s+)?(?:(half|quarter)[\s-]hour|hour[\s-]and[\s-]a[\s-]half)\b(?![\w-])(\s+(?:window|slice|span|period|block|stretch|chunk|interval|slot)\b)?/i,
@@ -1072,6 +1081,19 @@ const hourOf = (raw: string): number => {
   return index < 0 ? Number.NaN : index || 12;
 };
 const HOUR_WORD = `(?:${HOUR_WORDS.join("|")})`;
+const SAID_HOUR = `(\\d{1,2}(?::\\d{2})?|${HOUR_WORD})`;
+const SAID_PART =
+  "\\s*(?:[ap]\\.?\\s?m\\.?|o['’]clock|(?:in\\s+the|this|that)\\s+(?:morning|afternoon|evening)|at\\s+night|tonight)";
+const SAID_JOIN = "\\s*(?:to|until|till|-|–)\\s*";
+/** "eight to four, eight in the morning to four in the afternoon" says one range. */
+const RESTATED_RE = regExp(
+  `\\b${SAID_HOUR}(${SAID_JOIN})${SAID_HOUR},\\s*(?:(?:i\\.?e\\.?|that\\s+is|meaning|or|so)\\s*,?\\s*)?(${SAID_HOUR}(?:${SAID_PART})*)${SAID_JOIN}(${SAID_HOUR}(?:${SAID_PART})*)(?![\\w:])`,
+  "i"
+);
+const saidHour = (raw: string): string => {
+  const [hour, minute = "00"] = raw.split(":");
+  return `${/\d/.test(hour) ? Number(hour) : hourOf(hour.toLowerCase())}:${minute}`;
+};
 const HOUR = `(?:1[0-2]|0?[1-9]|${HOUR_WORD})`;
 const MINUTE_WORD =
   "(?:\\d{1,2}(?=\\s+minutes?\\b|\\s+(?:past|after|to|before)\\s+(?:noon|midnight)\\b)|(?:(?:twenty|thirty|forty|fifty)(?:[\\s-](?:one|two|three|four|five|six|seven|eight|nine))?|one|two|three|four|six|seven|eight|nine|eleven|twelve|thirteen|fourteen|sixteen|seventeen|eighteen|nineteen)(?=\\s+minutes?\\b)|twenty[\\s-]five|forty[\\s-]five|five|ten|fifteen|twenty|thirty|fifty)";

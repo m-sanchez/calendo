@@ -2082,3 +2082,43 @@ describe("A later range end with no year is the first such date from the start o
     ).toEqual([]);
   });
 });
+
+describe("A clock range said again with its day parts is that range", () => {
+  it("whatever the words for the hours and the day parts", () => {
+    for (const at of CLOCKS) {
+      const tuesday = lastWeekday(at, 2);
+      const friday = lastWeekday(at, 5);
+      const yesterday = dayOf(at, -1);
+      const cases: readonly (readonly [string, string])[] = [
+        [
+          "Tuesday from eight to four, eight in the morning to four in the afternoon",
+          span(`${tuesday} 08:00`, `${tuesday} 16:00`, "minute")
+        ],
+        [
+          "calls on Tuesday from 8 to 4, 8am to 4pm",
+          span(`${tuesday} 08:00`, `${tuesday} 16:00`, "minute")
+        ],
+        [
+          "calls yesterday from nine to five, that is nine a.m. to five p.m.",
+          span(`${yesterday} 09:00`, `${yesterday} 17:00`, "minute")
+        ],
+        [
+          "texts Friday from 7 to 11, 7pm to 11pm",
+          span(`${friday} 19:00`, `${friday} 23:00`, "minute")
+        ]
+      ];
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+
+  it("asks when the second range names other hours", () => {
+    expect(
+      misread([
+        [
+          "calls Tuesday from eight to four, nine in the morning to four in the afternoon",
+          "ask bare-hour"
+        ]
+      ])
+    ).toEqual([]);
+  });
+});
