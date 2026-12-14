@@ -513,6 +513,20 @@ const WORDS: readonly (readonly [RegExp, string])[] = [
     ),
     "$1 calendar $2s ago"
   ],
+  [
+    regExp(
+      `\\b(?:the\\s+)?(?:end\\s+of\\s+)?((?:last|this|next|previous)\\s+(?:week|month|quarter|year)|(?:${MONTH})(?:\\s+(?:19|20)\\d{2})?)\\s*,\\s+(?:just|only)\\s+the\\s+(final|last)\\s+day\\b`,
+      "i"
+    ),
+    "the $2 day of $1"
+  ],
+  [
+    regExp(
+      `\\b(?:the\\s+)?(?:(?:start|beginning)\\s+of\\s+)?((?:last|this|next|previous)\\s+(?:week|month|quarter|year)|(?:${MONTH})(?:\\s+(?:19|20)\\d{2})?)\\s*,\\s+(?:just|only)\\s+the\\s+(first)\\s+day\\b`,
+      "i"
+    ),
+    "the $2 day of $1"
+  ],
   [/\band\s+also\b/i, "and"],
   [
     regExp(

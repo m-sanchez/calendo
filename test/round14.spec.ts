@@ -1881,3 +1881,50 @@ describe("Open clock bounds and prior to", () => {
     );
   });
 });
+
+describe("Restatements confirm, they do not double", () => {
+  it("reads a date said again inside the date said first", () => {
+    const pairs = [
+      [
+        "the middle day of April twenty twenty",
+        "April fifteenth",
+        "2020-04-15"
+      ],
+      ["calls on Friday", "the 4th", "2026-12-04"],
+      ["texts last week", "the 2nd", "2026-12-02"],
+      ["his logins in March 2025", "the 31st", "2025-03-31"],
+      ["the day before yesterday", "5 December", "2026-12-05"]
+    ] as const;
+    const forms = [
+      (said: string, again: string) => `${said}, ${again} that is`,
+      (said: string, again: string) => `${said}, that is ${again}`,
+      (said: string, again: string) => `${said}, that's ${again}`,
+      (said: string, again: string) => `${said}, i.e. ${again}`,
+      (said: string, again: string) => `I want ${said}, ${again} that is`
+    ];
+    const cases = pairs.flatMap(([said, again, day]) =>
+      forms.map((form) => [form(said, again), daySpan(day)] as const)
+    );
+    expect(misread(cases)).toEqual([]);
+    expect(shown("the middle day of April 2020, April 16th that is")).toBe(
+      "ask several-dates"
+    );
+  });
+
+  it("reads only the first or last day of a period said before", () => {
+    const periods = [
+      ["last month", "2026-11-01", "2026-11-30"],
+      ["this month", "2026-12-01", "2026-12-31"],
+      ["last year", "2025-01-01", "2025-12-31"],
+      ["March 2025", "2025-03-01", "2025-03-31"],
+      ["next quarter", "2027-01-01", "2027-03-31"]
+    ] as const;
+    const cases = periods.flatMap(([period, first, last]) => [
+      [`end of ${period}, just the final day`, daySpan(last)] as const,
+      [`${period}, only the last day`, daySpan(last)] as const,
+      [`the start of ${period}, only the first day`, daySpan(first)] as const,
+      [`${period}, just the first day`, daySpan(first)] as const
+    ]);
+    expect(misread(cases)).toEqual([]);
+  });
+});

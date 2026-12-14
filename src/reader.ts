@@ -7253,7 +7253,8 @@ function frameAndPart(
       ({ lower, upper }) => [Date.parse(lower), Date.parse(upper)]
     );
     const clocked = /^(?:minute|second)$/.test(part.reading.value.precision);
-    return clocked && inner[0] >= outer[0] && inner[1] <= outer[1]
+    return (inner[0] === outer[0] && inner[1] === outer[1]) ||
+      (clocked && inner[0] >= outer[0] && inner[1] <= outer[1])
       ? { ...span, text: part.text, reading: part.reading }
       : undefined;
   }
@@ -8187,6 +8188,40 @@ function correction(
     : withClause(outcome, span, `"${change.old}" read as "${fixed}"`);
 }
 
+/** "April 2020, April fifteenth that is": new words that name the date again. */
+const RESTATE_RE =
+  /^(?<said>.*?\S)\s*,\s*(?:(?:that\s+is|that['’]s|i\.e\.?|namely),?\s+(?<before>\S.*?)|(?<after>\S.*?),?\s+that\s+is)\s*[.?!]*$/i;
+
+function restatement(
+  original: string,
+  read: (text: string) => Outcome | undefined
+): Outcome | undefined {
+  const parts = RESTATE_RE.exec(original)?.groups;
+  const again = parts?.before ?? parts?.after;
+  if (!parts || !again) return undefined;
+  const said = read(parts.said);
+  if (said?.status !== "resolved") return undefined;
+  const span = original
+    .slice(Math.max(0, original.indexOf(said.clause)))
+    .replace(/[\s.?!]+$/, "");
+  const period = said.clause.replace(/^(?:in|on|during|for)\s+/i, "");
+  for (const text of [
+    again,
+    `${again} ${said.range.startDay.slice(0, 4)}`,
+    `${again} of ${period}`
+  ]) {
+    const outcome = read(text);
+    if (
+      outcome?.status === "resolved" &&
+      Date.parse(outcome.range.start) >= Date.parse(said.range.start) &&
+      Date.parse(outcome.range.endExclusive) <=
+        Date.parse(said.range.endExclusive)
+    )
+      return withClause(outcome, span);
+  }
+  return undefined;
+}
+
 function readDatesOnce(
   original: string,
   zone: string,
@@ -8195,6 +8230,12 @@ function readDatesOnce(
 ): Outcome | undefined {
   const plain = (): Outcome | undefined =>
     readDatesPlain(original, zone, referenceClock, inView);
+  const again =
+    RESTATE_RE.test(original) &&
+    restatement(original, (text) =>
+      readDates(text, zone, referenceClock, inView)
+    );
+  if (again) return again;
   if (!MARKER_RE.test(original)) return plain();
   const spent = anchors;
   try {
@@ -8539,15 +8580,18 @@ function unknownUnit(
 function namedDayQuestion(
   issue: NamedDayIssue,
   typed: string,
-  read: (force: NamedDayForce) => Outcome | undefined
+  read: (force: NamedDayForce) => Outcome | undefined,
+  readWithout: (text: string) => Outcome | undefined
 ): Outcome {
   const said = typed.slice(issue.from, issue.to).trim();
   const name = typed.slice(issue.at, issue.atEnd);
   const offered: { label: string; range: CalendarRange }[] = [];
+  const resolved: Outcome[] = [];
   let clause: string | undefined;
   issue.options.forEach((option, pick) => {
     const reading = read({ at: issue.at, pick });
     if (reading?.status !== "resolved") return;
+    resolved.push(reading);
     clause ??= reading.clause;
     const where = reading.clause.indexOf(name);
     const shown =
@@ -8559,6 +8603,18 @@ function namedDayQuestion(
       range: reading.range
     });
   });
+  // "Eid al-Fitr 2033, 3 Jan 2033": a date said with the name settles which day.
+  const [only] = offered;
+  const restated =
+    offered.length === 1 && issue.options.length > 1
+      ? readWithout(`${typed.slice(0, issue.from)} ${typed.slice(issue.to)}`)
+      : undefined;
+  if (
+    restated?.status === "resolved" &&
+    restated.range.start === only.range.start &&
+    restated.range.endExclusive === only.range.endExclusive
+  )
+    return resolved[0];
   return {
     status: "clarify",
     span: clause ?? said,
@@ -8666,16 +8722,20 @@ function readOutcome(
     )
   );
   if (namedIssue)
-    return namedDayQuestion(namedIssue, typed, (chosen) =>
-      readOutcome(
-        original,
-        zone,
-        referenceClock,
-        inView,
-        probeZone,
-        undefined,
-        chosen
-      )
+    return namedDayQuestion(
+      namedIssue,
+      typed,
+      (chosen) =>
+        readOutcome(
+          original,
+          zone,
+          referenceClock,
+          inView,
+          probeZone,
+          undefined,
+          chosen
+        ),
+      (rest) => readOutcome(rest, zone, referenceClock, inView, probeZone)
     );
   if (respelled.doubtful) return clarifyOf(respelled.doubtful, "unread");
   const sameHour = SAME_HOUR_PART_RE.exec(respelled.rewritten.text);
