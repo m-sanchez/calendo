@@ -1943,10 +1943,17 @@ function readDay(raw: string, ctx: Context): DayRead | Reading {
     : shortYear
       ? 2000 + Number(shortYear)
       : undefined;
+  const carried =
+    written === undefined && ctx.after
+      ? laterYear(ctx.after, today, month, day)
+      : undefined;
   let year =
-    written ?? (notAfterToday(today, month, day) ? today.year : today.year - 1);
+    written ??
+    carried ??
+    (notAfterToday(today, month, day) ? today.year : today.year - 1);
   while (
     written === undefined &&
+    carried === undefined &&
     month === 2 &&
     day === 29 &&
     !validDay({ year, month, day }) &&
@@ -1960,7 +1967,9 @@ function readDay(raw: string, ctx: Context): DayRead | Reading {
   return {
     civil,
     relative: false,
-    ...(written === undefined ? { inferred: year } : {})
+    ...(written === undefined && carried === undefined
+      ? { inferred: year }
+      : {})
   };
 }
 
@@ -2257,7 +2266,15 @@ function twoDays(
     !BARE_WEEKDAY_RE.test(firstRaw)
   )
     return [first, readDay(lastRaw, { ...ctx, after: first.civil })];
-  const last = readDay(lastRaw, ctx);
+  const last = readDay(
+    lastRaw,
+    isDay(first) &&
+      first.inferred === undefined &&
+      !first.rule &&
+      !first.relative
+      ? { ...ctx, after: first.civil }
+      : ctx
+  );
   if (
     isDay(first) &&
     isDay(last) &&
@@ -2691,6 +2708,17 @@ function monthsPeriod(
 /** A month named without a year is the most recent one, the current month included. */
 const monthYear = (month: number, today: Civil): number =>
   month <= today.month ? today.year : today.year - 1;
+
+/** A later end with no year is the first such date from the start on, if past. */
+const laterYear = (
+  start: Civil,
+  today: Civil,
+  month: number,
+  day = 1
+): number | undefined => {
+  const year = month >= start.month ? start.year : start.year + 1;
+  return stamp({ year, month, day }) <= stamp(today) ? year : undefined;
+};
 
 function quarterReading(
   quarter: number,
@@ -5338,15 +5366,18 @@ function lateCoverageRules(): Rule[] {
         const raw = groupsOf(match).m ?? groupsOf(match).m2 ?? "";
         if (/^(?:April|June|August)$/.test(raw)) return ask("unread");
         const month = monthIndex(raw);
-        const year = monthYear(month, ctx.today);
+        const carried = ctx.after
+          ? laterYear(ctx.after, ctx.today, month)
+          : undefined;
+        const year = carried ?? monthYear(month, ctx.today);
         return monthsPeriod(
           { year, month },
           { year, month },
           clause,
           ctx,
           "month",
-          [yearRule(year)],
-          true
+          carried === undefined ? [yearRule(year)] : [],
+          carried === undefined
         );
       }
     }

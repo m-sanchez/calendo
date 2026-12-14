@@ -120,6 +120,12 @@ const TIMED_RE = regExp(
 
 /** Each form's pattern, made once. */
 const PATTERNS = new Map<string, RegExp>();
+const MONTH_NO_YEAR_RE = regExp(
+  `^(?!.*(?:\\d{4}|['’]\\d{2}\\b|\\b(?:years?|ago|last|this|next|previous|coming|yesterday|today|tomorrow|tonight|now|week(?:end)?)\\b)).*\\b${MONTH}\\b`,
+  "i"
+);
+const YEAR_NAMED_RE =
+  /(?:^|\s)(?:(?:19|20)\d{2}|['’]\d{2})(?![\w:-])|\b(?:(?:last|this|next|previous)\s+year|years?\s+ago|year\s+before\s+last)\b/i;
 const AFTER_BEFORE_RE = /,?\s+(?:and|but)\s+(?:also\s+|still\s+)?before\s+/gi;
 const CLAUSE_STOP_RE = /[;?!]|:(?=\s)|\.(?=\s|$)/g;
 const SPACE_RE = /\s/;
@@ -1190,10 +1196,12 @@ class Composer {
   ): Composed | undefined {
     for (const join of joins) {
       const cut = from + join.index;
-      const first = this.anchor(from, undefined, undefined, cut);
-      if (!first || first.end !== cut) continue;
-      const second = this.anchor(cut + join[0].length, undefined, first.lower);
-      if (!second) continue;
+      const start = this.anchor(from, undefined, undefined, cut);
+      if (!start || start.end !== cut) continue;
+      const later = this.anchor(cut + join[0].length, undefined, start.lower);
+      if (!later) continue;
+      const second = later;
+      const first = this.yearOf(start, second);
       const stamped = (anchor: Anchor): boolean =>
         anchor.kind === "instant" &&
         /\d{4}-\d{2}-\d{2}|\d{1,2}:\d{2}:\d{2}|\d{4}\s+\d{1,2}:\d{2}/.test(
@@ -1234,6 +1242,23 @@ class Composer {
       );
     }
     return undefined;
+  }
+
+  /** A start month with no year takes the year an end names, as late as fits. */
+  private yearOf(first: Anchor, second: Anchor): Anchor {
+    if (
+      !MONTH_NO_YEAR_RE.test(this.text.slice(first.start, first.end)) ||
+      !YEAR_NAMED_RE.test(this.text.slice(second.start, second.end))
+    )
+      return first;
+    const begins = this.at(first.lower);
+    const end = this.at(second.lower);
+    let years = end.year() - begins.year();
+    if (begins.clone().add(years, "year").valueOf() > end.valueOf()) years -= 1;
+    if (!years) return first;
+    const moved = (iso: string): string =>
+      this.at(iso).add(years, "year").toISOString();
+    return { ...first, lower: moved(first.lower), upper: moved(first.upper) };
   }
 
   private ranges(): void {

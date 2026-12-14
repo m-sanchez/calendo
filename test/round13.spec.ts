@@ -2017,3 +2017,68 @@ describe("A range end said in other words reads as the plain form", () => {
     ).toEqual([]);
   });
 });
+
+describe("A later range end with no year is the first such date from the start on", () => {
+  it("takes the start's year, or the next one, while that is not after today", () => {
+    for (const at of CLOCKS) {
+      const cases: readonly (readonly [string, string])[] = [
+        [
+          "calls from 3 May 2024 to 9 June",
+          span("2024-05-03", "2024-06-10", "day")
+        ],
+        [
+          "texts from 3 Dec 2024 to 9 Jan",
+          span("2024-12-03", "2025-01-10", "day")
+        ],
+        [
+          "calls from the start of May 2024 to the end of July",
+          span("2024-05-01", "2024-08-01", "day")
+        ],
+        [
+          "calls from 3 May 2024 to the end of July",
+          span("2024-05-03", "2024-08-01", "day")
+        ],
+        [
+          "calls from 22:00 on 31 Dec 2024 to 02:00 on 1 Jan",
+          span("2024-12-31 22:00", "2025-01-01 02:00", "minute")
+        ],
+        ["calls from 20 May 2024 to 9 May", "ask backwards"]
+      ];
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+
+  it("gives a start with no year the year the end names", () => {
+    for (const at of CLOCKS) {
+      const year = moment.tz(at.clock, ZONE).year();
+      const cases: readonly (readonly [string, string])[] = [
+        [
+          "calls from start of May until end of July last year",
+          span(`${year - 1}-05-01`, `${year - 1}-08-01`, "day")
+        ],
+        [
+          "calls from the start of May to the end of July 2025",
+          span("2025-05-01", "2025-08-01", "day")
+        ],
+        [
+          "texts from the start of November until the end of February 2025",
+          span("2024-11-01", "2025-03-01", "day")
+        ],
+        [
+          "calls from 3 May to the end of July last year",
+          span(`${year - 1}-05-03`, `${year - 1}-08-01`, "day")
+        ]
+      ];
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+
+  it("keeps asking when the end would fall after today", () => {
+    expect(
+      misread([
+        ["calls from today to 9 June", "ask backwards"],
+        ["calls from yesterday to 9 June", "ask backwards"]
+      ])
+    ).toEqual([]);
+  });
+});
