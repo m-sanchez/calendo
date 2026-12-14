@@ -3111,3 +3111,28 @@ describe("Days joined by & are a list, as with and", () => {
       ).toEqual([]);
   });
 });
+
+describe("A four-digit hour with hours before a day is that clock", () => {
+  it("reads it with no word before it", () => {
+    const yesterday = dayOf(MONDAY, -1);
+    const cases: readonly (readonly [string, string])[] = [
+      ["1300 hours yesterday", minuteSpan(`${yesterday} 13:00`)],
+      ["calls 1300hrs yesterday", minuteSpan(`${yesterday} 13:00`)],
+      [
+        "texts 1430 hrs on Friday",
+        minuteSpan(`${lastWeekday(MONDAY, 5)} 14:30`)
+      ],
+      ["Calls 1400 hrs on 9 June", minuteSpan("2026-06-09 14:00")]
+    ];
+    expect(misread(cases)).toEqual([]);
+  });
+
+  it("a length word before it keeps it a length, and an hour past 23 still asks", () => {
+    const cases: readonly (readonly [string, string])[] = [
+      ["he logged 1300 hours yesterday", "ask unread"],
+      ["a total of 1500 hrs yesterday", "ask unread"],
+      ["calls 2500 hours yesterday", "ask invalid-date"]
+    ];
+    expect(misread(cases)).toEqual([]);
+  });
+});

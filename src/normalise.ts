@@ -1053,6 +1053,14 @@ export function normaliseDateWords(source: Rewritten): Rewritten {
   );
   result = rewrite(
     result,
+    regExp(
+      `(?<![\\w:.])(?<!\\b(?:for|lasting|lasted|lasts|duration|length|total|of|over|under|than|took|takes|taking|spent|logged|worked|nearly|almost|some|an?|the|that|this)\\s+)([01]\\d|2[0-3])([0-5]\\d)\\s*(?:hours|hrs?|h)\\b(?=\\s+(?:on\\s+)?(?:${WEEKDAY_WORD}|today|yesterday|tomorrow|tonight|(?:last|this|next)\\s+(?:${WEEKDAY_WORD}|night)|(?:the\\s+)?\\d{1,2}(?:st|nd|rd|th)?(?:\\s+of)?\\s+${GLUE_MONTH}|${GLUE_MONTH}\\s+\\d{1,2})\\b)`,
+      "i"
+    ),
+    (match) => sureClock(match[1], match[2])
+  );
+  result = rewrite(
+    result,
     /\b([01]?\d|2[0-3])h([0-5]\d)?\b(?!\s*(?:19|20)\d{2}\b)/i,
     (match) => {
       const before = result.text.slice(
