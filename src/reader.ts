@@ -276,7 +276,13 @@ const MILITARY_HOUR_AHEAD = `(?!(?<=\\b(?:at|on|today|yesterday|tomorrow|tonight
 /** Records left out by kind, not by time: "except the deleted ones". */
 const EXCLUDED_THING =
   "(?:the|those|these|his|her|their|my|our|any|all)\\s+(?:[a-z]+\\s+){0,3}(?:ones?|calls?|texts?|messages?|sms|e-?mails?|chats?|photos?|pictures?|images?|videos?|files?|contacts?|numbers?|records?|entries|spam|duplicates?|attachments?|drafts?|logs?|payments?|transfers?|transactions?|voicemails?|recordings?|notifications?|alerts?|replies|posts?|comments?|logins?|pings?)\\b(?!\\s+(?:on|in|from|during|since|before|after|at)\\b)";
+/** One year or a few back from now: "last year", "a year ago", "two years back". */
+const YEAR_BACK = `(?:last\\s+(?:year|yr)|(?:the\\s+)?(?:previous|prior|preceding)\\s+year|the\\s+year\\s+before|(?:an?|${COUNT_WORD})\\s+(?:years?|yrs?)\\s+(?:ago|back|earlier))`;
+/** The caller's own period: "calls this period", "texts in the current period". */
+const OWN_PERIOD = `\\b(?:this|(?:the\\s+)?(?:current|present|selected|chosen|displayed|active))\\s+(?:(?:time|date)\\s+)?(?:period|range|window|time\\s*frame|span|interval|view)\\b(?:\\s+(?:so\\s+far|to\\s+date|until\\s+now|till\\s+now|up\\s+(?:to|till|until)\\s+now)\\b)?(?!\\s+(?:(?:of|in|from)\\s+)?${YEAR_BACK}(?![\\w]))|\\bthe\\s+(?:(?:time|date)\\s+)?(?:period|range|window|time\\s*frame|dates)\\s+(?:shown|selected|chosen|displayed|in\\s+view|on\\s+(?:the\\s+)?screen)\\b`;
+
 const NOT_DATES = [
+  regExp(OWN_PERIOD, "gi"),
   regExp(
     `(?<![\\w'’-])(?:${[...TIME_WORDS]
       .filter(
@@ -8896,7 +8902,7 @@ const UNKNOWN_FRAMES: readonly RegExp[] = [
     "gi"
   ),
   regExp(
-    `\\b(?:calls?|texts?|messages?|sms|records?|activity|pings?|data|logs?|usage)\\s+(?:last|this|next)\\s+(?<word>[a-z]{4,})(?=\\s*(?:$|[,.;:?!]))`,
+    `(?<=\\b(?:calls?|texts?|messages?|sms|records?|activity|pings?|data|logs?|usage)\\s+)(?:last|this|next)\\s+(?<word>[a-z]{4,})(?=\\s*(?:$|[,.;:?!]))`,
     "gi"
   )
 ];
