@@ -267,6 +267,7 @@ const ASKING: Readonly<Record<QuestionReason, readonly string[]>> = {
   hijri: ["calls on 15 Ramadan 1447"],
   "several-dates": ["calls on 4 May and on 10 May", "texts every Friday"],
   "from-when": ["calls before 1 May 2026", "until 5 May 2026 any logins"],
+  "until-when": ["calls from 3 May until TBC", "calls from the fifth to, well"],
   "rolling-or-calendar": [
     "calls in the last week",
     "the last quarter of her messages",

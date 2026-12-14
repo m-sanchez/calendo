@@ -111,6 +111,7 @@ export type QuestionReason =
   | "hijri"
   | "several-dates"
   | "from-when"
+  | "until-when"
   | "rolling-or-calendar"
   | "exclusion"
   | "invalid-date"
@@ -726,7 +727,19 @@ const EVENT_RANGE_RE = regExp(
 /** "At 25:17", "2500 hours": an hour past the end of the day does not exist. */
 const IMPOSSIBLE_TIME_RE =
   /(?<![\d:.])(?<!\b(?:lasting|lasted|lasts|duration|length|for|of|over|under|than|took|takes|taking|an?|that|this|the)\s+)(?:2[4-9]):[0-5]\d(?::[0-5]\d)?(?![\d:])(?<!24:00)(?<!24:00:00)|\b(?:2[4-9])[0-5]\d\s*(?:hours|hrs?)\b(?<!2400\s*(?:hours|hrs?))|\btwenty[\s-](?:five|six|seven|eight|nine)\s+hundred(?:\s+hours)?\b/i;
+const ORDINAL_WORD =
+  "(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|thirtieth)";
+const MARKED_START = `(?:\\d{1,2}(?:[:.]\\d{2})?\\s*[ap]\\.?m\\.?|\\d{1,2}:\\d{2}|\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH}|${MONTH}(?:\\s+\\d{1,2}(?:st|nd|rd|th)?)?|(?:(?:last|this|next)\\s+)?${WD}|yesterday|today|tonight|noon|midnight)`;
+const LED_START = `(?:${MARKED_START}|(?:the\\s+)?(?:\\d{1,2}(?:st|nd|rd|th)|${ORDINAL_WORD})|\\d{1,2}(?:[:.]\\d{2})?|(?:[01]\\d|2[0-3])[0-5]\\d)`;
+const OPEN_END_MARK =
+  "(?:\\?{2,}|(?<=[^\\s][ \\t]{1,2})\\?|(?:tbc|tbd|tba|unknown|not\\s+sure|no\\s+idea|dunno|god\\s+knows)(?![\\w'’-])|(?:…|\\.{2,}|,?[ \\t]{0,2}(?:well|um+|uh+|erm?|hmm+|whenever)(?![\\w'’-]))(?=[ \\t]{0,2}[.?!…]*[ \\t]*$))";
+/** "10pm to ?? last fri": a range whose end is left open asks until when. */
+const OPEN_END_RE = regExp(
+  `(?<![\\w:.])(?:(?:from|since|starting(?:\\s+(?:at|on|from))?)\\s+${LED_START}|${MARKED_START})\\s*(?:to|until|till|til|thru|through|-|–)[ \\t]{0,2}${OPEN_END_MARK}|\\bbetween\\s+${MARKED_START}\\s+and[ \\t]{0,2}${OPEN_END_MARK}`,
+  "i"
+);
 const EARLY_ASKS: readonly (readonly [RegExp, QuestionReason])[] = [
+  [OPEN_END_RE, "until-when"],
   [IMPOSSIBLE_TIME_RE, "invalid-date"],
   [RECURRING_HOURS_RE, "several-dates"],
   [NAME_OR_DAY_RE, "name-or-day"],
@@ -8868,6 +8881,8 @@ export function questionText(
       return `${span} names separate periods (${choices || "more than one"}), and one reading covers one period, never the days between. Ask about each period on its own.`;
     case "from-when":
       return `${span} gives an end but no usable start, because the range in view does not start before it. From when do you mean?`;
+    case "until-when":
+      return `${span} gives a start but no end. Until when do you mean? ${example.dates}`;
     case "rolling-or-calendar":
       return choices
         ? `${span} can mean ${choices}. Which period do you mean?`

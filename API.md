@@ -147,7 +147,7 @@ exported.
 
 Question reasons: `numeric-order`, `weekday-today`, `weekday-mismatch`,
 `next-weekday`, `vague-period`, `part-of-day`, `clock-day`, `bare-hour`,
-`event-relative`, `backwards`, `hijri`, `several-dates`, `from-when`,
+`event-relative`, `backwards`, `hijri`, `several-dates`, `from-when`, `until-when`,
 `rolling-or-calendar`, `exclusion`, `invalid-date`, `unread`, `weekend`,
 `named-period`, `month-week`, `part-of-period`, `alternatives`, `time-zone`,
 `name-or-day`, `country`, `observance`, `fractional-seconds`.
@@ -158,6 +158,9 @@ are the options. Setting the `country` convention reads it instead.
 
 `observance` asks about an Islamic or Jewish holiday when `religiousHolidays` is
 `"ask"`: the day it is kept can differ from the calculated one, which is offered.
+
+`until-when` asks about a range whose end is left open ("10pm to ?? last fri",
+"from the fifth to, well"): it has a start but no end.
 
 `fractional-seconds` asks when `fractionalSeconds` is `"ask"` and the written
 times carry fractions of a second: the whole seconds they fall in are offered.

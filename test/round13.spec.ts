@@ -2900,3 +2900,37 @@ describe("Hours that recur name the days and the hours", () => {
     expect(misread(cases)).toEqual([]);
   });
 });
+
+describe("A range whose end is left open asks until when", () => {
+  it("asks until when about a start with no end", () => {
+    for (const at of CLOCKS) {
+      const cases: readonly (readonly [string, string])[] = [
+        ["calls 10pm to ?? last fri", "ask until-when"],
+        ["calls from 10pm to ? last Friday", "ask until-when"],
+        ["calls from the fifth to, well", "ask until-when"],
+        ["calls from 3 May until ???", "ask until-when"],
+        ["calls from Monday till TBC", "ask until-when"],
+        ["calls from 9am to ...", "ask until-when"],
+        ["calls from Monday to whenever", "ask until-when"]
+      ];
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+
+  it("an end said after a pause, a bare number or a question stays as it was", () => {
+    const cases: readonly (readonly [string, string])[] = [
+      ["calls from Monday to, um, next Friday", "ask several-dates"],
+      ["texts 2-?", "none"],
+      ["he was the first to, well, call her", "none"],
+      [
+        "Which number did he forward calls from 3 May to?",
+        span("2026-05-03", "2026-05-04", "day")
+      ],
+      [
+        "Where was he from 9 pm yesterday through whenever she picked up",
+        "ask event-relative"
+      ]
+    ];
+    expect(misread(cases)).toEqual([]);
+  });
+});
