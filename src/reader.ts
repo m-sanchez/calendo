@@ -765,6 +765,26 @@ const OPEN_END_RE = regExp(
   `(?<![\\w:.])(?:(?:from|since|starting(?:\\s+(?:at|on|from))?)\\s+${LED_START}|${MARKED_START})\\s*(?:to|until|till|til|thru|through|-|–)[ \\t]{0,2}${OPEN_END_MARK}|\\bbetween\\s+${MARKED_START}\\s+and[ \\t]{0,2}${OPEN_END_MARK}`,
   "i"
 );
+/** "While the laptop was being fixed", "the day the router was reset": events. */
+const EVENT_CLAUSE_RE = regExp(
+  [
+    "\\b(?:while|whilst)\\s+(?:the|his|her|their|its|my|our|this|that)\\s+(?:[a-z]+\\s+){0,2}?(?:was|were|is|are|had\\s+been|has\\s+been)\\b",
+    "\\bthe\\s+(?:same\\s+)?(?:day|night|morning|evening|week|weekend|time|moment)\\s+(?:that\\s+)?(?:the|his|her|their|its|my|our)\\s+(?:[a-z]+\\s+){0,2}?(?:was|were|got|went|came|change[sd]?|[a-z]+ed)\\b",
+    "\\bthe\\s+same\\s+(?:day|night|morning|evening|week)\\s+(?:he|she|they|we|i|you|it)\\s+[a-z]+",
+    "(?<!\\b(?:show|list|find|see|check|know|tell\\s+(?:me|us)|ask|note|log|say|says|said|as\\s+to|idea|wonder(?:ing)?|out|unsure|sure|remember|recall)\\s+)\\bwhen\\s+(?:he|she|they|we|i|you|(?:the|his|her|their|its|my|our)\\s+(?:[a-z]+\\s+){0,2}?[a-z]+)\\s+(?:had\\s+|has\\s+|first\\s+|was\\s+|were\\s+|got\\s+|(?:had|has)\\s+been\\s+)?(?:started|began|went|got|came|moved|left|joined|arrived|switched|landed|met|reset|stolen|lost|broken|taken|seized|sold|sent|paid|cut|shut|born|caught|found|[a-z]+ed)\\b",
+    "\\bfor\\s+as\\s+long\\s+as\\b",
+    "\\bbetween\\s+(?:the|his|her|their)\\s+(?:two|both|three)\\s+[a-z]+\\s+[a-z]+s\\b",
+    "\\baround\\s+the\\s+time\\s+(?:of|when|that)\\b",
+    "\\b(?:on|by|before|after|around)\\s+(?:the\\s+)?(?:completion|closing|exchange|settlement|delivery|expiry|expiration|filing|launch|go[\\s-]live)\\s+(?:date|day|deadline)\\b",
+    "\\b(?:on|by|before|after|around)\\s+the\\s+(?:next\\s+|last\\s+)?(?:[a-z]+\\s+)?deadline\\b",
+    "\\bin\\s+the\\s+(?:lead|run|build)[\\s-]?up\\s+to\\b",
+    `\\bthe\\s+(?:first|second|third|fourth|fifth|last|final|\\d{1,2}(?:st|nd|rd|th))\\s+(?:day|night|week|morning|evening)\\s+of\\s+(?:the|his|her|their)\\s+(?!(?:month|year|week|weekend|quarter|term|semester|season|holidays?|summer|winter|spring|autumn|fall|first|second|third|fourth|fifth|last|final|next|previous|following|same|${MONTH})\\b)[a-z]+`,
+    "\\beither\\s+side\\s+of\\s+(?:the|his|her|their)\\s+[a-z]+",
+    "\\b(?:after|since|before|following)\\s+(?:sign[\\s-]?up|signing\\s+up|registration|onboarding|activation)\\b",
+    "\\bcovering\\s+the\\s+[a-z]+\\s+period\\b"
+  ].join("|"),
+  "i"
+);
 const EARLY_ASKS: readonly (readonly [RegExp, QuestionReason])[] = [
   [OPEN_END_RE, "until-when"],
   [TIME_OR_DATE_RE, "time-or-date"],
@@ -772,6 +792,7 @@ const EARLY_ASKS: readonly (readonly [RegExp, QuestionReason])[] = [
   [RECURRING_HOURS_RE, "several-dates"],
   [NAME_OR_DAY_RE, "name-or-day"],
   [PORTION_RE, "vague-period"],
+  [EVENT_CLAUSE_RE, "event-relative"],
   [ORGANISATION_PERIOD_RE, "named-period"],
   [CONDITION_RE, "event-relative"],
   [EVENT_RANGE_RE, "event-relative"],
@@ -7476,6 +7497,10 @@ const PRECISE_ASKS: readonly (readonly [RegExp, QuestionReason])[] = [
   [/\b(?:in\s+the\s+evening|the\s+following\s+morning)\b/i, "clock-day"],
   [
     /\b(?:the\s+)?(?:alarm|handover|hndover|meeting|incident|arrest|clocks\s+went\s+back)\b|\b(?:leading\s+up\s+to|either\s+side\s+of)\s+(?:it|that|the)\b|\bbetween\s+the\s+first\s+and\s+second\s+\w+|\bday\s+(?:one|two|three|four|five)\b/i,
+    "event-relative"
+  ],
+  [
+    /\b(?<!\b(?:and|plus)\s+(?:the\s+|a\s+)?)(?:day|night|morning|afternoon|evening|week|weekend|fortnight|month|quarter|year)\s+(?:after|before)\s+(?:that|this|it|then)\b|\b(?:days?|nights?|weeks?|weekend|fortnight|months?|years?)\s+(?:that\s+)?(?:followed|preceded)\b|\b(?:starting|beginning|ending|from)\s+(?:a|an|one|two|three|four|five|six|seven|\d{1,2})\s+(?:days?|weeks?|fortnights?|months?|years?|hours?)\s+(?:before|after|earlier|later)(?=\s*(?:$|[,.;!?]))/i,
     "event-relative"
   ],
   [

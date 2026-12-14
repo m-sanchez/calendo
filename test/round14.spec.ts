@@ -2416,3 +2416,110 @@ describe("Two readings offered side by side", () => {
     );
   });
 });
+
+describe("An event at either end asks which date it was", () => {
+  const forms = (words: string): string[] => [
+    `calls ${words}`,
+    `Texts ${words}?`,
+    `${words.charAt(0).toUpperCase()}${words.slice(1)}, who called?`,
+    `SHOW ME LOGINS ${words.toUpperCase()}`
+  ];
+  const notAsking = (events: readonly string[]): string[] =>
+    events
+      .flatMap(forms)
+      .filter((text) => shown(text) !== "ask event-relative");
+
+  it("asks about an event at either end or after a time word", () => {
+    expect(
+      notAsking([
+        "while the laptop was being fixed",
+        "while his wallet was lost",
+        "while the car was in the garage",
+        "from her first missed payment until the final reminder",
+        "from when the new number went live",
+        "from when he moved out",
+        "the same day she switched networks",
+        "the day the router was reset",
+        "the day the phone was seized",
+        "on the night the clocks change in spring",
+        "the evening before she flew out",
+        "the morning after the party",
+        "after the bus pulled out",
+        "b4 the move to the new flat",
+        "when she started at the bank",
+        "before the issues with his car",
+        "for as long as she's had this number",
+        "for as long as he has had the account",
+        "between the two bank visits",
+        "since their first call",
+        "since his first login",
+        "around the time of the crash",
+        "covering the audit period",
+        "on completion date",
+        "on the closing date",
+        "after the operation",
+        "on the next renewal date",
+        "by the filing deadline",
+        "in the lead-up to the wedding",
+        "in the run-up to the election",
+        "around the filing deadline"
+      ])
+    ).toEqual([]);
+  });
+
+  it("keeps a length from an event and still asks about the event", () => {
+    expect(
+      notAsking([
+        "on the second day of the course",
+        "on the third day of the trip",
+        "a week before the move",
+        "two days after the funeral",
+        "within 48 hours of the card being blocked",
+        "within a day of the account opening",
+        "the day between his two interviews",
+        "a week either side of the arrest",
+        "two days either side of the crash",
+        "from 9am until the meeting ended",
+        "from noon until the shop closed",
+        "the first fortnight after signup",
+        "the first week after registration",
+        "in the weeks before the exam",
+        "in the days after the move"
+      ])
+    ).toEqual([]);
+  });
+
+  it("reads the date when a when asks about the time", () => {
+    expect(
+      misread([
+        ["Any idea as to when he called yesterday", daySpan("2026-12-06")],
+        ["no idea when she texted on Friday", daySpan("2026-12-04")],
+        ["I wonder when he logged in yesterday", daySpan("2026-12-06")],
+        [
+          "Show when the alarm went off at half past nine last Sunday.",
+          "ask bare-hour"
+        ],
+        ["the first day of the first month in the lunar calendar", "ask unread"]
+      ])
+    ).toEqual([]);
+  });
+
+  it("asks which date a pointer with nothing before it means", () => {
+    for (const text of [
+      "texts the month after that March",
+      "calls the week after that",
+      "texts starting a week before",
+      "calls during the week that followed"
+    ])
+      expect(read(text)?.kind).toBe("question");
+  });
+
+  it("does not take a pointer back to a date said for an event", () => {
+    for (const day of ["on Monday", "on 3 May 2026", "last Friday"])
+      for (const unit of ["day", "week", "month"])
+        for (const side of ["after", "before"])
+          expect(shown(`Calls ${day} and the ${unit} ${side} that`)).not.toBe(
+            "ask event-relative"
+          );
+  });
+});
