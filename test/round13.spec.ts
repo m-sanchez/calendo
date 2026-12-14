@@ -2122,3 +2122,109 @@ describe("A clock range said again with its day parts is that range", () => {
     ).toEqual([]);
   });
 });
+
+describe("A clock said with its day reads as that time on that day", () => {
+  const nextDay = (day: string): string =>
+    moment.tz(day, ZONE).add(1, "day").format("YYYY-MM-DD");
+
+  it("lets the clock win over a meal word next to it", () => {
+    for (const at of CLOCKS) {
+      const yesterday = dayOf(at, -1);
+      const tuesday = lastWeekday(at, 2);
+      const friday = lastWeekday(at, 5);
+      const cases: readonly (readonly [string, string])[] = [
+        [
+          "calls yesterday lunch 13:00-13:45",
+          span(`${yesterday} 13:00`, `${yesterday} 13:45`, "minute")
+        ],
+        [
+          "texts yesterday at lunch from 13:00 to 13:45",
+          span(`${yesterday} 13:00`, `${yesterday} 13:45`, "minute")
+        ],
+        [
+          "calls at lunch yesterday 13:00-13:45",
+          span(`${yesterday} 13:00`, `${yesterday} 13:45`, "minute")
+        ],
+        [
+          "calls on Friday over lunch 12:30-13:15",
+          span(`${friday} 12:30`, `${friday} 13:15`, "minute")
+        ],
+        [
+          "calls on Tuesday dinner, 19:00 to 20:30",
+          span(`${tuesday} 19:00`, `${tuesday} 20:30`, "minute")
+        ],
+        ["texts yesterday breakfast 7am", minuteSpan(`${yesterday} 07:00`)],
+        [
+          "calls Friday 9-11am",
+          span(`${friday} 09:00`, `${friday} 11:00`, "minute")
+        ]
+      ];
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+
+  it("reads midnight starting or ending a day as that edge of the day", () => {
+    for (const at of CLOCKS) {
+      const friday = lastWeekday(at, 5);
+      const clock = moment.tz(at.clock, ZONE).toISOString();
+      const cases: readonly (readonly [string, string])[] = [
+        [
+          "calls at midnight starting 16aug 2024",
+          minuteSpan("2024-08-16 00:00")
+        ],
+        [
+          "calls at midnight starting 16 August 2024",
+          minuteSpan("2024-08-16 00:00")
+        ],
+        [
+          "calls at midnight ending Friday",
+          minuteSpan(`${nextDay(friday)} 00:00`)
+        ],
+        [
+          "calls since midnight UTC at the start of today",
+          `${moment.utc(dayOf(at, 0)).toISOString()} ${clock} minute`
+        ],
+        [
+          "since midnight at the start of this week",
+          `${moment.tz(at.clock, ZONE).startOf("isoWeek").toISOString()} ${clock} minute`
+        ]
+      ];
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+
+  it("reads after one point until another as one range", () => {
+    for (const at of CLOCKS) {
+      const yesterday = dayOf(at, -1);
+      const today = dayOf(at, 0);
+      const sunday = lastWeekday(at, 0);
+      const cases: readonly (readonly [string, string])[] = [
+        [
+          "calls after 19:15 yday until midnight ending yday",
+          span(`${yesterday} 19:15`, `${today} 00:00`, "minute")
+        ],
+        [
+          "calls after 8pm until 11pm yesterday",
+          span(`${yesterday} 20:00`, `${yesterday} 23:00`, "minute")
+        ],
+        [
+          "texts after 3 May 2025 until 9 May 2025",
+          span("2025-05-04", "2025-05-10", "day")
+        ],
+        [
+          "calls after 3 May 2025 through 9 May 2025",
+          span("2025-05-04", "2025-05-10", "day")
+        ],
+        [
+          "calls from 6 p.m. last Sunday through midnight at the end of that Sunday",
+          span(`${sunday} 18:00`, `${nextDay(sunday)} 00:00`, "minute")
+        ],
+        [
+          "calls from 6 a.m. last Sunday until noon that Sunday",
+          span(`${sunday} 06:00`, `${sunday} 12:00`, "minute")
+        ]
+      ];
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+});

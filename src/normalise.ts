@@ -1,5 +1,6 @@
 import {
   FUNCTION_WORD,
+  MEAL_WORD,
   NUMBER_WORD,
   ORDINAL_THING,
   ORDINAL_WORDS,
@@ -221,6 +222,24 @@ const YEAR_FORMS: readonly (readonly [RegExp, string])[] = [
   [
     /(?<=\b(?:in|of|for|during|within|across|over|throughout)\s+)(?:the\s+)?year\s+(?=(?:19|20)\d{2}\b)/i,
     ""
+  ],
+  [
+    regExp(
+      `(?<!\\b(?:after|before|since|until|till|by|from|pre|post)[\\s-]+)\\b(?:(?:at|over|during|around)\\s+)?(?:the\\s+)?(?:${MEAL_WORD}|tea)(?:[\\s-]?(?:time|hour|break))?\\s+((?:on\\s+)?(?:yesterday|today|tomorrow|(?:last|this|next)\\s+${WD}|${WD}))\\s*,?\\s+(?=(?:(?:at|from|between)\\s+)?(?:[01]?\\d|2[0-3])(?::[0-5]\\d|\\s*[ap]\\.?m\\b|\\s*[-–]\\s*(?:[01]?\\d|2[0-3])(?::[0-5]\\d)?\\s*[ap]\\.?m\\b))`,
+      "i"
+    ),
+    "$1 "
+  ],
+  [
+    regExp(
+      `\\bmidnight(\\s+(?:UTC|GMT|Z))?\\s+(?:starting|beginning|that\\s+(?:starts|begins|opens))\\s+(?:on\\s+)?|\\bmidnight(\\s+(?:UTC|GMT|Z))\\s+at\\s+the\\s+(?:very\\s+)?(?:start|beginning)\\s+of\\s+(?=(?:today|yesterday|tomorrow|(?:last|this|next)\\s+${WD}|${WD})\\b)`,
+      "i"
+    ),
+    "00:00$1$2 "
+  ],
+  [
+    /\bmidnight(\s+(?:UTC|GMT|Z))?\s+(?:ending|closing|that\s+(?:ends|closes))\s+(?:on\s+)?/i,
+    "midnight$1 at the end of "
   ]
 ];
 
@@ -434,7 +453,7 @@ const WORDS: readonly (readonly [RegExp, string])[] = [
     "$1 $3 $2"
   ],
   [
-    /\bafter\s+((?:\d{1,2}(?:[:.]\d{2}){1,2}(?:\s*[ap]\.?m\.?)?|\d{1,2}\s*[ap]\.?m\.?|noon|midnight)(?![\w:/-]|\.\d)[^,;?!]*?),?\s+(?:and|but)\s+(?:also\s+)?before\s+(?=(?:\d{1,2}(?:[:.]\d{2}){1,2}(?:\s*[ap]\.?m\.?)?|\d{1,2}\s*[ap]\.?m\.?|noon|midnight)(?![\w:/-]|\.\d))/i,
+    /\bafter\s+((?:\d{1,2}(?:[:.]\d{2}){1,2}(?:\s*[ap]\.?m\.?)?|\d{1,2}\s*[ap]\.?m\.?|noon|midnight)(?![\w:/-]|\.\d)[^,;?!]*?),?\s+(?:(?:and|but)\s+(?:also\s+)?before|until|till)\s+(?=(?:\d{1,2}(?:[:.]\d{2}){1,2}(?:\s*[ap]\.?m\.?)?|\d{1,2}\s*[ap]\.?m\.?|noon|midnight)(?![\w:/-]|\.\d))/i,
     "from $1 to "
   ],
   [
@@ -455,6 +474,13 @@ const WORDS: readonly (readonly [RegExp, string])[] = [
       "i"
     ),
     "next"
+  ],
+  [
+    regExp(
+      `(?<!\\b(?:after|before|since|until|till|by|from|pre|post)[\\s-]+)\\b(?:(?:at|over|during|around)\\s+)?(?:the\\s+)?(?:${MEAL_WORD}|tea)(?:[\\s-]?(?:time|hour|break))?\\s*,?\\s+(?=(?:(?:at|from|between)\\s+)?(?:[01]?\\d|2[0-3])(?::[0-5]\\d|\\s*[ap]\\.?m\\b|\\s*[-–]\\s*(?:[01]?\\d|2[0-3])(?::[0-5]\\d)?\\s*[ap]\\.?m\\b))`,
+      "i"
+    ),
+    ""
   ]
 ];
 

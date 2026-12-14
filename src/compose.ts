@@ -126,8 +126,10 @@ const MONTH_NO_YEAR_RE = regExp(
 );
 const YEAR_NAMED_RE =
   /(?:^|\s)(?:(?:19|20)\d{2}|['’]\d{2})(?![\w:-])|\b(?:(?:last|this|next|previous)\s+year|years?\s+ago|year\s+before\s+last)\b/i;
-const AFTER_BEFORE_RE = /,?\s+(?:and|but)\s+(?:also\s+|still\s+)?before\s+/gi;
-const CLAUSE_STOP_RE = /[;?!]|:(?=\s)|\.(?=\s|$)/g;
+const AFTER_END_RE =
+  /,?\s+(?:(?:and|but)\s+(?:also\s+|still\s+)?(before)|(?:and\s+)?(?:right\s+)?(?:up\s+)?(?:until|till|through|thru))\s+/gi;
+/** The dots of "a.m." and "p.m." do not end a clause. */
+const CLAUSE_STOP_RE = /[;?!]|:(?=\s)|(?<!\b[ap]\.\s?m)\.(?=\s|$)/gi;
 const SPACE_RE = /\s/;
 const isSpace = (mark: string | undefined): boolean =>
   mark !== undefined && SPACE_RE.test(mark);
@@ -1282,7 +1284,7 @@ class Composer {
     this.each(`${START}after\\s+`, (match, end) => {
       for (const join of this.text
         .slice(end, this.clauseEnd(end))
-        .matchAll(AFTER_BEFORE_RE)) {
+        .matchAll(AFTER_END_RE)) {
         const cut = end + join.index;
         const first = this.anchor(end, undefined, undefined, cut);
         if (!first || first.end !== cut) continue;
@@ -1293,9 +1295,10 @@ class Composer {
         );
         if (!second) continue;
         const ends = [first, second];
+        const before = join[1] !== undefined;
         return this.span(
           first.kind === "instant" ? first.lower : first.upper,
-          second.lower,
+          before || second.kind === "instant" ? second.lower : second.upper,
           ends.some((anchor) => anchor.precision === "second")
             ? "second"
             : ends.some((anchor) => anchor.kind === "instant")
@@ -1303,7 +1306,9 @@ class Composer {
               : "day",
           match.index,
           second.end,
-          "after the first point named and before the second"
+          before
+            ? "after the first point named and before the second"
+            : "after the first point named until the second"
         );
       }
       return undefined;
