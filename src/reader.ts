@@ -441,7 +441,7 @@ function neverPatterns(): RegExp[] {
       "gi"
     ),
     regExp(
-      `\\bat\\s+(?:\\d{1,2}|${NUMBER_WORD})\\s+(?!(?:minutes?|mins?|hours?|hrs?|seconds?|secs?|days?|weeks?|months?|years?|o['’]?clock|past|to|in|on|at|and|or|[ap]m|sharp|exactly|precisely|tonight|today|tomorrow|yesterday|this|that|the|last|next|calls|texts|messages|sms|e-?mails|voicemails|${WD}|${MONTH})\\b)[a-z]+s\\b`,
+      `\\bat\\s+(?:\\d{1,2}|${NUMBER_WORD})\\s+(?!(?:minutes?|mins?|hours?|hrs?|seconds?|secs?|days?|dys|nights?|weeks?|wks?|fortnights?|months?|mths?|mnths?|mos|quarters?|qtrs?|years?|yrs?|decades?|o['’]?clock|past|to|in|on|at|and|or|[ap]m|sharp|exactly|precisely|tonight|today|tomorrow|yesterday|this|that|the|last|next|calls|texts|messages|sms|e-?mails|voicemails|${WD}|${MONTH})\\b)[a-z]+s\\b`,
       "gi"
     ),
     regExp(
@@ -787,7 +787,7 @@ const LOW_WEEK_NUMBER_RE = regExp(
 );
 /** "The opening days of last month", "the last third of May": a share of it. */
 const SHARE_OF_PERIOD_RE =
-  /\bthe\s+(?:(?:opening|closing|first|last|final|early|earliest|late|latter|dying)\s+(?:days|weeks|months)|(?:first|1st|middle|last|final)\s+(?:third|3rd|fifth|5th))\s+of\b/i;
+  /\bthe\s+(?:(?:opening|closing|first|last|final|early|earliest|late|latter|dying)\s+(?:days|weeks|months)|(?:first|1st|middle|last|final)\s+(?:third|3rd|fifth|5th))\s+of\b(?:\s+(?:(?:the|this|that|last|next|previous|past|coming)\s+){0,2}[a-z\d]+)?/i;
 /** "Some of the Fridays in May": an unsaid number of them. */
 const SOME_OF_RE =
   /\b(?:some|a\s+few|several|most|many|a\s+couple|one|two|three)\s+of\s+(?:the|those|these)\s+(?:(?:mon|tues|wednes|thurs|fri|satur|sun)days|weekends|evenings|mornings|nights)\b/i;
@@ -8409,7 +8409,7 @@ function yearAlone(
 const OR_SAID_RE =
   /^(?<first>.*?\S)\s*,?\s+(?:or(?:\s+(?:was\s+it|maybe|perhaps|possibly))?|possibly|maybe|perhaps)\s+(?:(?:it\s+was|was\s+it)\s+)?(?<second>\S.*?)\s*[.?!]*$/i;
 const TWO_COUNTS_RE = regExp(
-  `^(?<lead>.*?)(?<![\\w:/.-])(?<low>\\d{1,3}|${NUMBER_WORD})(?:\\s*(?:to|or(?:\\s+(?:maybe|perhaps|possibly))?)\\s*|(?<=\\d)\\s*[-–]\\s*(?=\\d))(?<high>\\d{1,3}|${NUMBER_WORD})(?<tail>\\s+(?:seconds?|minutes?|hours?|days?|nights?|weeks?|fortnights?|months?|years?)\\b.*)$`,
+  `^(?<lead>.*?)(?<![\\w:/.-])(?<!\\b(?:from|between)\\s+)(?<low>\\d{1,3}|${NUMBER_WORD})(?:\\s*(?:to|or(?:\\s+(?:maybe|perhaps|possibly))?)\\s*|(?<=\\d)\\s*[-–]\\s*(?=\\d))(?<high>\\d{1,3}|${NUMBER_WORD})(?<tail>\\s+(?:seconds?|minutes?|hours?|days?|nights?|weeks?|fortnights?|months?|years?)\\b.*)$`,
   "i"
 );
 const COUNTED_TWICE_RE = regExp(

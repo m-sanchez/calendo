@@ -322,7 +322,7 @@ const ROWS: Readonly<Record<string, readonly Row[]>> = {
     [
       "Which devices were paired as of 3 pm yesterday",
       {
-        from: "2026-11-30T23:00:00.000Z",
+        from: "2026-12-05T23:00:00.000Z",
         to: "2026-12-06T14:00:00.000Z",
         precision: "minute"
       }

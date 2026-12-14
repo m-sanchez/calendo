@@ -1034,7 +1034,7 @@ describe("Round 3d: the whole expression or nothing", () => {
       dec
     ],
     ["calls every Friday in May", { ask: "recurring" }, dec],
-    ["calls between 3 and 5 days ago", { ask: "unread" }, dec],
+    ["calls between 3 and 5 days ago", days("2026-12-02", "2026-12-04"), dec],
     ["calls on 9 June 2 years later", { ask: "unread" }, dec],
     ["calls yesterday and 2 days", { ask: "unread" }, dec],
     ["calls on Monday and on 3 December", { ask: "several-dates" }, dec],

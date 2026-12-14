@@ -2013,6 +2013,17 @@ describe("A count before a thing is not a clock", () => {
       span("2026-12-08 17:00", "2026-12-08 17:01", "minute")
     );
   });
+
+  it("keeps a count of time units after at as a length", () => {
+    for (const at of CLOCKS)
+      for (const count of ["two", "3", "five"])
+        for (const unit of ["wks", "weeks", "days", "mths", "months", "yrs"])
+          for (const tail of ["from today", "frm today"]) {
+            const length = shown(`calls ${count} ${unit} ${tail}`, at);
+            expect(length).not.toMatch(/^ask/);
+            expect(shown(`calls at ${count} ${unit} ${tail}`, at)).toBe(length);
+          }
+  });
 });
 
 describe("A month used as a name next to a date", () => {
@@ -2163,6 +2174,32 @@ describe("Short, glued, split and misspelled forms", () => {
       ])
     ).toEqual([]);
     expect(shown("just 2016 calls")).toBe("ask year-alone");
+  });
+});
+
+describe("A year after of stays with its months", () => {
+  it("keeps a year after of with the months before it", () => {
+    const pairs = [
+      ["March", "May"],
+      ["Jan", "Feb"],
+      ["September", "November"]
+    ] as const;
+    for (const [first, second] of pairs)
+      for (const join of ["&", "and"])
+        for (const year of [2019, 2024])
+          for (const end of ["only", "just"]) {
+            const reading = read(
+              `calls in ${first} ${join} ${second} of ${year} ${end}`
+            );
+            expect(
+              reading?.kind === "question" && [
+                reading.reason,
+                ...reading.options.map(({ start }) =>
+                  moment.tz(start, ZONE).year()
+                )
+              ]
+            ).toEqual(["several-dates", year, year]);
+          }
   });
 });
 
@@ -2414,6 +2451,32 @@ describe("Two readings offered side by side", () => {
         ["2026-12-06 17:00", "2026-12-06 17:01"]
       )
     );
+  });
+});
+
+describe("From one count to another ago is a range", () => {
+  it("reads from one count to another ago as a range", () => {
+    const counts = [
+      [7, 5, "hours"],
+      [10, 4, "minutes"],
+      [9, 3, "days"],
+      [6, 2, "weeks"]
+    ] as const;
+    const leads = [
+      "texts",
+      "calls",
+      "Who did Ilse message",
+      "pull up her call log"
+    ];
+    for (const at of CLOCKS)
+      for (const [from, to, unit] of counts)
+        for (const lead of leads) {
+          const range = shown(`from ${from} to ${to} ${unit} ago`, at);
+          expect(range).not.toMatch(/^ask/);
+          expect(shown(`${lead} from ${from} to ${to} ${unit} ago`, at)).toBe(
+            range
+          );
+        }
   });
 });
 
@@ -2730,6 +2793,22 @@ describe("Named periods, folk times, vague words and eras ask", () => {
 });
 
 describe("Questions name the real doubt", () => {
+  it("names the whole share of a period", () => {
+    const shares = [
+      "the closing days of last month",
+      "the opening weeks of the year",
+      "the last third of May",
+      "the dying days of this month",
+      "the first fifth of next year"
+    ];
+    for (const share of shares) {
+      const reading = read(`calls in ${share}`);
+      expect(
+        reading?.kind === "question" && [reading.reason, reading.words]
+      ).toEqual(["part-of-period", share]);
+    }
+  });
+
   it("offers the whole year for a year said alone", () => {
     const templates = [
       (year: number) => `${year} how many of her photos have locations`,

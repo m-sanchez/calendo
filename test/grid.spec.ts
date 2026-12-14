@@ -941,7 +941,7 @@ const OTHER: readonly (readonly [string, Outcome])[] = [
   ["the first 2 hours of yesterday until noon", { ask: "several-dates" }],
   ["calls the week before that meeting", { ask: "event-relative" }],
   ["3 working days before last Friday", { ask: "part-of-period" }],
-  ["the closing days of last month", { ask: "unread" }],
+  ["the closing days of last month", { ask: "part-of-period" }],
   ["calls around yesterday and today", { ask: "vague-period" }],
   ["the 3 days ending recently", { ask: "vague-period" }],
   ["the 45 minutes ending this morning", { ask: "part-of-day" }],
