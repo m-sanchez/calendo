@@ -284,7 +284,7 @@ const NOT_DATES = [
   /(?<![\w:.'’])(?!\d{1,2}\s*-\s*\d{1,2}\s+(?:19|20)\d{2}(?!\d))\+?\d(?:[\s-]?\d){7,}/g,
   /\b24\s*\/\s*7\b/g,
   /\b(?:longer|shorter|more|less|greater|fewer|over|under)\s+(?:than\s+)?\d+(?:\.\d+)?\s*(?:seconds?|secs?|minutes?|mins?|hours?|hrs?)\b(?!\s*,?\s*(?:\d|and\b|ago\b|back\b|leading\b|ending\b|up\s+to\b|before\b|until\b|till\b))/gi,
-  /(?<!\b(?:and|for|hours?|hrs?|last|past|next|first|final)\s+)\b\d+(?:\.\d+)?\s*(?:seconds?|secs?|minutes?|mins?|hours?|hrs?)\s+(?:long|calls?|or\s+(?:more|longer|less))\b/gi,
+  /(?<!\b(?:and|for|hours?|hrs?|last|past|next|coming|first|final)\s+)\b\d+(?:\.\d+)?\s*(?:seconds?|secs?|minutes?|mins?|hours?|hrs?)\s+(?:long|calls?|or\s+(?:more|longer|less))\b/gi,
   /\b(?:lasting|lasted)\s+\d+(?:\.\d+)?\s*(?:seconds?|secs?|minutes?|mins?|hours?|hrs?)\b/gi,
   /(?<![^\s"'])[^\s"']+\.(?:wav|mp3|m4a|mp4|mov|avi|mkv|3gp|amr|aac|ogg|opus|flac|csv|tsv|pdf|xlsx?|docx?|pptx?|odt|ods|rtf|txt|md|jpe?g|png|gif|bmp|heic|tiff?|webp|apk|ipa|zip|7z|rar|gz|tgz|tar|bz2|json|xml|ya?ml|ini|cfg|conf|log|html?|cap|pcap|pcapng|erf|dat|db|sqlite|sql|bak|bin|img|iso|dmp|evtx|ufdr?|e01|kml|kmz|gpx|eml|msg|pst|mbox|vcf|ics)\b/gi,
   regExp(
@@ -403,7 +403,7 @@ function neverPatterns(): RegExp[] {
       "gi"
     ),
     regExp(
-      `(?<!\\b(?:and|for|hours?|hrs?|last|past|next|first|final)\\s+)\\b${count}\\s*${small}\\s+(?:long|calls?|or\\s+(?:more|longer|less|shorter)|each|apiece|in\\s+(?:length|duration|total))\\b`,
+      `(?<!\\b(?:and|for|hours?|hrs?|last|past|next|coming|first|final)\\s+)\\b${count}\\s*${small}\\s+(?:long|calls?|or\\s+(?:more|longer|less|shorter)|each|apiece|in\\s+(?:length|duration|total))\\b`,
       "gi"
     ),
     regExp(
