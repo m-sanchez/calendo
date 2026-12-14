@@ -1811,3 +1811,73 @@ describe("Range ends with other words between them", () => {
     ).toEqual([]);
   });
 });
+
+describe("Open clock bounds and prior to", () => {
+  it("reads prior to as before a clock or a day", () => {
+    const points = [
+      "3pm yesterday",
+      "noon on Friday",
+      "9am today",
+      "18:30 last Saturday",
+      "the start of this week",
+      "1 May 2025"
+    ];
+    const cases = points.flatMap((point) =>
+      [`prior to ${point}`, `calls prior to ${point}`, `Prior to ${point}`].map(
+        (said) => [said, shown(`before ${point}`)] as const
+      )
+    );
+    expect(misread(cases)).toEqual([]);
+  });
+
+  it("ends at the start of a day said as midnight at its start", () => {
+    expect(
+      misread(
+        ["Saturday", "Friday", "3 December", "last Tuesday"].map(
+          (day) =>
+            [
+              `before midnight at the start of ${day}`,
+              shown(`before the start of ${day}`)
+            ] as const
+        )
+      )
+    ).toEqual([]);
+    expect(shown("before midnight at the start of Saturday")).toBe(
+      span("2026-12-01", "2026-12-05", "day")
+    );
+  });
+
+  it("counts a unit back from this one", () => {
+    const units = [
+      ["day", "days"],
+      ["week", "weeks"],
+      ["month", "months"],
+      ["quarter", "quarters"],
+      ["year", "years"]
+    ] as const;
+    const counts = [
+      ["two", 2],
+      ["three", 3],
+      ["4", 4]
+    ] as const;
+    const cases = units.flatMap(([unit, units]) =>
+      counts.flatMap(([said, count]) => [
+        [
+          `the ${unit} ${said} before this one`,
+          shown(`${count} calendar ${units} ago`)
+        ] as const,
+        [
+          `${said} ${units} before this ${unit}`,
+          shown(`${count} calendar ${units} ago`)
+        ] as const
+      ])
+    );
+    expect(misread(cases)).toEqual([]);
+    expect(shown("the month three before this one")).toBe(
+      span("2026-09-01", "2026-10-01", "month")
+    );
+    expect(shown("the 3 months before this one")).toBe(
+      span("2026-09-01", "2026-12-01", "month")
+    );
+  });
+});

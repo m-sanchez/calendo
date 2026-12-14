@@ -491,6 +491,28 @@ const WORDS: readonly (readonly [RegExp, string])[] = [
     ),
     "$1 days "
   ],
+  [
+    /(?<!\b(?:seconds?|minutes?|hours?|days?|weeks?|months?|years?)\s+)\bprior\s+to\b/i,
+    "before"
+  ],
+  [
+    /(?<=\b(?:before|until|till|up\s+to)\s+)midnight\s+(?:at|on)\s+the\s+(?:start|beginning)\s+of\s+(?!(?:the|that)\s+day\b)/i,
+    "the start of "
+  ],
+  [
+    regExp(
+      `\\bthe\\s+(day|week|month|quarter|year)\\s+(${SPAN_COUNT})\\s+before\\s+this\\s+one\\b`,
+      "i"
+    ),
+    "$2 calendar $1s ago"
+  ],
+  [
+    regExp(
+      `(?<!\\bthe\\s+)\\b(${SPAN_COUNT})\\s+(day|week|month|quarter|year)s?\\s+before\\s+this\\s+(?:one|\\2)\\b`,
+      "i"
+    ),
+    "$1 calendar $2s ago"
+  ],
   [/\band\s+also\b/i, "and"],
   [
     regExp(
