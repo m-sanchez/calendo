@@ -1,0 +1,61 @@
+name: Site
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy docs/ to GitHub Pages
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: docs
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v5
+      - name: Check that the live front page serves the site
+        env:
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          title="$(grep -o '<title>[^<]*</title>' docs/index.html | head -n 1 || true)"
+          if [ -z "$title" ]; then
+            echo "::error::docs/index.html has no <title> to look for"
+            exit 1
+          fi
+          url="${PAGE_URL}?v=${GITHUB_SHA}"
+          for attempt in 1 2 3 4 5 6; do
+            rm -f page.html
+            status="$(curl --silent --location --output page.html --write-out '%{http_code}' "$url" || true)"
+            size=0
+            if [ -f page.html ]; then size="$(stat --format=%s page.html)"; fi
+            if [ "$size" -gt 10000 ] && grep -qF "$title" page.html; then
+              echo "$url serves $size bytes with $title"
+              exit 0
+            fi
+            if [ "$size" -le 10000 ]; then
+              reason="$url served $size bytes (HTTP ${status:-000}), not over 10,000"
+            else
+              reason="$url served $size bytes without $title"
+            fi
+            if [ "$attempt" -lt 6 ]; then sleep 20; fi
+          done
+          echo "::error::$reason"
+          exit 1
