@@ -1555,3 +1555,119 @@ describe("To-date periods in every spelling", () => {
     expect(shown("week-to-date (week starts Sunday)")).toMatch(/^ask /);
   });
 });
+
+describe("Corrections and contrasts read the corrected part", () => {
+  const sameAs = (pairs: readonly (readonly [string, string])[]) =>
+    pairs
+      .map(([said, plain]) => [said, shown(plain), shown(said)])
+      .filter(([, want, got]) => want !== got)
+      .map(([said, want, got]) => `${said}: wanted ${want}, read ${got}`);
+
+  it("reads the new words after hang on, my mistake, no or actually", () => {
+    const fixes = [
+      { said: "Q1 last year", fixed: "Q1 this year" },
+      { said: "from Thursday", fixed: "from Friday of last week" },
+      {
+        said: "the 2nd of August last year",
+        fixed: "the 12th",
+        plain: "the 12th of August last year"
+      },
+      {
+        said: "Friday afternoon from 2 till 4",
+        fixed: "2 till 5",
+        plain: "Friday afternoon from 2 till 5"
+      },
+      {
+        said: "last Thursday",
+        fixed: "the Wednesday right before it",
+        plain: "the Wednesday before last Thursday"
+      },
+      {
+        said: "last month",
+        fixed: "the month before that",
+        plain: "the month before last month"
+      },
+      {
+        said: "last week",
+        fixed: "the week before that",
+        plain: "the week before last week"
+      }
+    ];
+    const markers =
+      ", hang on, |, my mistake, |, no, |, actually |, actually, ".split("|");
+    const pairs: [string, string][] = [];
+    fixes.forEach(({ said, fixed, plain }, row) =>
+      markers.forEach((marker, turn) => {
+        if ((row + turn) % 2) return;
+        pairs.push([`${said}${marker}${fixed}`, plain ?? fixed]);
+      })
+    );
+    expect(sameAs(pairs)).toEqual([]);
+  });
+
+  it("reads new words said before I mean, to be precise or to be exact", () => {
+    expect(
+      sameAs([
+        [`the past ten days, hours I mean`, "the past ten hours"],
+        [`the past three weeks, days I mean`, "the past three days"],
+        [`the last 2 hours, minutes to be precise`, "the last 2 minutes"],
+        [`a month ago, a month ago today to be precise`, "a month ago today"],
+        [
+          `a week ago, a week ago yesterday to be exact`,
+          "a week ago yesterday"
+        ],
+        [`calls in 2019, 2020 I mean`, "calls in 2020"]
+      ])
+    ).toEqual([]);
+    expect(
+      misread([
+        [
+          `calls for twenty sixteen, uh, twenty seventeen I mean`,
+          span("2017-01-01", "2018-01-01", "year")
+        ],
+        [
+          `calls in twenty twenty, um, twenty twenty-one I mean`,
+          span("2021-01-01", "2022-01-01", "year")
+        ]
+      ])
+    ).toEqual([]);
+  });
+
+  it("changes only the length when the new words are a length", () => {
+    expect(
+      sameAs([
+        [`the last 5 weeks no sorry 5 days`, "the last 5 days"],
+        [`the past 3 months, no, 3 weeks`, "the past 3 weeks"],
+        [`the last two hours, sorry, ten minutes`, "the last ten minutes"],
+        [`the past 4 days, I mean 4 weeks`, "the past 4 weeks"]
+      ])
+    ).toEqual([]);
+  });
+
+  it("reads the wanted part of a contrast however it is ordered", () => {
+    expect(
+      sameAs([
+        [`not all of today, just the last hour`, "the last hour"],
+        [`not yesterday, today`, "today"],
+        [`not last week, this week`, "this week"],
+        [
+          `not the whole of this month, only the last 3 days`,
+          "the last 3 days"
+        ],
+        [`I meant July 2024, not June`, "July 2024"],
+        [`I mean March 2025, not April`, "March 2025"],
+        [`Friday not Thursday`, "Friday"],
+        [`last Friday not last Thursday`, "last Friday"],
+        [`Friday before last, not last Friday`, "Friday before last"],
+        [
+          `the whole of October 2023 rather than its first week`,
+          "the whole of October 2023"
+        ],
+        [`all of March 2024 rather than its last week`, "all of March 2024"]
+      ])
+    ).toEqual([]);
+    expect(shown("the last 7 days from now rather than last week EST")).toBe(
+      "ask time-zone"
+    );
+  });
+});

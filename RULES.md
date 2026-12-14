@@ -163,9 +163,21 @@ carries the rule it used in `rule`, so the reading can be shown and corrected.
   correction is read: text with a second one after it, or with more than 24
   words after the marker, is read as written.
   After no, wait, sorry, I mean, or rather, actually, make that, scratch that,
-  correction, but I meant. In "X rather than Y" and "X instead of Y" X is read,
-  and a rolling period kept over a calendar one is those hours ("the last three
-  days up to now rather than the last three calendar days" is the last 72 hours).
+  correction, but I meant, hang on, my mistake, and "no" or "actually" between
+  commas; also before "I mean", "to be precise" or "to be exact" said after the
+  new words ("a month ago, a month ago today to be precise" is 7 November, "calls
+  for twenty sixteen, uh, twenty seventeen I mean" is 2017). New words that are
+  only a length or a unit change the length said ("the last 5 weeks no sorry 5
+  days" is the last 5 days, "the past ten days, hours I mean" the past ten
+  hours), and "it" or "that" after before or after is the part said before ("last
+  Thursday, no, the Wednesday right before it" is 2 December, "last month, no,
+  the month before that" is October). In "X rather than Y" and "X instead of Y"
+  X is read, also when Y is a part of X ("the whole of October 2023 rather than
+  its first week"), a zone said at the end holds for X, and a rolling period
+  kept over a calendar one is those hours ("the last three days up to now rather
+  than the last three calendar days" is the last 72 hours). "Not X, Y" and "Y
+  not X" read Y: "not all of today, just the last hour" is the last hour, "I
+  meant July 2024, not June" is July 2024.
   New words that are vague ("no wait, sometime after that", "no sorry, April
   something", "no wait, some day later that week") are asked about, and the
   date said before them is never kept, and

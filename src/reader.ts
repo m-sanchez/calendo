@@ -7495,8 +7495,13 @@ function asTyped(
     : { ...outcome, span: found };
 }
 
+/** "Not all of today, just the last hour": the period after the comma. */
+const LEADING_NOT_RE =
+  /^\s*not\s+(?:all\s+of\s+|the\s+whole\s+of\s+|the\s+whole\s+)?(?<dropped>[^,;]+?)\s*[,;]\s*(?:(?:but|just|only|rather)\s+)*(?<kept>\S.*?)\s*[.?!]*$/i;
+const MEANT_LEAD_RE = /^\s*i\s+mean[t]?\s+/i;
+const BARE_NAME_RE = regExp(`^(?:${MONTH}|${WD})$`, "i");
 const CONTRAST_RE =
-  /^(.*?\S)\s*,\s*(?:but\s+)?not\s+((?:[^,;.?!]|\.(?=\d))+?)\s*((?:[,;?!]|\.(?!\d)).*)?$/is;
+  /^(.*?\S)\s*,?\s*(?:but\s+)?not\s+(?!(?:before|after|later|earlier|until|till|since|from|counting|including)\b)((?:[^,;.?!]|\.(?=\d))+?)\s*((?:[,;?!]|\.(?!\d)).*)?$/is;
 
 /** Work composed forms may do in one read, many times what a sentence needs. */
 const ANCHOR_LIMIT = 1_500;
@@ -7789,21 +7794,45 @@ function midnightOffset(
     : clarifyOf(said[0], "part-of-period");
 }
 
+const AFTER_FIX =
+  "(?:i\\s+mean|i\\s+meant|to\\s+be\\s+(?:exact|precise)|rather)";
+const FIX_UNIT =
+  "(?:seconds?|secs?|minutes?|mins?|hours?|hrs?|days?|weeks?|wks?|fortnights?|months?|years?|yrs?|quarters?)";
 const FIX_MARKER =
-  "(?:no,?\\s+sorry,?(?:\\s+i\\s+meant?)?|sorry,?\\s+i\\s+meant?|no,?\\s+i\\s+meant?|i\\s+meant?|or\\s+rather|no,?\\s+wait|wait|no,?\\s+make\\s+(?:that|it)|make\\s+(?:that|it)|scratch\\s+that|correction|but\\s+i\\s+meant|no,?\\s+actually|sorry)";
+  "(?:no,?\\s+sorry,?(?:\\s+i\\s+meant?)?|sorry,?\\s+i\\s+meant?|no,?\\s+i\\s+meant?|i\\s+meant?|or\\s+rather|no,?\\s+wait|wait|no,?\\s+make\\s+(?:that|it)|make\\s+(?:that|it)|scratch\\s+that|correction|but\\s+i\\s+meant|no,?\\s+actually|sorry|hang\\s+on|my\\s+mistake|no(?=,)|(?<=[,;]\\s*)actually)";
 const CORRECTION_RE = regExp(
   `^(?:i\\s+said\\s+)?(?<said>.*?\\S)\\s*[,;:-]?\\s+${FIX_MARKER},?\\s+(?<fixed>\\S.*?)\\s*[.?!]*$`,
   "i"
 );
 const MARKER_RE = regExp(
-  `\\s${FIX_MARKER}\\b|\\b(?:rather\\s+than|instead\\s+of)\\b`,
+  `\\s${FIX_MARKER}\\b|\\b(?:rather\\s+than|instead\\s+of)\\b|\\s${AFTER_FIX}\\s*[.?!]*$`,
   "i"
 );
+/** "Twenty sixteen, uh, twenty seventeen I mean": the marker after the new words. */
+const TRAILING_FIX_RE = regExp(
+  `^(?<said>.*?\\S)\\s*[,;]\\s*(?:(?:uh|um|erm|er|ah),?\\s+)?(?<fixed>\\S.*?)\\s*,?\\s+${AFTER_FIX}\\s*[.?!]*$`,
+  "i"
+);
+const FIX_LENGTH_RE = regExp(
+  `^(?:(?<count>${COUNT_WORD}|an?)\\s+)?(?<unit>${FIX_UNIT})$`,
+  "i"
+);
+const SAID_LENGTH_RE = regExp(
+  `\\b(?<count>${COUNT_WORD}|an?)\\s+(?<unit>${FIX_UNIT})(?![\\w])`,
+  "gi"
+);
+const FIX_REFERENCE_RE =
+  /^(?<head>.*\b(?:before|after))\s+(?:it|that|then)\b(?<tail>.*)$/i;
 /** New words after a correction marker longer than this are read as they are. */
 const FIX_WORDS = 24;
 const LEADING_FIX_RE = regExp(`^(?:${FIX_MARKER}[,;:]?\\s+)+`, "i");
 const INSTEAD_RE =
   /^(?<kept>.*?\S)\s*,?\s+(?:rather\s+than|instead\s+of)\s+(?<dropped>\S.*?)\s*[.?!]*$/i;
+const DROPPED_ZONE_RE = regExp(
+  `\\s(?<zone>${ZONE_ABBREVIATION}|(?:UTC|GMT)?[+-]\\d{1,2}(?::?\\d{2})?)$`,
+  "i"
+);
+const PART_OF_KEPT_RE = /^(?:its|their)\s+\S/i;
 const OPEN_FIX_RE = /^(?:maybe|perhaps|possibly|probably|or|i\s+think)\s+/i;
 const VAGUE_FIX_RE =
   /\b(?:some\s*time|later|earlier|after\s+that|before\s+that|around\s+then|a\s+(?:bit|while|few\s+\w+)|another\s+(?:day|time|week|month))\b/i;
@@ -7818,6 +7847,8 @@ const FIX_NUMBER_RE = regExp(
   `^(?<count>\\d{1,3}(?:[:.]\\d{2})?|${NUMBER_WORD})(?<meridiem>\\s?[ap]\\.?m\\b\\.?)?(?:\\s+(?<rest>.+))?$`,
   "i"
 );
+const SPOKEN_YEAR_FIX_RE =
+  /^(?:(?:nineteen|twenty)(?:[\s-]+[a-z]+){1,2}|two\s+thousand(?:\s+and)?(?:[\s-]+[a-z]+){0,2})$/i;
 const NUMBER_TOKEN_RE = regExp(
   `\\b(?:\\d{1,3}(?:[:.]\\d{2})?|${NUMBER_WORD})(?=\\b|\\s?[ap]\\.?m\\b)`,
   "gi"
@@ -7940,7 +7971,11 @@ function corrected(
     };
   }
   const number = FIX_NUMBER_RE.exec(fixed)?.groups;
-  if (number && !UNIT_OR_MONTH_RE.test(number.rest ?? "")) {
+  if (
+    number &&
+    !UNIT_OR_MONTH_RE.test(number.rest ?? "") &&
+    !SPOKEN_YEAR_FIX_RE.test(fixed)
+  ) {
     const last = [...saidText.matchAll(NUMBER_TOKEN_RE)].pop();
     if (last?.index !== undefined) {
       const rest = number.rest ?? "";
@@ -7960,7 +7995,26 @@ function corrected(
       };
     }
   }
+  const length = FIX_LENGTH_RE.exec(fixed)?.groups;
+  const saidLength = length && [...saidText.matchAll(SAID_LENGTH_RE)].pop();
+  if (length && saidLength?.index !== undefined) {
+    const count = length.count ?? saidLength.groups?.count ?? "";
+    const single = /^(?:an?|one|1)$/i.test(count);
+    const unit = single
+      ? length.unit.replace(/s$/i, "")
+      : length.unit.replace(/(?<!s)$/i, "s");
+    const text = `${saidText.slice(0, saidLength.index)}${count} ${unit}${saidText.slice(saidLength.index + saidLength[0].length)}`;
+    if (readsAsDate(read(text))) return { text, old: saidLength[0] };
+  }
   const clause = said.status === "resolved" ? said.clause : said.span;
+  const reference = FIX_REFERENCE_RE.exec(fixed)?.groups;
+  if (reference && saidText.includes(clause)) {
+    const text = saidText.replace(
+      clause,
+      `${reference.head} ${clause}${reference.tail}`
+    );
+    if (readsAsDate(read(text))) return { text, old: clause };
+  }
   if (RELATIVE_FIX_RE.test(fixed) && saidText.includes(clause))
     return {
       text: saidText.replace(clause, `${fixed} ${clause}`),
@@ -7971,7 +8025,10 @@ function corrected(
     whole >= 0 &&
     (said.status === "resolved" || said.reason !== "several-dates") &&
     !TWO_SIDED_RE.test(clause) &&
-    readsAsDate(read(fixed))
+    (readsAsDate(read(fixed)) ||
+      (CLAUSE_LEAD_RE.test(clause) &&
+        !CLAUSE_LEAD_RE.test(fixed) &&
+        readsAsDate(read(`${CLAUSE_LEAD_RE.exec(clause)?.[0] ?? ""}${fixed}`))))
   ) {
     const lead = CLAUSE_LEAD_RE.exec(clause)?.[0] ?? "";
     const text = fitted(
@@ -8051,8 +8108,17 @@ function correction(
     readDates(text, zone, referenceClock, inView);
   const instead = INSTEAD_RE.exec(original)?.groups;
   if (instead && !MARKER_RE.test(instead.dropped)) {
-    const kept = read(instead.kept);
-    if (readsAsDate(kept) && readsAsDate(read(instead.dropped))) {
+    const zoneSaid = DROPPED_ZONE_RE.exec(instead.dropped)?.groups?.zone;
+    const kept = read(
+      zoneSaid && !DROPPED_ZONE_RE.test(instead.kept)
+        ? `${instead.kept} ${zoneSaid}`
+        : instead.kept
+    );
+    if (
+      readsAsDate(kept) &&
+      (readsAsDate(read(instead.dropped)) ||
+        PART_OF_KEPT_RE.test(instead.dropped))
+    ) {
       const rolling =
         CALENDAR_WORD_RE.test(instead.dropped) &&
         !CALENDAR_WORD_RE.test(instead.kept)
@@ -8071,8 +8137,13 @@ function correction(
       return sameRange(outcome, usual) ? usual : outcome;
     }
   }
-  const fix = CORRECTION_RE.exec(original)?.groups;
-  if (fix) partOf(fix.fixed, original);
+  const trailing = CORRECTION_RE.test(original)
+    ? undefined
+    : TRAILING_FIX_RE.exec(original)?.groups;
+  const fix = trailing
+    ? CORRECTION_RE.exec(`${trailing.said}, I meant ${trailing.fixed}`)?.groups
+    : CORRECTION_RE.exec(original)?.groups;
+  if (fix && !trailing) partOf(fix.fixed, original);
   const words = fix?.fixed.replace(LEADING_FIX_RE, "");
   if (words) partOf(` ${words}`, original);
   if (
@@ -8177,7 +8248,14 @@ function readDatesPlain(
   if (offset) return offset;
   const tonight = midnightTonight(original, zone, referenceClock, inView);
   if (tonight) return tonight;
-  const contrast = CONTRAST_RE.exec(original);
+  const negated = LEADING_NOT_RE.exec(original)?.groups;
+  if (negated) {
+    const kept = readDates(negated.kept, zone, referenceClock, inView);
+    const dropped = readDates(negated.dropped, zone, referenceClock, inView);
+    if (kept?.status === "resolved" && dropped?.status === "resolved")
+      return kept;
+  }
+  const contrast = CONTRAST_RE.exec(original.replace(MEANT_LEAD_RE, ""));
   if (contrast) {
     const kept = readDates(
       contrast[1] + (contrast[3] ?? ""),
@@ -8186,6 +8264,8 @@ function readDatesPlain(
       inView
     );
     const dropped = readDates(contrast[2], zone, referenceClock, inView);
+    if (kept?.status === "resolved" && BARE_NAME_RE.test(contrast[2].trim()))
+      return kept;
     if (
       kept?.status === "resolved" &&
       dropped?.status === "resolved" &&
