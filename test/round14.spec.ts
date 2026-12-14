@@ -183,3 +183,49 @@ describe("Hours or minutes back from a clock time or now are a window ending the
     expect(shown("3 days back from 10 May 2026")).toBe(daySpan("2026-05-07"));
   });
 });
+
+describe("A correction that is itself vague asks about the new part", () => {
+  const olds = [
+    "texts from the 3rd of March",
+    "calls on Tuesday",
+    "texts on 3 May",
+    "calls in May",
+    "texts at 3pm on Friday",
+    "calls last week"
+  ];
+  const markers = ["no sorry", "no wait", "sorry", "wait", "no, sorry"];
+  const vague = [
+    "April something",
+    "some day later that week",
+    "sometime in June",
+    "some time the week after",
+    "the 5th or so",
+    "June something",
+    "some point on Thursday",
+    "some date in April"
+  ];
+
+  it("asks which period the new part means and never reads the old one", () => {
+    for (const at of CLOCKS)
+      olds.forEach((old, index) =>
+        vague.forEach((fix, turn) => {
+          const text = `${old}, ${markers[(index + turn) % markers.length]}, ${fix}`;
+          const reading = read(text, at);
+          expect([
+            text,
+            reading?.kind === "question" ? reading.reason : shown(text, at),
+            reading?.kind === "question" ? reading.words : ""
+          ]).toEqual([text, "vague-period", fix]);
+        })
+      );
+  });
+
+  it("a correction that names the new part exactly still reads it", () => {
+    expect(
+      shown("texts from the 3rd of March, no sorry, the 3rd of April")
+    ).toBe(daySpan("2026-04-03"));
+    expect(shown("calls in May, sorry, June")).toBe(
+      span("2026-06-01", "2026-07-01", "month")
+    );
+  });
+});

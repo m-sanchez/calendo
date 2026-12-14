@@ -159,7 +159,9 @@ carries the rule it used in `rule`, so the reading can be shown and corrected.
   correction, but I meant. In "X rather than Y" and "X instead of Y" X is read,
   and a rolling period kept over a calendar one is those hours ("the last three
   days up to now rather than the last three calendar days" is the last 72 hours).
-  New words that are vague ("no wait, sometime after that") are asked about, and
+  New words that are vague ("no wait, sometime after that", "no sorry, April
+  something", "no wait, some day later that week") are asked about, and the
+  date said before them is never kept, and
   unsure ones ("at four no wait maybe eight yesterday") ask between the two. A
   bare number for a clock said with am or pm asks which half of the day.
 

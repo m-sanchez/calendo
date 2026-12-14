@@ -7733,6 +7733,9 @@ const INSTEAD_RE =
 const OPEN_FIX_RE = /^(?:maybe|perhaps|possibly|probably|or|i\s+think)\s+/i;
 const VAGUE_FIX_RE =
   /\b(?:some\s*time|later|earlier|after\s+that|before\s+that|around\s+then|a\s+(?:bit|while|few\s+\w+)|another\s+(?:day|time|week|month))\b/i;
+/** "No sorry, April something": a correction that is itself unsure is asked about. */
+const UNSURE_FIX_RE =
+  /\b(?:something|some\s*(?:time|day|date|point|while)|at\s+some\s+stage|or\s+so|or\s+thereabouts)\b/i;
 const FIX_KEYWORD_RE =
   /^(?:through|thru|to|until|till|from|since|on|in|at|before|after|during|between|by)$/i;
 const RANGE_END_WORD_RE = /^(?:through|thru|to|until|till|til)$/i;
@@ -8009,6 +8012,7 @@ function correction(
   if (!readsAsDate(said)) return plain();
   const open = OPEN_FIX_RE.exec(words);
   const fixed = words.slice(open?.[0].length ?? 0);
+  if (UNSURE_FIX_RE.test(fixed)) return clarifyOf(fixed, "vague-period");
   const saidClause = said.status === "resolved" ? said.clause : said.span;
   const span = original
     .slice(Math.max(0, original.indexOf(saidClause)))
