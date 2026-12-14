@@ -828,7 +828,10 @@ describe("Near misses decided in the round 3c self-review", () => {
     ["Calls 2 hours ago", clock("2026-06-17 09:00:00", "2026-06-17 09:01:00")],
     ["Calls over the last few days", { ask: "vague-period" }],
     ["Calls from 4 June for a week", { ask: "several-dates" }],
-    ["Calls at 1400 hrs on 9 June", { ask: "unread" }],
+    [
+      "Calls at 1400 hrs on 9 June",
+      clock("2026-06-09 14:00:00", "2026-06-09 14:01:00")
+    ],
     ["Who made between 2 and 5 calls?", "none"],
     ["A quarter of the calls", "none"],
     ["Show the 5th call", "none"]
@@ -1027,7 +1030,7 @@ describe("Round 3d: the whole expression or nothing", () => {
     ["3 weeks and 2 days before 5 May", days("2026-04-12", "2026-04-12"), dec],
     [
       "calls the first Monday of May 2026 at 25:00",
-      { ask: "several-dates" },
+      { ask: "invalid-date" },
       dec
     ],
     ["calls every Friday in May", { ask: "several-dates" }, dec],
