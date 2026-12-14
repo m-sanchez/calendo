@@ -799,13 +799,15 @@ const MONTH_TWENTY_RE = regExp(
   `\\b(?:${MONTH})\\s+twenty[\\s-](?:one|two|three|four|five|six|seven|eight|nine)\\b(?![\\s-]*(?:st|nd|rd|th|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)\\b)(?!\\s+(?:nineteen|twenty|two\\s+thousand|\\d))`,
   "i"
 );
+/** The rest of an event clause, up to a date word. */
+const CLAUSE_REST =
+  "(?:\\s+(?!(?:and|or|but|please|pls|who|which|whose|that|did|does|do|was|were|is|are|from|to|for|with|between|if|so|then|on|during|since|until|till|before|after|yesterday|today|tonight|tomorrow|last|this|next|ago)\\b)[a-z'’-]+){0,4}";
 /** "While the laptop was being fixed", "the day the router was reset": events. */
 const EVENT_CLAUSE_RE = regExp(
   [
-    "\\b(?:while|whilst)\\s+(?:the|his|her|their|its|my|our|this|that)\\s+(?:[a-z]+\\s+){0,2}?(?:was|were|is|are|had\\s+been|has\\s+been)\\b",
-    "\\bthe\\s+(?:same\\s+)?(?:day|night|morning|evening|week|weekend|time|moment)\\s+(?:that\\s+)?(?:the|his|her|their|its|my|our)\\s+(?:[a-z]+\\s+){0,2}?(?:was|were|got|went|came|change[sd]?|[a-z]+ed)\\b",
-    "\\bthe\\s+same\\s+(?:day|night|morning|evening|week)\\s+(?:he|she|they|we|i|you|it)\\s+[a-z]+",
-    "(?<!\\b(?:show|list|find|see|check|know|tell\\s+(?:me|us)|ask|note|log|say|says|said|as\\s+to|idea|wonder(?:ing)?|out|unsure|sure|remember|recall)\\s+)\\bwhen\\s+(?:he|she|they|we|i|you|(?:the|his|her|their|its|my|our)\\s+(?:[a-z]+\\s+){0,2}?[a-z]+)\\s+(?:had\\s+|has\\s+|first\\s+|was\\s+|were\\s+|got\\s+|(?:had|has)\\s+been\\s+)?(?:started|began|went|got|came|moved|left|joined|arrived|switched|landed|met|reset|stolen|lost|broken|taken|seized|sold|sent|paid|cut|shut|born|caught|found|[a-z]+ed)\\b",
+    `\\b(?:while|whilst)\\s+(?:the|his|her|their|its|my|our|this|that)\\s+(?:[a-z]+\\s+){0,2}?(?:was|were|is|are|had\\s+been|has\\s+been)\\b(?!\\s+(?:still\\s+)?(?:at|in|on|inside|outside|near|abroad|overseas|away|out\\s+of)\\b)${CLAUSE_REST}`,
+    `\\bthe\\s+(?:same\\s+)?(?:day|night|morning|evening|week|weekend|time|moment)\\s+(?:that\\s+)?(?:the|his|her|their|its|my|our)\\s+(?:[a-z]+\\s+){0,2}?(?:was|were|got|went|came|change[sd]?|[a-z]+ed)\\b${CLAUSE_REST}`,
+    `\\bthe\\s+same\\s+(?:day|night|morning|evening|week)\\s+(?:he|she|they|we|i|you|it)\\s+[a-z]+${CLAUSE_REST}`,
     "\\bfor\\s+as\\s+long\\s+as\\b",
     "\\bbetween\\s+(?:the|his|her|their)\\s+(?:two|both|three)\\s+[a-z]+\\s+[a-z]+s\\b",
     "\\baround\\s+the\\s+time\\s+(?:of|when|that)\\b",
@@ -817,6 +819,11 @@ const EVENT_CLAUSE_RE = regExp(
     "\\b(?:after|since|before|following)\\s+(?:sign[\\s-]?up|signing\\s+up|registration|onboarding|activation)\\b",
     "\\bcovering\\s+the\\s+[a-z]+\\s+period\\b"
   ].join("|"),
+  "i"
+);
+/** "When she started at the bank": an event, unless a date is said. */
+const WHEN_EVENT_RE = regExp(
+  `(?<!\\b(?:show|list|find|see|check|know|tell\\s+(?:me|us)|ask|note|log|say|says|said|as\\s+to|idea|wonder(?:ing)?|out|unsure|sure|remember|recall)\\s+)\\bwhen\\s+(?!${ASKER})(?:he|she|they|we|i|you|(?:the|his|her|their|its|my|our)\\s+(?:[a-z]+\\s+){0,2}?[a-z]+)\\s+(?:had\\s+|has\\s+|first\\s+|was\\s+|were\\s+|got\\s+|(?:had|has)\\s+been\\s+)?(?:started|began|went|got|came|moved|left|joined|arrived|switched|landed|met|reset|stolen|lost|broken|taken|seized|sold|sent|paid|cut|shut|born|caught|found|[a-z]+ed)\\b${CLAUSE_REST}`,
   "i"
 );
 /** "That winter", "tax season", "Fashion Week": periods known only by name. */
@@ -845,6 +852,7 @@ const EARLY_ASKS: readonly (readonly [RegExp, QuestionReason])[] = [
   [/^\s*(?:midnight|noon|midday)[\s.?!]*$/i, "clock-day"],
   [MONTH_TWENTY_RE, "numeric-order"],
   [EVENT_CLAUSE_RE, "event-relative"],
+  [WHEN_EVENT_RE, "event-relative"],
   [SEASON_NAMED_RE, "named-period"],
   [FOLK_TIME_RE, "part-of-day"],
   [VAGUE_WORDS_RE, "vague-period"],
@@ -6917,7 +6925,8 @@ const WITH_NO_DATE: ReadonlySet<RegExp> = new Set([
   UNSAID_PERIOD_RE,
   NAMED_EVENT_RE,
   WHILE_ELSEWHERE_RE,
-  TIME_OR_DATE_RE
+  TIME_OR_DATE_RE,
+  WHEN_EVENT_RE
 ]);
 const EARLY_ASKS_EACH = EARLY_ASKS.map(
   ([pattern, reason]) =>

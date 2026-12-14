@@ -2504,6 +2504,51 @@ describe("An event at either end asks which date it was", () => {
     ).toEqual([]);
   });
 
+  it("reads the date before a when about the records or the asker", () => {
+    const dates = [
+      "yesterday",
+      "on Friday",
+      "last week",
+      "on 3 May 2025",
+      "since Tuesday"
+    ];
+    const clauses = [
+      "when he called",
+      "when she sent the texts",
+      "when they rang",
+      "when I asked",
+      "when we needed them",
+      "when you said"
+    ];
+    for (const at of CLOCKS)
+      for (const date of dates)
+        for (const clause of clauses)
+          expect(shown(`which cell served it ${date} ${clause}?`, at)).toBe(
+            shown(date, at)
+          );
+  });
+
+  it("names the whole event in the question", () => {
+    const events = [
+      "while the laptop was being fixed",
+      "while his wallet was lost",
+      "the day the router was reset",
+      "the day the phone was seized",
+      "the same day she switched networks",
+      "when she started at the bank",
+      "when the new number went live",
+      "when he moved out",
+      "the night the clocks change in spring"
+    ];
+    for (const event of events)
+      for (const lead of ["calls", "Texts"]) {
+        const reading = read(`${lead} ${event}`);
+        expect(
+          reading?.kind === "question" && [reading.reason, reading.words]
+        ).toEqual(["event-relative", event]);
+      }
+  });
+
   it("asks which date a pointer with nothing before it means", () => {
     for (const text of [
       "texts the month after that March",
