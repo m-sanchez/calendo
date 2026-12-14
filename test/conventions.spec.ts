@@ -429,7 +429,7 @@ describe("Ask one precise question", () => {
         choices: ["Monday 22 June 2026", "Monday 29 June 2026"]
       }
     ],
-    ["Locations this coming Sunday", { ask: "next-weekday" }]
+    ["Locations this coming Sunday", days("2026-06-21", "2026-06-21")]
   ]);
   row("A vague period", [
     ["Who did he call lately?", { ask: "vague-period" }],

@@ -411,6 +411,14 @@ const DAY_ONE_OF_RE = regExp(
   `\\b(?:(?:take|use|count)\\s+)?(?<day>[^,;.?!]{1,50}?)\\s+as\\s+day\\s+(?:one|1)\\s+of\\s+(?:the\\s+)?(?<count>${SPAN_COUNT})\\s+days\\b`,
   "i"
 );
+/** "Three nights ago at quarter to eleven": an evening clock of that night. */
+const NIGHTS_AGO_AT_RE = regExp(
+  `\\b(?<count>${SPAN_COUNT})\\s+nights?\\s+ago\\s+at\\s+(?<clock>(?:(?:quarter|half|\\d{1,2}|${NUMBER_WORD})\\s+(?:past|to)\\s+)?(?:\\d{1,2}(?:[:.][0-5]\\d)?|${NUMBER_WORD}))\\b(?!\\s*(?:[ap]\\.?m\\b|o['’]?clock\\s+in\\b|in\\s+the\\b))`,
+  "i"
+);
+/** "Lunch 12:15-12:50": a clock range said with lunch is around midday. */
+const LUNCH_RANGE_RE =
+  /\blunch(?:time)?\s+(?:from\s+)?(?<from>\d{1,2})(?<fromMinutes>[:.][0-5]\d)\s*(?<join>-|–|to|until|till)\s*(?<to>\d{1,2})(?<toMinutes>[:.][0-5]\d)\b(?!\s*[ap]\.?m\b)/i;
 const FIRST_WEEKS_FROM_RE = regExp(
   `\\bthe\\s+first\\s+(?<count>${SPAN_COUNT})\\s+weeks\\s+of\\s+(?<month>${MONTH})(?<year>\\s+\\d{4})?\\s*,?\\s+(?:from|starting(?:\\s+(?:on|from))?|beginning(?:\\s+on)?)\\s+(?:the\\s+)?(?:(?<again>${MONTH})\\s+(?:the\\s+)?)?(?:1st|1|first)(?:\\s+(?:of\\s+)?(?<after>${MONTH}))?(?![\\w])`,
   "i"
@@ -539,6 +547,36 @@ const WORDS: readonly (readonly [RegExp, string])[] = [
     /\b(?:I['’]?m|I\s+am|we['’]?re|we\s+are)\s+after\b(?!\s+(?:\d{1,2}(?:[:.]\d{2})?\s*(?:[ap]\.?m\b|hrs?\b|h\b|o['’]?clock\b|tonight\b|today\b|tomorrow\b|yesterday\b|this\b|last\b|on\b)|\d{1,2}[:.]\d{2}\b|\d{3,4}\s*(?:hrs?|hours)\b|(?:noon|midday|midnight|lunch|lunchtime|dinner|breakfast|work|school|dark|hours|dawn|dusk|sunrise|sunset)\b))/i,
     "I want"
   ],
+  [regExp(`\\bthis\\s+coming\\s+(?=(?:${WD})\\b)`, "i"), "coming "],
+  [
+    /\b(?:ystday|ystrdy|yestrdy|yestrday|yesterdy|ysterday|yesturday|yday)\b/i,
+    "yesterday"
+  ],
+  [
+    /(?<=\b(?:weeks?|days?|months?|years?|hours?|hrs?|mins?|minutes?)\s+)bak\b/i,
+    "back"
+  ],
+  [/(?<=\b(?:weeks?|days?|months?|years?|hours?|hrs?)\s+)aft\b/i, "after"],
+  [/(?<=\b(?:after|before|from|since|until|till)\s+)2day\b/i, "today"],
+  [
+    regExp(`\\b(\\d{1,2})(${MONTH_WORDS})((?:19|20)\\d{2})\\b`, "i"),
+    "$1 $2 $3"
+  ],
+  [
+    regExp(
+      `\\b([01]\\d|2[0-3])([0-5]\\d)\\s+(?=\\d{1,2}\\s*(?:${MONTH_WORDS})\\s*(?:19|20)\\d{2}\\b)`,
+      "i"
+    ),
+    "$1:$2 on "
+  ],
+  [
+    regExp(
+      `\\b(?:(?:only|just)\\s+((?:19|20)\\d{2})|(?<!(?:(?:${MONTH_WORDS})\\.?\\s*|[/.-]|\\d\\s+|q[1-4]\\s+))((?:19|20)\\d{2})\\s+(?:only|just))(?=\\s*(?:$|[,.;!?]))`,
+      "i"
+    ),
+    "in $1$2"
+  ],
+  [/\b(?:to\s+)?calendar\s+(?:years?|yrs?)\s+(?=(?:19|20)\d{2}\b)/i, "in "],
   [/\band\s+also\b/i, "and"],
   [
     regExp(
@@ -1445,6 +1483,33 @@ export function normaliseDateWords(source: Rewritten): Rewritten {
     );
     if (!day) return undefined;
     return count === 1 ? `last ${day}` : `${count} ${day}s ago`;
+  });
+  result = rewrite(result, NIGHTS_AGO_AT_RE, (match) => {
+    const { count = "", clock = "" } = match.groups ?? {};
+    const hour = numberOf(clock.split(/\s+/).pop()?.split(/[:.]/)[0] ?? "");
+    return hour >= 6 && hour <= 11
+      ? `${count} days ago at ${clock} pm`
+      : undefined;
+  });
+  result = rewrite(result, LUNCH_RANGE_RE, (match) => {
+    const {
+      from = "",
+      fromMinutes = "",
+      join = "",
+      to = "",
+      toMinutes = ""
+    } = match.groups ?? {};
+    const half = (hour: number): string | undefined =>
+      hour === 11
+        ? "am"
+        : hour === 12 || (hour >= 1 && hour <= 3)
+          ? "pm"
+          : undefined;
+    const start = half(Number(from));
+    const end = half(Number(to));
+    return start && end
+      ? `${from}${fromMinutes}${start} ${join} ${to}${toMinutes}${end}`
+      : undefined;
   });
   result = rewrite(result, ENDS_REVERSED_RE, (match) => {
     const { end = "", start = "" } = match.groups ?? {};

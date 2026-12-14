@@ -2043,3 +2043,125 @@ describe("A month used as a name next to a date", () => {
     );
   });
 });
+
+describe("Short, glued, split and misspelled forms", () => {
+  it("reads shortened yesterday, bak and aft", () => {
+    const yesterdays = [
+      "ystday",
+      "yestrdy",
+      "yesterdy",
+      "ysterday",
+      "yesturday"
+    ];
+    const cases = yesterdays.flatMap((word) => [
+      [`texts ${word}`, daySpan("2026-12-06")] as const,
+      [
+        `calls ${word} at 9am`,
+        span("2026-12-06 09:00", "2026-12-06 09:01", "minute")
+      ] as const
+    ]);
+    expect(misread(cases)).toEqual([]);
+    expect(
+      misread([
+        [`a week bak`, daySpan("2026-11-30")],
+        [`3 days bak`, daySpan("2026-12-04")],
+        [`two weeks bak`, daySpan("2026-11-23")],
+        [`3 days aft 2day`, daySpan("2026-12-10")],
+        [`2 weeks aft 2day`, daySpan("2026-12-21")]
+      ])
+    ).toEqual([]);
+  });
+
+  it("reads coming months and weekdays as the next one after today", () => {
+    const months = [
+      [`feburary`, "2027-02-01", "2027-03-01"],
+      [`march`, "2027-03-01", "2027-04-01"],
+      [`May`, "2027-05-01", "2027-06-01"],
+      [`December`, "2027-12-01", "2028-01-01"]
+    ] as const;
+    const days = [
+      [`thrusday`, "2026-12-10"],
+      [`Friday`, "2026-12-11"],
+      [`tuesday`, "2026-12-08"],
+      [`Monday`, "2026-12-14"]
+    ] as const;
+    const leads = ["this coming", "the coming", "coming"];
+    const cases = [
+      ...months.flatMap(([month, from, to]) =>
+        leads.map(
+          (lead) => [`${lead} ${month}`, span(from, to, "month")] as const
+        )
+      ),
+      ...days.flatMap(([weekday, day]) =>
+        leads.map((lead) => [`${lead} ${weekday}`, daySpan(day)] as const)
+      )
+    ];
+    expect(misread(cases)).toEqual([]);
+    expect(shown("18h30 on the coming tuesday")).toBe(
+      span("2026-12-08 18:30", "2026-12-08 18:31", "minute")
+    );
+    expect(shown("next Thursday")).toBe("ask next-weekday");
+  });
+
+  it("reads glued dates, lunch ranges and evening clocks some nights ago", () => {
+    expect(
+      misread([
+        [
+          `0800 12MAR2025`,
+          span("2025-03-12 08:00", "2025-03-12 08:01", "minute")
+        ],
+        [
+          `2230 1 JAN 2024`,
+          span("2024-01-01 22:30", "2024-01-01 22:31", "minute")
+        ],
+        [
+          `fri lunch 12:15-12:50`,
+          span("2026-12-04 12:15", "2026-12-04 12:50", "minute")
+        ],
+        [
+          `fridy lunch 12:15-12:50`,
+          span("2026-12-04 12:15", "2026-12-04 12:50", "minute")
+        ],
+        [
+          `lunchtime 11:30-12:15 yesterday`,
+          span("2026-12-06 11:30", "2026-12-06 12:15", "minute")
+        ],
+        [
+          `Three nights ago at quarter to eleven`,
+          span("2026-12-04 22:45", "2026-12-04 22:46", "minute")
+        ],
+        [
+          `two nights ago at 10:30`,
+          span("2026-12-05 22:30", "2026-12-05 22:31", "minute")
+        ],
+        [
+          `4 nights ago at half past nine`,
+          span("2026-12-03 21:30", "2026-12-03 21:31", "minute")
+        ]
+      ])
+    ).toEqual([]);
+  });
+
+  it("reads a year with only or just and after calendar year", () => {
+    expect(
+      misread([
+        [
+          `the contact saved as April, 2016 only`,
+          span("2016-01-01", "2017-01-01", "year")
+        ],
+        [`just 2019`, span("2019-01-01", "2020-01-01", "year")],
+        [`only 2021.`, span("2021-01-01", "2022-01-01", "year")],
+        [
+          `limit it to calendar year 2022`,
+          span("2022-01-01", "2023-01-01", "year")
+        ],
+        [`calendar yrs 2019-2021`, span("2019-01-01", "2022-01-01", "year")],
+        [
+          `calendar years 2020 to 2022`,
+          span("2020-01-01", "2023-01-01", "year")
+        ]
+      ])
+    ).toEqual([]);
+    expect(shown("just 2016 calls")).toBe("ask unread");
+  });
+});

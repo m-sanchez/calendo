@@ -2497,7 +2497,13 @@ function weekdayDay(
   const wanted = weekdayIndex(raw);
   const current = weekdayOf(ctx.today);
   const which = modifier?.toLowerCase();
-  if (which === "next" || which === "coming") {
+  if (which === "coming") {
+    const day = shiftDays(ctx.today, (wanted - current + 7) % 7 || 7);
+    return period(wholeDays(day, day, ctx.zone), clause, "day", true, [
+      `the first ${titled(WEEKDAYS[wanted])} after today`
+    ]);
+  }
+  if (which === "next") {
     const ahead = (wanted - current + 7) % 7 || 7;
     const first = shiftDays(ctx.today, ahead);
     return ask("next-weekday", [
@@ -5536,7 +5542,7 @@ function lateCoverageRules(): Rule[] {
     },
     {
       pattern: g(
-        `(?<!\\b(?:of|to|from|with|for|by|named|called|and|or|last|this|next|since|until|till|in|during|before|after|through|thru|on)\\s+)(?<!\\d(?:st|nd|rd|th)?\\s*)${B}(?:(?<m>jan|mar|apr|january|march|april|june|august)\\.?${ALONE_AFTER}|(?<m2>feb|jun|jul|aug|sept?|oct|nov|dec|february|july|september|october|november|december)(?![\\w'’])(?!\\.?,?\\s*(?:\\d|the\\s+\\d|[-–/&+]|(?:last|this|next|of|ago|back|before|after)\\b|(?:to|thru|through|until|till|and|or|plus)\\s+${TIME_AHEAD}|${COUNT_WORD}\\s+years?\\b)))`
+        `(?<!\\b(?:of|to|from|with|for|by|named|called|and|or|last|this|next|coming|upcoming|since|until|till|in|during|before|after|through|thru|on)\\s+)(?<!\\d(?:st|nd|rd|th)?\\s*)${B}(?:(?<m>jan|mar|apr|january|march|april|june|august)\\.?${ALONE_AFTER}|(?<m2>feb|jun|jul|aug|sept?|oct|nov|dec|february|july|september|october|november|december)(?![\\w'’])(?!\\.?,?\\s*(?:\\d|the\\s+\\d|[-–/&+]|(?:last|this|next|of|ago|back|before|after)\\b|(?:to|thru|through|until|till|and|or|plus)\\s+${TIME_AHEAD}|${COUNT_WORD}\\s+years?\\b)))`
       ),
       read: (match, clause, ctx) => {
         const raw = groupsOf(match).m ?? groupsOf(match).m2 ?? "";
@@ -6330,16 +6336,19 @@ const RULES: readonly Rule[] = [
   },
   {
     pattern: g(
-      `${B}(?:(?:in|during)\\s+)?(last|this)\\s+(${MONTH})(?!\\s*\\d)\\b`
+      `${B}(?:(?:in|during)\\s+)?(?:the\\s+)?(last|this(?:\\s+coming)?|coming|upcoming)\\s+(${MONTH})(?!\\s*\\d)\\b`
     ),
     read: (match, clause, ctx) => {
       const month = monthIndex(match[2]);
       const last = /last/i.test(match[1]);
+      const coming = /coming/i.test(match[1]);
       const year = last
         ? month < ctx.today.month
           ? ctx.today.year
           : ctx.today.year - 1
-        : ctx.today.year;
+        : coming && month <= ctx.today.month
+          ? ctx.today.year + 1
+          : ctx.today.year;
       return monthsPeriod(
         { year, month },
         { year, month },
@@ -6349,7 +6358,9 @@ const RULES: readonly Rule[] = [
         [
           last
             ? `the most recent ${monthTitle(month)} that is over`
-            : `${monthTitle(month)} of this year`
+            : coming
+              ? `the next ${monthTitle(month)} after today`
+              : `${monthTitle(month)} of this year`
         ]
       );
     }
