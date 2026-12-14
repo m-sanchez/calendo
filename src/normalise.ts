@@ -277,6 +277,20 @@ const YEAR_FORMS: readonly (readonly [RegExp, string])[] = [
   ],
   [
     regExp(
+      `\\b(?:(?:the|last|past)\\s+)?((?:an?|\\d{1,4}|${NUMBER_WORD})\\s+(?:hours?|hrs?|minutes?|mins?|seconds?|secs?))\\s+(?:(?:counted|counting|going)\\s+)?back\\s+from\\s+(?:right\\s+)?now\\b`,
+      "i"
+    ),
+    "the past $1"
+  ],
+  [
+    regExp(
+      `\\b(?:the\\s+)?((?:an?|\\d{1,4}|${NUMBER_WORD})\\s+(?:hours?|hrs?|minutes?|mins?|seconds?|secs?))\\s+(?:(?:counted|counting|going)\\s+)?back\\s+from\\s+(?=(?:\\d|noon\\b|midday\\b|midnight\\b|(?:(?:yesterday|today|tomorrow|${WD})\\s+(?:at\\s+)?(?:\\d|noon\\b|midday\\b|midnight\\b))))`,
+      "i"
+    ),
+    "the $1 up to "
+  ],
+  [
+    regExp(
       `(?<!\\b(?:the|last|past|those|these|over|for|during|in|within|throughout|go|going|look|looking|search|searching|count|counting)\\s+)\\b((?:an?|\\d{1,4}|${NUMBER_WORD})\\s+${UNIT})\\s+(?:back|ago)\\s+from\\s+(?!(?:now|today|tonight)\\b)(?=yesterday\\b|tomorrow\\b|(?:last|this|next|the)\\s|${WD}\\b|\\d|${MONTH})`,
       "i"
     ),

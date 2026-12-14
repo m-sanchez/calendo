@@ -121,3 +121,65 @@ describe("From before a record source is not an anchor", () => {
     );
   });
 });
+
+describe("Hours or minutes back from a clock time or now are a window ending there", () => {
+  const lengths: readonly (readonly [string, number])[] = [
+    ["36h", 36 * 60],
+    ["12hrs", 12 * 60],
+    ["90 mins", 90],
+    ["three hours", 180],
+    ["an hour", 60],
+    ["45 minutes", 45],
+    ["2 hours", 120]
+  ];
+  const anchors: readonly (readonly [string, (at: At) => moment.Moment])[] = [
+    ["now", (at) => moment.tz(at.clock, ZONE)],
+    ["8pm yesterday", (at) => moment.tz(`${dayOf(at, -1)} 20:00`, ZONE)],
+    ["09:30 today", (at) => moment.tz(`${dayOf(at, 0)} 09:30`, ZONE)],
+    ["noon yesterday", (at) => moment.tz(`${dayOf(at, -1)} 12:00`, ZONE)],
+    ["yesterday at 18:45", (at) => moment.tz(`${dayOf(at, -1)} 18:45`, ZONE)]
+  ];
+  const backs = ["back from", "counting back from", "counted back from"];
+  const frames: readonly ((said: string) => string)[] = [
+    (said) => `${said}, list what she dialled`,
+    (said) => `who called him ${said}`,
+    (said) => `texts ${said}`
+  ];
+
+  it("reads from that length before the anchor to the anchor", () => {
+    for (const at of CLOCKS)
+      lengths.forEach(([length, minutes], index) =>
+        anchors.forEach(([anchor, end], turn) => {
+          const text = frames[(index + turn) % frames.length](
+            `${length} ${backs[(index + 2 * turn) % backs.length]} ${anchor}`
+          );
+          const until = end(at);
+          const from = until.clone().subtract(minutes, "minutes");
+          expect([text, shown(text, at)]).toEqual([
+            text,
+            `${from.toISOString()} ${until.toISOString()} minute`
+          ]);
+        })
+      );
+  });
+
+  it("the examples", () => {
+    expect(shown("36h back from now, list what she dialled")).toBe(
+      span("2026-12-06 00:00", "2026-12-07 12:00", "minute")
+    );
+    expect(shown("12hrs back from 8pm yesterday who called him")).toBe(
+      span("2026-12-06 08:00", "2026-12-06 20:00", "minute")
+    );
+  });
+
+  it("without from it stays one minute, and days back from a day stay one day", () => {
+    for (const at of CLOCKS) {
+      const minute = moment.tz(at.clock, ZONE).subtract(4, "hours");
+      expect(shown("4 hrs back", at)).toBe(
+        `${minute.toISOString()} ${minute.clone().add(1, "minute").toISOString()} minute`
+      );
+    }
+    expect(shown("a week back from Friday")).toBe(daySpan("2026-11-27"));
+    expect(shown("3 days back from 10 May 2026")).toBe(daySpan("2026-05-07"));
+  });
+});
