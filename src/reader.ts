@@ -2751,10 +2751,11 @@ function pointOnDay(
 
 const g = (source: string): RegExp => regExp(source, "gi");
 
-/** "9-11am": a bare start hour takes the end's am or pm. */
+/** "9-11am": a bare start hour on the same day takes the end's am or pm. */
 function clockPair(
   fromRaw: string,
-  toRaw: string
+  toRaw: string,
+  sameDay = true
 ): [Clock | undefined, Clock | undefined] {
   const sure = [fromRaw, toRaw].some((raw) =>
     /^\s*(?:0\d|1[3-9]|2[0-3])[:h]\d{2}|UTC|GMT|Z\s*$|[+]\d{2}|@|noon|midnight/i.test(
@@ -2762,7 +2763,7 @@ function clockPair(
     )
   );
   const to = readClock(toRaw, sure);
-  const bare = /^(\d{1,2})(?::(\d{2}))?$/.exec(fromRaw.trim());
+  const bare = /^(?!0\d)(\d{1,2})(?::(\d{2}))?$/.exec(fromRaw.trim());
   const meridiem = /([ap])\.?m/i.exec(toRaw);
   const shared = (from: Clock | undefined): Clock | undefined =>
     from && to?.offset !== undefined && from.offset === undefined
@@ -2770,13 +2771,13 @@ function clockPair(
       : from && to?.zone && !from.zone && from.offset === undefined
         ? { ...from, zone: to.zone }
         : from;
-  if (!bare || !to || !meridiem) return [shared(readClock(fromRaw, sure)), to];
+  if (!sameDay || !bare || !to || !meridiem)
+    return [shared(readClock(fromRaw, sure)), to];
   const hour = Number(bare[1]);
   const minute = Number(bare[2] ?? 0);
   if (hour < 1 || hour > 12 || minute > 59) return [undefined, to];
   const same = (hour % 12) + (meridiem[1].toLowerCase() === "p" ? 12 : 0);
-  const from =
-    same * 60 + minute <= to.hour * 60 + to.minute ? same : hour % 12;
+  const from = same * 60 + minute < to.hour * 60 + to.minute ? same : hour % 12;
   return [shared({ hour: from, minute }), to];
 }
 
@@ -5568,7 +5569,11 @@ function clockSpan(
       `${(groups.c1 ?? "").trim()} on ${dayText(first.civil)}`,
       `${(groups.c2 ?? "").trim()} on ${dayText(lastDay ?? first.civil)}`
     ]);
-  const [from, to] = clockPair(groups.c1 ?? "", groups.c2 ?? "");
+  const [from, to] = clockPair(
+    groups.c1 ?? "",
+    groups.c2 ?? "",
+    !lastDay || stamp(lastDay) === stamp(first.civil)
+  );
   if (!from || !to) return ask("bare-hour");
   return clockPeriod(
     clause,
@@ -6651,7 +6656,7 @@ function respellDates(source: Rewritten): Respelled {
       corrections.push({ from: raw, to: targets[0] });
       return targets[0];
     }
-    if (month && nearDigit()) doubtful ??= raw;
+    if (month && nearDigit() && word !== "sun") doubtful ??= raw;
     return undefined;
   });
   return { rewritten, corrections, ...(doubtful ? { doubtful } : {}) };
@@ -7002,12 +7007,15 @@ function scan(text: string, asked: Context): Scanned {
       ...entry,
       start: lead.index,
       text: clause,
-      reading: fromPeriod(
-        entry.reading,
-        fromRole(text.slice(0, lead.index), text.slice(entry.end)),
-        clause,
-        ctx
-      )
+      // "From 3 May 08:00 - 5 May 20:00" names both ends, so it is that range.
+      reading: /\s[-–]\s|\s(?:to|until|till|through|thru)\s/i.test(entry.text)
+        ? entry.reading
+        : fromPeriod(
+            entry.reading,
+            fromRole(text.slice(0, lead.index), text.slice(entry.end)),
+            clause,
+            ctx
+          )
     };
     rest =
       rest.slice(0, lead.index) +
@@ -7193,8 +7201,24 @@ function frameAndPart(
     ctx,
     counts || zone !== undefined
   );
-  if (!whole || !zone || whole.reading.kind !== "range")
-    return whole && { ...span, ...whole };
+  if (!whole) {
+    // "Past 3 days, including today" adds a day; it does not narrow the frame.
+    if (
+      part.reading.kind !== "range" ||
+      /\b(?:incl\w*|with|except|excluding|without|not|before|after|until|till|since|from|to|through|thru|between)\b/i.test(
+        gap
+      )
+    )
+      return undefined;
+    const [inner, outer] = [part.reading.value, frame.reading.value].map(
+      ({ lower, upper }) => [Date.parse(lower), Date.parse(upper)]
+    );
+    const clocked = /^(?:minute|second)$/.test(part.reading.value.precision);
+    return clocked && inner[0] >= outer[0] && inner[1] <= outer[1]
+      ? { ...span, text: part.text, reading: part.reading }
+      : undefined;
+  }
+  if (!zone || whole.reading.kind !== "range") return { ...span, ...whole };
   // A zone removes no question: the clock must fit its day as that zone counts it.
   const outer = frame.reading.value;
   const opens = inZone(outer.lower, ctx.zone);

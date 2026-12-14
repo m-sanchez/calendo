@@ -14,7 +14,12 @@ import {
   timeWordDecision
 } from "./lexicon";
 import { editDistance } from "./spelling";
-import { conventions, type DayPart, type Holiday } from "./conventions";
+import {
+  conventions,
+  WEEKDAY_NAMES,
+  type DayPart,
+  type Holiday
+} from "./conventions";
 import { regExp } from "./pattern";
 
 /** A rewritten question that knows which typed words each character came from. */
@@ -309,7 +314,63 @@ const YEAR_FORMS: readonly (readonly [RegExp, string])[] = [
 const WEEKEND_OF_WEEK_RE =
   /\b(?:(?:over|during|on|at|in)\s+)?the\s+weekend\s+of\s+((?:last|this|next)\s+week|the\s+week\s+before\s+last)(?:,?\s+(?:on\s+)?(?:the\s+)?(?:saturday|sat)\s+(?:and|&)\s+(?:sunday|sun))?\b/i;
 
+const NIGHT_CLOCK =
+  "(?:\\d{1,2}(?:[:.]\\d{2})?\\s*(?:[ap]\\.?m\\.?)?|noon|midnight)";
+const NIGHT_DAY = `(?:(?:last|this|next|the)\\s+)?(?:${WD}|\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH}(?:,?\\s+\\d{4})?|${MONTH}\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s+\\d{4})?|today|tomorrow|yesterday)`;
+const NIGHT_INTO =
+  "(?:overnight|(?:(?:on|during|over)\\s+)?the\\s+night)\\s+(?:into|before|leading\\s+into|going\\s+into)";
+const NIGHT_OF =
+  "(?:(?:on|during|over)\\s+)?the\\s+night\\s+of|overnight\\s+on";
+/** "Overnight into 4 May, from 10pm to 4am": a range over midnight starts the day before. */
+const NIGHT_INTO_RE = regExp(
+  `\\b(?:(?<into>${NIGHT_INTO})|${NIGHT_OF})\\s+(?<day>${NIGHT_DAY}),?\\s+(?:from\\s+)?(?<from>${NIGHT_CLOCK})\\s*(?:to|until|till|-|–)\\s*(?<to>${NIGHT_CLOCK})(?![\\w:])|\\b(?:from\\s+)?(?<from2>${NIGHT_CLOCK})\\s*(?:to|until|till|-|–)\\s*(?<to2>${NIGHT_CLOCK}),?\\s+(?:(?<into2>${NIGHT_INTO})|${NIGHT_OF})\\s+(?<day2>${NIGHT_DAY})(?![\\w])`,
+  "i"
+);
+const minuteOfDay = (clock: string): number | undefined => {
+  if (/^noon$/i.test(clock)) return 720;
+  if (/^midnight$/i.test(clock)) return 0;
+  const match = /^(\d{1,2})(?:[:.](\d{2}))?\s*(?:([ap])\.?m\.?)?$/i.exec(clock);
+  if (!match) return undefined;
+  const hour = match[3]
+    ? (Number(match[1]) % 12) + (/p/i.test(match[3]) ? 12 : 0)
+    : Number(match[1]);
+  return hour * 60 + Number(match[2] ?? 0);
+};
+
+const SHORT_DAY_BEFORE_CLOCK_RE =
+  /\b(mon|tues?|wed|thu(?:rs?)?|fri|sat|sun)\.?(?=\s+(?:\d{1,2}(?:[:.h]\d{2}|\s*[ap]\.?m\b)|noon\b|midnight\b))/i;
 const WORDS: readonly (readonly [RegExp, string])[] = [
+  [
+    /\b(noon|midday)(\s*(?:to|until|till|through|-|–)\s*)(one|two|three|four|five|six|seven|eight|nine|ten|eleven|[1-9]|1[01])(?![\w:.]|\s*(?:[ap]\.?m\b|o['’]?clock|hours?|hrs?|minutes?|mins?))/i,
+    "$1$2$3 pm"
+  ],
+  [
+    /\bmidnight\s+at\s+the\s+(?:start|beginning)\s+of\s+the\s+day\b/i,
+    "midnight"
+  ],
+  [
+    /(?<=\b(?:to|until|till|through|thru)\s+)midnight\s+at\s+the\s+end\s+of\s+the\s+day\b/i,
+    "midnight"
+  ],
+  [/\bmidnight\s+(?:on|of)\s+the\s+night\s+of\s+/i, "midnight at the end of "],
+  [
+    regExp(
+      `\\b(before|after)\\s+((?:midnight|noon|midday|\\d{1,2}(?:[:.]\\d{2})?\\s*(?:[ap]\\.?m\\.?)?)(?:\\s+(?:on|at|of)\\s+[^,;]+?)?)(\\s+(?:until|till|to|and)\\s+)((?:an?|half\\s+an?|\\d{1,3}|${NUMBER_WORD})\\s+(?:hours?|hrs?|minutes?|mins?))\\s+(after|before)\\s+(?:it|that)\\b`,
+      "i"
+    ),
+    "$1 $2$3$4 $5 $2"
+  ],
+  [/\b(?:right|straight)\s+(?=up\s+(?:to|until|till)\b)/i, ""],
+  [/\bup\s+(?=(?:until|till)\b)/i, ""],
+  [/\b(?:right|straight)\s+(?:through|thru)(?:\s+to)?\b/i, "through"],
+  [
+    /(?<!\b(?:first|second|1st|2nd|other|a|in)\s+)(?<!\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+and\s+)\bhalf\s+(?=(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|[1-9]|1[0-2])(?![\w:.])(?!\s*(?:-|–)?\s*(?:hours?|hrs?|minutes?|mins?|seconds?|days?|weeks?|months?|years?|dozen|%|percent|of|times|people|calls|texts)\b))/i,
+    "half past "
+  ],
+  [
+    /\bthe\s+(weekend|week|month|quarter|year)\s+(?:that\s+has\s+)?just\s+(?:gone|passed|ended|finished)\b/i,
+    "last $1"
+  ],
   [/\bsofar\b/i, "so far"],
   [/(?<![\w-]to)(?<=[\w.])\s*[-–]\s*(?=(?:right\s+)?now\b)/i, " to "],
   [/\bon\s+or\s+after\b/i, "since"],
@@ -952,6 +1013,28 @@ export function normaliseDateWords(source: Rewritten): Rewritten {
           : 2000;
       return `the ${century + decade * 10}s`;
     }
+  );
+  result = rewrite(result, NIGHT_INTO_RE, (match) => {
+    const day = match.groups?.day ?? match.groups?.day2 ?? "";
+    const from = match.groups?.from ?? match.groups?.from2 ?? "";
+    const to = match.groups?.to ?? match.groups?.to2 ?? "";
+    const [start, end] = [from, to].map(minuteOfDay);
+    if (start === undefined || end === undefined) return undefined;
+    const relative = /^(?:today|tomorrow|yesterday)$/i
+      .exec(day)?.[0]
+      .toLowerCase();
+    const on = relative ?? `on ${day}`;
+    if (!(match.groups?.into ?? match.groups?.into2))
+      return end <= start ? `from ${from} to ${to} ${on}` : undefined;
+    if (end > start) return `from ${from} to ${to} ${on}`;
+    const before = relative
+      ? ({ today: "yesterday", tomorrow: "today" }[relative] ??
+        "the day before yesterday")
+      : `the day before ${day}`;
+    return `from ${from} ${before} to ${to} ${on}`;
+  });
+  result = rewrite(result, SHORT_DAY_BEFORE_CLOCK_RE, (match) =>
+    WEEKDAY_NAMES.find((day) => day.startsWith(match[1].toLowerCase()))
   );
   result = wordForms(result);
   result = rewrite(result, RESTATED_RE, (match) => {

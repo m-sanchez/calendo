@@ -486,3 +486,217 @@ describe("The precision of a range whose ends are boundaries", () => {
     ).toEqual([]);
   });
 });
+
+describe("A range across days reads each end with its own day", () => {
+  const recent = (at: At, weekday: number): string => {
+    const today = moment.tz(at.clock, ZONE).startOf("day");
+    const back = (today.day() - weekday + 7) % 7 || 7;
+    return today.subtract(back, "days").format("YYYY-MM-DD");
+  };
+  const at = (day: string, clock: string): string => `${day} ${clock}`;
+
+  it("reads short, dotted and capitalised weekdays beside a clock", () => {
+    const names: Record<number, readonly string[]> = {
+      5: ["fri", "Fri.", "FRI", "friday"],
+      6: ["sat", "Sat.", "SAT", "saturday"],
+      0: ["sun", "Sun.", "SUN", "Sunday"]
+    };
+    const starts = [
+      ["08:00", "08:00"],
+      ["8am", "08:00"],
+      ["8 a.m.", "08:00"],
+      ["9:30 am", "09:30"]
+    ] as const;
+    const ends = [
+      ["20:00", "20:00"],
+      ["8pm", "20:00"],
+      ["8 p.m.", "20:00"],
+      ["11:15pm", "23:15"]
+    ] as const;
+    const joins = ["to", "-", "until", "till"];
+    const pairs = [
+      [5, 0],
+      [6, 0],
+      [5, 6]
+    ] as const;
+    for (const clock of CLOCKS) {
+      const cases: [string, string][] = [];
+      pairs.forEach(([first, last], pair) =>
+        names[first].forEach((startName, turn) => {
+          const endName = names[last][(turn + pair) % 4];
+          const [startSaid, startClock] = starts[(turn + pair) % 4];
+          const [endSaid, endClock] = ends[(turn + 2 * pair) % 4];
+          const lead = turn % 2 ? "from " : "";
+          const firstDay = recent(clock, first);
+          const lastDay = plusDays(firstDay, (last - first + 7) % 7);
+          cases.push([
+            `${lead}${startName} ${startSaid} ${joins[turn]} ${endName} ${endSaid}`,
+            span(at(firstDay, startClock), at(lastDay, endClock), "minute")
+          ]);
+        })
+      );
+      expect(misread(cases, clock)).toEqual([]);
+    }
+  });
+
+  it("reads a clock range inside the week or weekend that frames it", () => {
+    expect(
+      misread([
+        [
+          "the weekend just gone, sat 08:00 to sun 20:00",
+          span("2026-12-05 08:00", "2026-12-06 20:00", "minute")
+        ],
+        [
+          "last weekend, from saturday 10:00 to sunday 18:30",
+          span("2026-12-05 10:00", "2026-12-06 18:30", "minute")
+        ],
+        [
+          "the weekend that has just passed, Sat 9pm - Sun 3am",
+          span("2026-12-05 21:00", "2026-12-06 03:00", "minute")
+        ],
+        [
+          "the week just gone, from tuesday 9am to thursday 5pm",
+          span("2026-12-01 09:00", "2026-12-03 17:00", "minute")
+        ],
+        ["the weekend just gone", span("2026-12-05", "2026-12-07", "day")]
+      ])
+    ).toEqual([]);
+  });
+
+  it("reads half past an hour said the short way", () => {
+    expect(
+      misread([
+        [
+          "between eleven last night and half six this morning",
+          span("2026-12-06 23:00", "2026-12-07 06:30", "minute")
+        ],
+        [
+          "between 10pm last night and half 5 this morning",
+          span("2026-12-06 22:00", "2026-12-07 05:30", "minute")
+        ],
+        [
+          "from half six to half eight this morning",
+          span("2026-12-07 06:30", "2026-12-07 08:30", "minute")
+        ],
+        [
+          "half six this morning",
+          span("2026-12-07 06:30", "2026-12-07 06:31", "minute")
+        ],
+        [
+          "at half seven yesterday evening",
+          span("2026-12-06 19:30", "2026-12-06 19:31", "minute")
+        ],
+        ["half nine on Friday", "ask bare-hour"],
+        ["one and a half hours ago", shown("90 minutes ago")]
+      ])
+    ).toEqual([]);
+  });
+
+  it("reads right up to, straight through and noon to an hour", () => {
+    expect(
+      misread([
+        [
+          "Saturday at 10 pm right up to midnight",
+          span("2026-12-05 22:00", "2026-12-06 00:00", "minute")
+        ],
+        [
+          "Friday at 9pm right up until midnight",
+          span("2026-12-04 21:00", "2026-12-05 00:00", "minute")
+        ],
+        [
+          "from 9am right through to 5pm yesterday",
+          span("2026-12-06 09:00", "2026-12-06 17:00", "minute")
+        ],
+        [
+          "noon to three on Saturday",
+          span("2026-12-05 12:00", "2026-12-05 15:00", "minute")
+        ],
+        [
+          "midday until four on Friday",
+          span("2026-12-04 12:00", "2026-12-04 16:00", "minute")
+        ],
+        [
+          "from noon till 5 on Thursday",
+          span("2026-12-03 12:00", "2026-12-03 17:00", "minute")
+        ],
+        [
+          "NOON - 2 on Sunday",
+          span("2026-12-06 12:00", "2026-12-06 14:00", "minute")
+        ]
+      ])
+    ).toEqual([]);
+  });
+
+  it("reads midnight at the start or end of the day named", () => {
+    expect(
+      misread([
+        [
+          "on Saturday from midnight at the start of the day until 9am",
+          span("2026-12-05 00:00", "2026-12-05 09:00", "minute")
+        ],
+        [
+          "on Friday from midnight at the beginning of the day to 6:30am",
+          span("2026-12-04 00:00", "2026-12-04 06:30", "minute")
+        ],
+        [
+          "on Sunday from 9pm until midnight at the end of the day",
+          span("2026-12-06 21:00", "2026-12-07 00:00", "minute")
+        ],
+        [
+          "from the start of last Friday until 9 that night",
+          span("2026-12-04 00:00", "2026-12-04 21:00", "minute")
+        ]
+      ])
+    ).toEqual([]);
+  });
+
+  it("starts a clock range over midnight the day before the night into a day", () => {
+    expect(
+      misread([
+        [
+          "overnight into 4 May 2025, from 10pm to 4am",
+          span("2025-05-03 22:00", "2025-05-04 04:00", "minute")
+        ],
+        [
+          "from 11pm to 5am overnight into Sunday",
+          span("2026-12-05 23:00", "2026-12-06 05:00", "minute")
+        ],
+        [
+          "the night before 12 March 2024, 21:00 to 03:00",
+          span("2024-03-11 21:00", "2024-03-12 03:00", "minute")
+        ],
+        [
+          "overnight into today from 23:00 to 05:30",
+          span("2026-12-06 23:00", "2026-12-07 05:30", "minute")
+        ],
+        [
+          "overnight into Sunday from 1am to 4am",
+          span("2026-12-06 01:00", "2026-12-06 04:00", "minute")
+        ],
+        [
+          "from 10pm to 4am on the night of 3 May 2025",
+          span("2025-05-03 22:00", "2025-05-04 04:00", "minute")
+        ]
+      ])
+    ).toEqual([]);
+  });
+
+  it("reads an end counted from the point the start named", () => {
+    expect(
+      misread([
+        [
+          "from half an hour before midnight on the night of 9 August 2025 until an hour after it",
+          span("2025-08-09 23:30", "2025-08-10 01:00", "minute")
+        ],
+        [
+          "from two hours before midnight on the night of 1 June 2024 to an hour after it",
+          span("2024-06-01 22:00", "2024-06-02 01:00", "minute")
+        ],
+        [
+          "from 15 minutes before noon on 3 March 2025 until 45 minutes after it",
+          span("2025-03-03 11:45", "2025-03-03 12:45", "minute")
+        ]
+      ])
+    ).toEqual([]);
+  });
+});
