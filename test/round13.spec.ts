@@ -2538,3 +2538,84 @@ describe("An offset from an anchor reads from that anchor", () => {
     }
   });
 });
+
+describe("Zones and written instants read as written", () => {
+  const at3 = (day: string, clock: string): string =>
+    moment.tz(`${day} ${clock}`, "YYYY-MM-DD HH:mm", "Etc/GMT+3").toISOString();
+  const utc = (day: string, clock: string): string =>
+    moment.utc(`${day} ${clock}`, "YYYY-MM-DD HH:mm").toISOString();
+  const minutes = (from: string, to: string): string => `${from} ${to} minute`;
+
+  it("reads an offset after UTC or GMT as that offset, also with a Unicode minus", () => {
+    for (const at of CLOCKS) {
+      const yesterday = dayOf(at, -1);
+      const nine = minutes(at3(yesterday, "09:00"), at3(yesterday, "09:01"));
+      const cases: readonly (readonly [string, string])[] = [
+        ["calls at 9am UTC−03:00 yesterday", nine],
+        ["calls at 9am UTC-03:00 yesterday", nine],
+        ["calls at 9am GMT−3 yesterday", nine],
+        [
+          "calls at 11:15 pm UTC-03:00 on 2 June 2025",
+          minutes("2025-06-03T02:15:00.000Z", "2025-06-03T02:16:00.000Z")
+        ],
+        [
+          "calls at 20:00 UTC−3 on 2 June 2025",
+          minutes("2025-06-02T23:00:00.000Z", "2025-06-02T23:01:00.000Z")
+        ],
+        [
+          "calls 14:00 UTC-15:00 UTC yesterday",
+          minutes(utc(yesterday, "14:00"), utc(yesterday, "15:00"))
+        ]
+      ];
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+
+  it("reads four digits to four digits before a zone as a clock range in that zone", () => {
+    for (const at of CLOCKS) {
+      const yesterday = dayOf(at, -1);
+      const window = minutes(utc(yesterday, "15:00"), utc(yesterday, "15:45"));
+      const cases: readonly (readonly [string, string])[] = [
+        ["calls yesterday 1500-1545z", window],
+        ["calls yday 1500-1545Z", window],
+        ["calls 1500-1545z yesterday", window],
+        ["calls yesterday 1500 to 1545 UTC", window]
+      ];
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+
+  it("reads starting at one point and ending at another, and an instant to now", () => {
+    for (const at of CLOCKS) {
+      const yesterday = dayOf(at, -1);
+      const now = at.clock.toISOString();
+      const cases: readonly (readonly [string, string])[] = [
+        [
+          "calls starting 2025-07-11T09:10:04+02:00 and ending 2025-07-11T09:11:20+02:00",
+          "2025-07-11T07:10:04.000Z 2025-07-11T07:11:21.000Z second"
+        ],
+        [
+          "calls from 2025-10-05T06:00:00Z to now",
+          `2025-10-05T06:00:00.000Z ${now} second`
+        ],
+        [
+          "calls from 2025-10-05T06:00:00Z until now",
+          `2025-10-05T06:00:00.000Z ${now} second`
+        ],
+        [
+          "calls starting at 3:10:05 pm UTC on June 4 2025 and ending at 3:11:30 pm UTC that day",
+          "2025-06-04T15:10:05.000Z 2025-06-04T15:11:31.000Z second"
+        ],
+        [
+          "calls from 3:10:05 pm on June 4 2025 to 3:11:30 pm that day",
+          span("2025-06-04 15:10:05", "2025-06-04 15:11:31", "second")
+        ],
+        [
+          "calls starting at 9am yesterday and ending at 5pm that day",
+          span(`${yesterday} 09:00`, `${yesterday} 17:00`, "minute")
+        ]
+      ];
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+});

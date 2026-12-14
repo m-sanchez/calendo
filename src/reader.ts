@@ -228,8 +228,9 @@ const COLON_CLOCK =
 const NOT_A_TIME =
   "(?!\\s*(?:mb|gb|kb|tb|%|percent|hours?|hrs?|mins?|minutes?|secs?|seconds?|days?|km|kg|aed|usd|eur|dollars?|euros?|dirhams?)\\b)";
 const DOT_CLOCK = `(?<![$€£\\d.])\\d{1,2}\\.\\d{2}(?![\\d.])${NOT_A_TIME}`;
+/** A sign glued to UTC is its offset unless another zone follows the number. */
 const ZONE =
-  "(?:\\s*(?:UTC|GMT)(?:\\s*[+-]\\s*\\d{1,2}(?::?\\d{2})?)?|(?<=\\d)Z|\\s*\\+\\d{2}:?\\d{2}|\\s*@[A-Za-z_]+(?:\\/[A-Za-z_+-]+)+)(?![\\w])";
+  "(?:\\s*(?:UTC|GMT)(?:\\s*[+-]\\s*\\d{1,2}(?::?\\d{2})?|(?![+-]\\d{1,2}(?::?\\d{2})?(?![\\d:])(?!\\s*(?:UTC|GMT|Z)\\b)))|(?<=\\d)Z|\\s*\\+\\d{2}:?\\d{2}|\\s*@[A-Za-z_]+(?:\\/[A-Za-z_+-]+)+)(?![\\w])";
 const CLOCK = `(?:(?:${COLON_CLOCK}|${DOT_CLOCK})(?:${ZONE})?)`;
 const CLOCK_START = `(?:${CLOCK}|\\d{1,2}(?=\\s*(?:-|–|to|until|and)\\s*\\d{1,2}\\s*[ap]\\.?m))`;
 const BARE_HOUR = "\\d{1,2}(?:\\s*o['’]?clock)?(?![\\d:h.]|\\s*[ap]\\.?m)";
@@ -3118,11 +3119,15 @@ const LENGTH = `(?:${COUNT_WORD}\\s+and\\s+a\\s+half\\s+${LEN_UNIT}|${LEN_PART}(
 const POINT = `(?:(?:right\\s+)?now|${AGO_PHRASE}|midnight\\s+at\\s+the\\s+(?:start|end)\\s+of\\s+(?:the\\s+)?${DAY}|${CLOCK}(?:,?\\s+(?:on\\s+)?(?:the\\s+)?${DAY})?|${DAY},?\\s+at\\s+${CLOCK}|(?:the\\s+)?${DAY})`;
 const OFFSET_POINT = `(?:${LENGTH}\\s+(?:before|after)\\s+${POINT})`;
 const CLOCKED_POINT = `(?:${CLOCK}(?:,?\\s+(?:on\\s+)?(?:the\\s+)?${DAY})?|${DAY},?\\s+(?:at\\s+)?${CLOCK})`;
+/** "Starting at 9:10 and ending at 9:20": the second time closes the range. */
+const CLOSING_AND =
+  "and\\s+(?:end(?:s|ed|ing)?|finish(?:es|ed|ing)?|stop(?:s|ped|ping)?)(?:\\s+(?:at|on))?";
+const RANGE_OPENER =
+  "(?:from|between|(?:starting|beginning|commencing)(?:\\s+(?:at|on|from))?)";
 const SPECIAL_POINT = `(?:(?:right\\s+)?now(?:\\s+today)?|midnight\\s+at\\s+the\\s+(?:start|end)\\s+of\\s+(?:the\\s+)?${DAY}|(?:the\\s+)?(?:very\\s+)?(?:start|beginning|end)\\s+of\\s+(?:the\\s+)?${DAY}|(?:the\\s+)?(?:first|last)\\s+minute\\s+of\\s+(?:the\\s+)?${DAY}|${CLOCKED_POINT})`;
 const ANY_POINT = `(?:${SPECIAL_POINT}|(?:the\\s+)?${DAY})`;
 const END_REF = `(?:(?:${CLOCK}|\\d{1,2})\\s+)?(?:on\\s+)?(?:that(?:\\s+same)?|the\\s+same)\\s+(?:night|morning|afternoon|evening|day)|(?:(?:${CLOCK}|\\d{1,2})\\s+)?(?:on\\s+)?the\\s+(?:following|next)\\s+(?:day|${WD})`;
-const POINT_SEP =
-  "(?:to|until|till|through|thru|and|(?:right\\s+)?up\\s+(?:to|until|till)(?:\\s+but\\s+excluding)?)";
+const POINT_SEP = `(?:to|until|till|through|thru|${CLOSING_AND}|and|(?:right\\s+)?up\\s+(?:to|until|till)(?:\\s+but\\s+excluding)?)`;
 const SMALL_PART = `(?:(?:${COUNT_WORD}|half\\s+an?|a\\s+quarter\\s+of\\s+an?)(?:\\s+|-))?(?:hours?|minutes?|seconds?)`;
 const ROLLING_LENGTH = `(?:${COUNT_WORD}\\s+and\\s+a\\s+half\\s+${LEN_UNIT}|${LEN_PART}(?:\\s*,?\\s+and\\s+(?:${LEN_PART}|a\\s+(?:half|quarter)))+|${SMALL_PART})`;
 const WINDOW_NOUN =
@@ -3240,7 +3245,7 @@ function readPoint(
       };
     const part = reference[2]?.toLowerCase();
     const bare = /^\d{1,2}$/.exec(reference[1].trim());
-    const clock = bare
+    const clock: Clock | undefined = bare
       ? {
           hour:
             (Number(bare[0]) % 12) +
@@ -3253,7 +3258,13 @@ function readPoint(
     if (!clock) return ask("bare-hour");
     const instant = localInstant(civil, clock, ctx.zone);
     if (!instant) return ask("invalid-date");
-    return { instant, precision: "minute", day: civil };
+    const rule = zoneRule(clock);
+    return {
+      instant,
+      precision: clock.second !== undefined ? "second" : "minute",
+      day: civil,
+      ...(rule ? { rule } : {})
+    };
   }
   const bound =
     /^(?:the\s+)?(?:very\s+)?(?:(start|beginning|end)\s+of|(first|last)\s+minute\s+of)\s+(?:the\s+)?(.+)$/i.exec(
@@ -3936,7 +3947,7 @@ function composedRules(): Rule[] {
     },
     {
       pattern: g(
-        `${B}(?:from|between)\\s+(?:(?<a>${SPECIAL_POINT})\\s*,?\\s*${POINT_SEP}\\s+(?<b>${END_REF}|${ANY_POINT})|(?<a2>${ANY_POINT})\\s*,?\\s*${POINT_SEP}\\s+(?<b2>${END_REF}|${SPECIAL_POINT}))(?![\\w/]|:\\d)`
+        `${B}${RANGE_OPENER}\\s+(?:(?<a>${SPECIAL_POINT})\\s*,?\\s*${POINT_SEP}\\s+(?<b>${END_REF}|${ANY_POINT})|(?<a2>${ANY_POINT})\\s*,?\\s*${POINT_SEP}\\s+(?<b2>${END_REF}|${SPECIAL_POINT}))(?![\\w/]|:\\d)`
       ),
       read: (match, clause, ctx) => {
         const groups = groupsOf(match);
@@ -5546,7 +5557,25 @@ const RULES: readonly Rule[] = [
   },
   {
     pattern: g(
-      `${B}(?:(?:from|between)\\s+)?(${INSTANT})${TO}(${INSTANT})${E}`
+      `${B}(?:from|(?:starting|beginning|commencing)(?:\\s+(?:at|from))?)\\s+(${INSTANT})\\s*(?:to|until|till|through|thru|up\\s+(?:to|until|till))\\s+(?:right\\s+)?now${E}`
+    ),
+    read: (match, clause, ctx) => {
+      const from = instantIn(match[1], ctx);
+      if (!from) return ask("invalid-date");
+      if (from.instant > ctx.clock.toISOString())
+        return ask("backwards", [`from now to ${match[1]}`]);
+      return period(
+        { lower: from.instant, upper: ctx.clock.toISOString() },
+        clause,
+        from.seconds ? "second" : "minute",
+        true,
+        ["from the time named to when this was asked"]
+      );
+    }
+  },
+  {
+    pattern: g(
+      `${B}(?:${RANGE_OPENER}\\s+)?(${INSTANT})(?:${TO}|\\s*,?\\s*${CLOSING_AND}\\s+)(${INSTANT})${E}`
     ),
     read: (match, clause, ctx) => {
       const from = instantIn(match[1], ctx);

@@ -336,6 +336,13 @@ const WORDS: readonly (readonly [RegExp, string])[] = [
   ],
   [
     regExp(
+      `(?<!\\b(?:(?:${MONTH_WORDS})\\.?|q[1-4]|h[12])\\s*,?\\s+(?:\\d{1,2}(?:st|nd|rd|th)?,?\\s+)?)\\b([01]\\d|2[0-3])([0-5]\\d)(?=\\s*(?:[-–]|to|thru|through|until|till)\\s*(?:[01]\\d|2[0-3])[0-5]\\d\\s*(?:UTC|GMT|Z)\\b)`,
+      "i"
+    ),
+    "$1:$2"
+  ],
+  [
+    regExp(
       `(?<!\\b(?:(?:${MONTH_WORDS})\\.?|q[1-4]|h[12])\\s*,?\\s+(?:\\d{1,2}(?:st|nd|rd|th)?,?\\s+)?)\\b([01]\\d|2[0-3])([0-5]\\d)(?=\\s*(?:UTC|GMT|Z)\\b)`,
       "i"
     ),
@@ -858,6 +865,11 @@ const TENS_OF_CENTURY = [
 export function normaliseDateWords(source: Rewritten): Rewritten {
   let result = rewrite(
     source,
+    /(?<=\b(?:UTC|GMT)\s*)\u2212(?=\s*\d)/i,
+    () => "-"
+  );
+  result = rewrite(
+    result,
     /(?<!\b(?:\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten|and|plus|single|whole|full)\s+)\b(?:the\s+)?day\s+(before|after)\s+today\b/i,
     (match) => (/^before$/i.test(match[1]) ? "yesterday" : "tomorrow")
   );
