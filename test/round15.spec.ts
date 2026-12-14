@@ -924,6 +924,45 @@ describe("A reading counted from now has basis relative", () => {
       expect([text, ...new Set(bases([text]))]).toEqual([text, "inferred"]);
   });
 
+  it("an nth weekday or an edge day is counted from now only with its period", () => {
+    const bases = (text: string): string[] => [
+      text,
+      ...new Set(
+        CLOCKS.flatMap((at) =>
+          [undefined, at.inView].map((inView) =>
+            basisOf(readText(text, ZONE, at.clock, inView))
+          )
+        )
+      )
+    ];
+    for (const text of [
+      ...every(
+        list("|the day after |the Sunday before |3 days after "),
+        list(
+          "the first Monday of December 2026|the final Sunday of August 2026|the last day of 2025|the second to last day of 2025"
+        )
+      ),
+      ...list(
+        "the day after the first Monday of December|on the twenty first of the sixth month of twenty twenty five|the week of the first Monday of December 2026|the week of the last day of 2025|the week beginning the first Monday of January 2027"
+      ),
+      ...list(
+        "from the first Monday of December 2026 to 10 December 2026|from the last day of 2025 to 3 January 2026"
+      )
+    ])
+      expect(bases(text)).toEqual([text, "explicit"]);
+    for (const text of list(
+      "the first Monday of December|calls on the last Friday of November"
+    ))
+      expect(bases(text)).toEqual([text, "inferred"]);
+    expect(
+      notCounted(
+        list(
+          "the first Monday of next month|the day after the first Monday of next month|the first Monday of December last year|the second Tuesday of this year|the last day of the year"
+        )
+      )
+    ).toEqual([]);
+  });
+
   it("the examples", () => {
     for (const [text, from, to, precision] of lines(`
       who called him the day before yesterday | 2026-12-05 | 2026-12-06 | day

@@ -87,9 +87,11 @@ carries the rule it used in `rule`, so the reading can be shown and corrected.
   has basis `relative`, also where a day or a named day in it was first written
   as a date: "the day before yesterday", "three Mondays ago", "the 5th of two
   months ago", "Q2 two years ago", "March last year", "last Good Friday", "the
-  last 3 working days" and, in a range in view, "until tomorrow". A day counted
-  from a written date stays `explicit` ("2 weeks before 3 May"), and a date
-  whose year is inferred stays `inferred` ("3 May").
+  last 3 working days" and, in a range in view, "until tomorrow". A day of a
+  written month or year, or counted from a written date, is `explicit` ("the
+  first Monday of December 2026", "the last day of 2025", "2 weeks before 3
+  May"), and a date whose year is inferred is `inferred` ("3 May", "the first
+  Monday of December").
 - The question asked is always the one for the form. The general "could not be
   read" question is only for words that fit no row here.
 

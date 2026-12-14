@@ -1487,6 +1487,19 @@ const asDay = (reading: Reading, ctx: Context): DayRead | Reading => {
 const dayOf = (civil: Civil, rule: string): DayRead | Reading =>
   validDay(civil) ? { civil, relative: true, rule } : ask("invalid-date");
 
+/** A day fixed by its own words: a written year, or one inferred when none is said. */
+const writtenDay = (
+  day: DayRead | Reading,
+  inferred?: number
+): DayRead | Reading =>
+  isDay(day)
+    ? {
+        ...day,
+        relative: false,
+        ...(inferred === undefined ? {} : { inferred })
+      }
+    : day;
+
 const stepTo = (from: Civil, weekday: number, direction: 1 | -1): Civil => {
   let civil = shiftDays(from, direction);
   while (weekdayOf(civil) !== weekday) civil = shiftDays(civil, direction);
@@ -2025,12 +2038,12 @@ function composedDay(
     )
       if (weekdayOf(civil) === wanted) days.push(civil);
     const civil = index < 0 ? days[days.length - 1] : days[index - 1];
-    return civil
-      ? dayOf(
-          civil,
-          `the ${nthYear[1].toLowerCase()} ${WEEKDAYS[wanted]} of ${year}`
-        )
-      : ask("invalid-date");
+    if (!civil) return ask("invalid-date");
+    const day = dayOf(
+      civil,
+      `the ${nthYear[1].toLowerCase()} ${WEEKDAYS[wanted]} of ${year}`
+    );
+    return nthYear[4] ? writtenDay(day) : day;
   }
   const nth = regExp(
     `^(${NTH}) (${WD}) (?:of|in) (?:(${MONTH})(?:,? (\\d{4}))?(?: (?:of )?(last|this|next) year| (${COUNT_WORD}) years? ago| (the year before last))?|(last|this|next) month|(the month before last))$`,
@@ -2066,12 +2079,14 @@ function composedDay(
       (_day, at) => ({ year, month, day: at + 1 })
     ).filter((civil) => weekdayOf(civil) === wanted);
     const civil = index < 0 ? days[days.length - 1] : days[index - 1];
-    return civil
-      ? dayOf(
-          civil,
-          `the ${nth[1].toLowerCase()} ${WEEKDAYS[wanted]} of ${monthTitle(month)} ${year}`
-        )
-      : ask("invalid-date");
+    if (!civil) return ask("invalid-date");
+    const day = dayOf(
+      civil,
+      `the ${nth[1].toLowerCase()} ${WEEKDAYS[wanted]} of ${monthTitle(month)} ${year}`
+    );
+    return !nth[3] || nth[5] || nth[6] || nth[7]
+      ? day
+      : writtenDay(day, nth[4] ? undefined : year);
   }
   const yearEdge = regExp(
     `^(first|1st|last|final|second[ -]to[ -]last) day of (?:(\\d{4})|(?:the )?(last|this|next|previous|current) (year|week|quarter)|the (year|week|quarter))(?:,? (${WD}))?$`,
@@ -2096,7 +2111,8 @@ function composedDay(
         : last;
     if (yearEdge[6] && weekdayIndex(yearEdge[6]) !== weekdayOf(civil))
       return ask("weekday-mismatch", [weekdayText(civil)]);
-    return dayOf(civil, `the ${edge} day of that ${unit}`);
+    const day = dayOf(civil, `the ${edge} day of that ${unit}`);
+    return yearEdge[2] ? writtenDay(day) : day;
   }
   const unitEdge = regExp(
     `^(start|beginning|end) of (?:(?:the )?(?:(last|this|next|previous|current) )?(week|month|quarter|year)|(.+))$`,
@@ -5705,8 +5721,9 @@ function lateCoverageRules(): Rule[] {
           wholeDays(day.civil, day.civil, ctx.zone),
           clause,
           "day",
-          true,
-          [dayRule(day)]
+          day.relative,
+          [dayRule(day)],
+          day.inferred !== undefined
         );
       }
     },
@@ -7579,7 +7596,14 @@ function frameAndPart(
       plainPeriod(date.reading.value, ctx.zone)
     ) {
       const said = `${lead[0]}${date.text}`;
-      const reading = ledReading(lead[0], date.reading.value, said, ctx);
+      const value = date.reading.value;
+      const reading = ledReading(
+        lead[0],
+        value,
+        said,
+        ctx,
+        () => value.relative
+      );
       return reading && { ...span, text: said, reading };
     }
   }
@@ -7692,7 +7716,14 @@ function leadApplied(scanned: Scanned, text: string, ctx: Context): Scanned {
   if (!lead) return scanned;
   const start = only.start + own.length - lead[1].length;
   const clause = text.slice(start, only.end).trim();
-  const reading = ledReading(lead[1], only.reading.value, clause, ctx);
+  const value = only.reading.value;
+  const reading = ledReading(
+    lead[1],
+    value,
+    clause,
+    ctx,
+    () => value.relative && movesWithClock(only.text, value, ctx)
+  );
   return reading
     ? {
         found: [{ ...only, start, text: clause, reading }],
@@ -7701,18 +7732,43 @@ function leadApplied(scanned: Scanned, text: string, ctx: Context): Scanned {
     : scanned;
 }
 
+/** Whether the words give other dates when read 400 days later. */
+function movesWithClock(
+  words: string,
+  value: Pick<Period, "lower" | "upper">,
+  ctx: Context
+): boolean {
+  const clock = new Date(ctx.clock.valueOf() + 400 * 86_400_000);
+  const later = {
+    ...ctx,
+    clock,
+    today: calendarZones.civilAt(clock.toISOString(), ctx.zone)
+  };
+  const [again] = scan(words, later).found;
+  return (
+    again?.reading.kind !== "range" ||
+    again.reading.value.lower !== value.lower ||
+    again.reading.value.upper !== value.upper
+  );
+}
+
 /** A range word before a whole day, month or year: read as before its plain date. */
 function ledReading(
   lead: string,
-  value: Pick<Period, "lower" | "upper"> & { readonly relative?: boolean },
+  value: Pick<Period, "lower" | "upper">,
   clause: string,
-  ctx: Context
+  ctx: Context,
+  fromNow: () => boolean = () => false
 ): Reading | undefined {
   const plain = plainPeriod(value, ctx.zone);
   if (!plain) return undefined;
   const [again, ...more] = scan(`${lead}${plain}`, ctx).found;
   if (again && !more.length && again.start === 0)
-    return countedWith(again.reading, value.relative === true);
+    return again.reading.kind === "range" &&
+      !again.reading.value.relative &&
+      fromNow()
+      ? countedWith(again.reading)
+      : again.reading;
   if (
     !/^(?:right\s+)?(?:through|thru|until|till|up\s|before\s|prior\s+to\s)/i.test(
       lead
@@ -7792,7 +7848,11 @@ function partInFrame(
       text: candidate,
       reading: countedWith(
         only.reading,
-        counted.length > 0 || (plain.includes(candidate) && outer.relative)
+        counted.length > 0 ||
+          (plain.includes(candidate) &&
+            outer.relative &&
+            !inner.relative &&
+            movesWithClock(frameText, outer, ctx))
       )
     };
   }
