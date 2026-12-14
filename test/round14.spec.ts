@@ -1428,6 +1428,7 @@ describe("A month, day or weekday of a counted unit", () => {
 });
 
 type Said = { q: string; nth: string; y: number };
+type Unit = { unit: string; letter: string };
 
 describe("Quarters said in other words", () => {
   const quarter = (year: number, number: number): string => {
@@ -1483,5 +1484,74 @@ describe("Quarters said in other words", () => {
         ["The opening day of this quarter", daySpan("2026-10-01")]
       ])
     ).toEqual([]);
+  });
+});
+
+describe("To-date periods in every spelling", () => {
+  const units = [
+    { unit: "year", letter: "Y", start: "year" },
+    { unit: "month", letter: "M", start: "month" },
+    { unit: "week", letter: "W", start: "isoWeek" },
+    { unit: "quarter", letter: "Q", start: "quarter" }
+  ] as const;
+  const fromStart = (
+    start: (typeof units)[number]["start"],
+    at: At,
+    end?: string
+  ): string =>
+    `${moment.tz(at.clock, ZONE).startOf(start).toISOString()} ${end ? local(`${dayOf(at, 0)} ${end}`) : at.clock.toISOString()} minute`;
+
+  it("reads glued, spaced and dotted to-date forms up to the request clock", () => {
+    const forms = [
+      (said: Unit) => `${said.unit}2date`,
+      (said: Unit) => `${said.unit}todate`,
+      (said: Unit) =>
+        `${said.unit.charAt(0).toUpperCase()}${said.unit.slice(1)}-2-Date`,
+      (said: Unit) => `texts ${said.letter} T D`,
+      (said: Unit) => `${said.letter.toLowerCase()}.t.d.`,
+      (said: Unit) => `calls ${said.unit} 2 date`
+    ];
+    for (const clock of CLOCKS) {
+      const cases: [string, string][] = [];
+      units.forEach(({ unit, letter, start }, row) =>
+        forms.forEach((form, turn) => {
+          if ((row + turn) % 2) return;
+          cases.push([form({ unit, letter }), fromStart(start, clock)]);
+        })
+      );
+      expect(misread(cases, clock)).toEqual([]);
+    }
+  });
+
+  it("ends a to-date period at a clock said after it", () => {
+    const ends = [
+      { said: "up to 8am today", clock: "08:00" },
+      { said: "until 09:30 today", clock: "09:30" },
+      { said: "till 7am today", clock: "07:00" },
+      { said: "up to 08:15 today", clock: "08:15" }
+    ];
+    const cases: [string, string][] = [];
+    units.forEach(({ unit, letter, start }, row) =>
+      ends.forEach(({ said, clock }, turn) => {
+        const name = turn % 2 ? `${unit} to date` : `${letter}TD`;
+        cases.push([
+          `${row % 2 ? "calls " : ""}${name} ${said}`,
+          fromStart(start, MONDAY, clock)
+        ]);
+      })
+    );
+    expect(misread(cases)).toEqual([]);
+  });
+
+  it("confirms the week start said in brackets only when it is the configured one", () => {
+    expect(
+      misread([
+        ["week-to-date (week starts Monday)", fromStart("isoWeek", MONDAY)],
+        ["WTD (week starting Monday)", fromStart("isoWeek", MONDAY)],
+        ["week to date, week begins on Monday", fromStart("isoWeek", MONDAY)],
+        ["week to date, weeks start on a Monday", fromStart("isoWeek", MONDAY)]
+      ])
+    ).toEqual([]);
+    expect(shown("week-to-date (week starts Sunday)")).toMatch(/^ask /);
   });
 });

@@ -402,7 +402,12 @@ const FIRST_WEEKS_FROM_RE = regExp(
 );
 /** "The last full week (Mon to Sun)": the week's own days said again. */
 const WEEK_DAYS_SAID_RE = regExp(
-  `(?<=\\bweek\\s*)[(,]\\s*(?<from>${WD})\\s*(?:to|-|–|through|thru)\\s*(?<to>${WD})\\s*\\)?`,
+  `(?<=\\bweek\\s*)[(,]\\s*(?<from>${WD})\\s*(?:to|-|–|through|thru)\\s*(?<to>${WD})(?:\\s*\\))?`,
+  "i"
+);
+/** "Week to date (week starts Monday)": the week start said again. */
+const WEEK_START_SAID_RE = regExp(
+  `(?<=\\b(?:date|weeks?|wtd)\\s*)[(,]\\s*(?:with\\s+)?(?:the\\s+|our\\s+)?weeks?\\s+(?:starts?|starting|begins?|beginning)\\s+(?:on\\s+)?(?:an?\\s+)?(?<day>${WD})s?(?:\\s*\\))?`,
   "i"
 );
 /** "Between 8 and 3 hours ago": the larger count is the earlier end. */
@@ -729,7 +734,10 @@ const WORDS: readonly (readonly [RegExp, string])[] = [
     /\b(?:the\s+)?(?:last|latest|most\s+recent|previous)\s+(?:full|whole|complete|completed|entire|finished)\s+(?:weekend|wkend|wknd)\b/i,
     "last weekend"
   ],
+  [/\b(year|month|week|quarter|qtr)[-\s]?(?:2|to)[-\s]?date\b/i, "$1 to date"],
   [/\btodate\b/i, "to date"],
+  [/\b([YMWQ])\s+T\s+D\b/, "$1TD"],
+  [/\b([ymwq])\.\s?t\.\s?d\b\.?/i, "$1td"],
   [
     /(?<=^|\b(?:of|in|for|during|over|throughout|across)\s+)calendar\s+(?=(?:19|20)\d{2}\b)/i,
     ""
@@ -793,6 +801,10 @@ const WORDS: readonly (readonly [RegExp, string])[] = [
   [/\b(?:twelve|12)\s+(noon|midnight)\b/i, "$1"],
   [/\b(between|from)\s+the\s+hours\s+of\b/i, "$1"],
   [/\bwtd\b/i, "week to date"],
+  [
+    /(?<!\b(?:last|previous|prior|next)\s+)\b(year|month|week|quarter)\s+to\s+date,?\s+(?:up\s+to|until|till|through|to)\s+(?=\d|(?:now|today|tonight|yesterday|noon|midnight|the\s+end|last|this|end)\b)/i,
+    "from the start of this $1 until "
+  ],
   [/\bwks\b/i, "weeks"],
   [/\bwk\b/i, "week"],
   [/\byrs\b/i, "years"],
@@ -1364,6 +1376,13 @@ export function normaliseDateWords(source: Rewritten): Rewritten {
       ? ""
       : undefined;
   });
+  result = rewrite(result, WEEK_START_SAID_RE, (match) =>
+    WEEKDAY_NAMES.findIndex((name) =>
+      name.startsWith((match.groups?.day ?? "").toLowerCase().slice(0, 3))
+    ) === weekStartIndex()
+      ? ""
+      : undefined
+  );
   result = rewrite(result, BETWEEN_AGO_RE, (match) => {
     const { one = "", two = "", unit = "", ago = "" } = match.groups ?? {};
     const [far, near] =
