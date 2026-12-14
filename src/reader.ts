@@ -194,7 +194,7 @@ const MONTH_END = `(?:the\\s+)?(?:first|1st|last|final)\\s+day\\s+of\\s+(?:the\\
 /** A date word that stands alone ends at a mark or a word it cannot count. */
 const FREE_AFTER = `(?![\\w])(?=\\s*(?:$|[,;:?!()]|\\.(?:\\s|$)|(?!of\\b)${FUNCTION_WORD}\\b))`;
 const ALONE_AFTER = `(?![\\w])(?=\\s*(?:$|[,;:?!()]|\\.(?:\\s|$)|(?:with|near|for|via|per|versus|vs|please|pls|thanks|which|who|whom|whose|what|where|why|how|when|while|if|but|because|also|too|again|only|just|still|yet|though|although|unless|whether|without|against|did|does|do)\\b|${ZONE_ABBREVIATION}(?![\\w])|@[A-Za-z_]+\\/|[+-]\\d{1,2}(?::?\\d{2})?(?![\\w])|${HEDGE_TAIL}(?![\\w-])))`;
-const MONTH_DAY_ALONE = `(?:(?:the\\s+)?\\d{1,2}(?:st|nd|rd|th)(?=\\s*(?:$|[.,;:?!()]|(?:at|from|between|and|to|until|till|through|onwards?|on|give|show|list|pull|get|find|tell|which|what|who|how|did|was|were|any)\\b))|(?<=\\b(?:(?:on|since|until|till|from|by|before|after|through|between|for)\\s+|(?:\\d{1,2}(?:st|nd|rd|th)|yesterday|today|tomorrow|${WD}|${MONTH})\\s*(?:to|and|&|-|–)\\s+)(?:the\\s+)?)(?:the\\s+)?\\d{1,2}(?:st|nd|rd|th)(?![\\w])(?!\\s+${ORDINAL_THING}))`;
+const MONTH_DAY_ALONE = `(?:(?:the\\s+)?\\d{1,2}(?:st|nd|rd|th)(?=\\s*(?:$|[.,;:?!()&]|(?:at|from|between|and|to|until|till|through|onwards?|on|give|show|list|pull|get|find|tell|which|what|who|how|did|was|were|any)\\b))|(?<=\\b(?:(?:on|since|until|till|from|by|before|after|through|between|for)\\s+|(?:\\d{1,2}(?:st|nd|rd|th)|yesterday|today|tomorrow|${WD}|${MONTH})\\s*(?:to|and|&|-|–)\\s+)(?:the\\s+)?)(?:the\\s+)?\\d{1,2}(?:st|nd|rd|th)(?![\\w])(?!\\s+${ORDINAL_THING}))`;
 const COUNT_WORD = `(?:\\d{1,4}|${NUMBER_WORD})`;
 const WD_LONG =
   "(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|tues|thurs?|fri)";
@@ -239,7 +239,7 @@ const BARE_HOUR = "\\d{1,2}(?:\\s*o['’]?clock)?(?![\\d:h.]|\\s*[ap]\\.?m)";
 const INSTANT =
   "\\d{4}-\\d{2}-\\d{2}[T\\s]\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d+)?)?(?:Z|[+-]\\d{2}:?\\d{2}|\\s?(?:UTC|GMT))?";
 const INSTANT_ZONE_RE = /(?:Z|[+-]\d{2}:?\d{2}|\s?(?:UTC|GMT))$/i;
-const TO = "\\s*(?:to|until|till|through|up\\s+to|and|-|–|\\.\\.)\\s*";
+const TO = "\\s*(?:to|until|till|through|up\\s+to|and|&|-|–|\\.\\.)\\s*";
 const COUNT = `(\\d{1,4}|${NUMBER_WORD})`;
 const B = "(?<![\\w/.:-])";
 const E = "(?![\\w/]|:\\S)";
@@ -7482,7 +7482,7 @@ const LENGTH_SIDE_RE = regExp(
   "i"
 );
 const SHARED_TAIL_RE = regExp(
-  `^(?:(?:of|in|on)\\s+\\S.*|(?:19|20)\\d{2}|(?:last|this|next)\\s+(?:week|month|year|quarter)|${MONTH}(?:,?\\s+(?:19|20)\\d{2})?)$`,
+  `^(?:(?:of|in|on)\\s+\\S.*|(?:19|20)\\d{2}|(?:last|this|next|nxt|previous|prev|following|coming)\\s+(?:week|wk|month|mth|mnth|year|yr|quarter|qtr|fortnight)|${MONTH}(?:,?\\s+(?:19|20)\\d{2})?)$`,
   "i"
 );
 const LIST_LEAD_RE = /^(?:in|on|during|for|at|over|throughout)\s+/i;
@@ -7525,7 +7525,7 @@ function listedPeriods(
     /\b(?:between|from)\s+(?:the\s+)?$/i.test(original.slice(0, at))
   )
     return undefined;
-  const left = span.slice(0, joins[0].index).trim();
+  const left = span.slice(0, joins[0].index).trim().replace(/,$/, "");
   const right = span.slice(joins[0].index + joins[0][0].length).trim();
   if (
     !left ||

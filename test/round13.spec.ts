@@ -3045,3 +3045,52 @@ describe("Before a whole year or month asks from when, as until does", () => {
     expect(misread(cases)).toEqual([]);
   });
 });
+
+describe("Days joined by & are a list, as with and", () => {
+  it("offers each day with the month they share, in short spellings too", () => {
+    expect(
+      offered("texts 1st & 3rd this mth", MONDAY, "several-dates")
+    ).toEqual([
+      span("2026-12-01", "2026-12-02", "day"),
+      span("2026-12-03", "2026-12-04", "day")
+    ]);
+    expect(
+      offered("calls 4th and 6th last mth", MONDAY, "several-dates")
+    ).toEqual([
+      span("2026-11-04", "2026-11-05", "day"),
+      span("2026-11-06", "2026-11-07", "day")
+    ]);
+    expect(
+      offered("calls 4th, and 6th last month", THURSDAY, "several-dates")
+    ).toEqual([
+      span("2026-09-04", "2026-09-05", "day"),
+      span("2026-09-06", "2026-09-07", "day")
+    ]);
+    expect(offered("calls Q1, and Q3 2025", MONDAY, "several-dates")).toEqual([
+      span("2025-01-01", "2025-04-01", "month"),
+      span("2025-07-01", "2025-10-01", "month")
+    ]);
+  });
+
+  it("names each day in the question", () => {
+    const reading = read("texts 1st & 3rd this mth");
+    expect(
+      reading?.kind === "question"
+        ? reading.options.map((option) => option.label)
+        : []
+    ).toEqual(["1 December 2026", "3 December 2026"]);
+  });
+
+  it("two touching days stay one range", () => {
+    for (const at of CLOCKS)
+      expect(
+        misread(
+          [
+            ["calls on 4 & 5 May", span("2026-05-04", "2026-05-06", "day")],
+            ["texts on 4 and 5 May", span("2026-05-04", "2026-05-06", "day")]
+          ],
+          at
+        )
+      ).toEqual([]);
+  });
+});
