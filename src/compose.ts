@@ -4,6 +4,7 @@ import { weekStartIndex } from "./conventions";
 import { inZone, startOfUnit } from "./zones";
 import {
   FUNCTION_WORD,
+  GOING_ON,
   LASTING_THING,
   MONTH,
   NUMBER_WORD,
@@ -113,6 +114,24 @@ const NTH_DAY =
 const WEEKDAY_STARTS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 const LAST = "last|final|closing|latest";
 
+const MONTH_ALONE_RE = regExp(
+  `^(?:the\\s+month\\s+of\\s+)?(${MONTH})\\.?$`,
+  "i"
+);
+const MONTH_STARTS = [
+  "jan",
+  "feb",
+  "mar",
+  "apr",
+  "may",
+  "jun",
+  "jul",
+  "aug",
+  "sep",
+  "oct",
+  "nov",
+  "dec"
+];
 const TIMED_RE = regExp(
   `\\d|\\b(?:${MONTH}|${WD}|now|today|yesterday|tomorrow|tonight|noon|midnight|morning|afternoon|evening|night|day|date|week|weekend|fortnight|month|quarter|year|hour|minute|second|moment|time|start|beginning|end|close|one|then|christmas|easter|eid|ramadan|eve)`,
   "i"
@@ -231,10 +250,6 @@ const ordinalOf = (raw: string): number => {
     : (ORDINAL_WORDS[first] ?? Number.NaN);
 };
 
-/** A verb that carries a range on to its end: "start on 1 March and carry on through May". */
-export const GOING_ON =
-  "(?:go(?:es|ing)?|went|run(?:s|ning)?|ran|continu(?:e|es|ed|ing)|carr(?:y|ies|ied|ying)\\s+on|keep(?:s|ing)?\\s+(?:going|on)|kept\\s+(?:going|on)|stretch(?:es|ed|ing)?|extend(?:s|ed|ing)?)";
-
 class Composer {
   private taken: Composed[] = [];
 
@@ -322,12 +337,27 @@ class Composer {
   private read(piece: string, after?: string): Span | undefined {
     const text = piece.trim();
     if (!TIMED_RE.test(text)) return undefined;
+    const later = after ? this.laterMonth(text, after) : undefined;
+    if (later) return this.host.alone(later, after);
     return (
       this.host.alone(text, after) ??
       (/^(?:(?:19|20)\d{2}\b|[a-z]{3,9}\b(?:\s+(?:19|20)\d{2})?$)/i.test(text)
         ? this.host.alone(`in ${text}`, after)
         : undefined)
     );
+  }
+
+  /** A month ending a range is the first such month from the start, if begun. */
+  private laterMonth(text: string, after: string): string | undefined {
+    const month = MONTH_ALONE_RE.exec(text);
+    if (!month) return undefined;
+    const begins = this.at(after);
+    const today = this.at(this.host.clock.toISOString());
+    const index = MONTH_STARTS.indexOf(month[1].slice(0, 3).toLowerCase());
+    const year = begins.year() + (index < begins.month() ? 1 : 0);
+    return year * 12 + index <= today.year() * 12 + today.month()
+      ? `in ${month[1]} ${year}`
+      : undefined;
   }
 
   /** The longest run of words from a position that reads whole alone. */

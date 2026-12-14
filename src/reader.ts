@@ -16,7 +16,7 @@ import {
   unchanged,
   type Rewritten
 } from "./normalise";
-import { compose, GOING_ON, type ComposeHost, type Span } from "./compose";
+import { compose, type ComposeHost, type Span } from "./compose";
 import { maskRoles, sentenceCase } from "./roles";
 import {
   strayTimeWords,
@@ -32,6 +32,7 @@ import {
   CONTACT_FIELD,
   FRACTION_NOUN,
   FUNCTION_WORD,
+  GOING_ON,
   HEDGE_TAIL,
   LABEL_NOUN,
   LASTING_THING,
@@ -1261,6 +1262,29 @@ function monthDayAlone(day: number, ctx: Context): DayRead | Reading {
   return ask("invalid-date");
 }
 
+/** "From 1 March to the 9th": the first such day from the start, if past. */
+function monthDayFrom(
+  day: number,
+  after: Civil,
+  today: Civil
+): DayRead | undefined {
+  let anchor = moment.utc([after.year, after.month - 1, 1]);
+  if (day < after.day) anchor = anchor.add(1, "month");
+  for (let guard = 0; guard < 12; guard++) {
+    const civil = { year: anchor.year(), month: anchor.month() + 1, day };
+    if (validDay(civil))
+      return stamp(civil) <= stamp(today)
+        ? {
+            civil,
+            relative: true,
+            rule: `the first ${ordinalText(day)} from the start named`
+          }
+        : undefined;
+    anchor = anchor.add(1, "month");
+  }
+  return undefined;
+}
+
 const ordinalText = (day: number): string =>
   `${day}${
     day % 100 >= 11 && day % 100 <= 13
@@ -1972,7 +1996,11 @@ function readDay(raw: string, ctx: Context): DayRead | Reading {
   ).exec(text);
   if (edge) return monthEdge(edge, ctx);
   const alone = /^(\d{1,2})(?:st|nd|rd|th)$/i.exec(text);
-  if (alone) return monthDayAlone(Number(alone[1]), ctx);
+  if (alone)
+    return (
+      (ctx.after && monthDayFrom(Number(alone[1]), ctx.after, ctx.today)) ||
+      monthDayAlone(Number(alone[1]), ctx)
+    );
   const short = /^(\d{1,2})\/(\d{1,2})$/.exec(text);
   if (short) {
     const [first, second] = [+short[1], +short[2]];
@@ -7488,7 +7516,7 @@ const SHARED_TAIL_RE = regExp(
 const LIST_LEAD_RE = /^(?:in|on|during|for|at|over|throughout)\s+/i;
 /** "and carry on through yesterday": the and goes on to the end of one range. */
 const GOING_ON_RE = regExp(
-  `^(?:${GOING_ON}\\b|(?:last(?:s|ed|ing)?|hold(?:s|ing)?|held)\\s+(?=(?:right\\s+|straight\\s+)?(?:up\\s+)?(?:to|until|till|through|thru)\\b)|(?:end(?:s|ed|ing)?|stop(?:s|ped|ping)?|finish(?:es|ed|ing)?|clos(?:e|es|ed|ing))\\b(?!\\s+of\\b)|(?:(?:right|straight)\\s+)?(?:up\\s+)?(?:to|until|till|through|thru)\\b)`,
+  `^(?:then\\s+)?(?:${GOING_ON}\\b|(?:last(?:s|ed|ing)?|hold(?:s|ing)?|held)\\s+(?=(?:right\\s+|straight\\s+)?(?:up\\s+)?(?:to|until|till|through|thru)\\b)|(?:end(?:s|ed|ing)?|stop(?:s|ped|ping)?|finish(?:es|ed|ing)?|clos(?:e|es|ed|ing))\\b(?!\\s+of\\b)|(?:(?:right|straight)\\s+)?(?:up\\s+)?(?:to|until|till|through|thru)\\b)`,
   "i"
 );
 const LIST_LEAD_BEFORE_RE = /\b(?:in|on|during|for|at|over|throughout)\s+$/i;

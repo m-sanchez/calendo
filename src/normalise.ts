@@ -1,5 +1,6 @@
 import {
   FUNCTION_WORD,
+  GOING_ON,
   MEAL_WORD,
   MONTH,
   NUMBER_WORD,
@@ -880,9 +881,38 @@ const TENS_OF_CENTURY = [
   "nineties"
 ];
 
+/** "begin on 1 March and run to Friday" is "from 1 March to Friday". */
+const OPENED_RANGE_RE = regExp(
+  `(?<!\\b(?:the|a|an|its|their|his|her|our|my|your)\\s+)\\b(?:start(?:s|ed|ing)?|begin(?:s|ning)?|began|commenc(?:e|es|ed|ing))(?!\\s+of\\b)(?:\\s+(?:on|at|from|in))?\\s+([^,;.?!]{1,80}?)(,?\\s+and\\s+(?:then\\s+)?(?:${GOING_ON}(?:\\s+(?:right|straight|on|onwards?|all\\s+the\\s+way))*(?=\\s+(?:right\\s+)?(?:up\\s+)?(?:to|until|till|through|thru)\\b)|(?:end(?:s|ed|ing)?|stop(?:s|ped|ping)?|finish(?:es|ed|ing)?|clos(?:e|es|ed|ing))(?!\\s+of\\b)(?:\\s+(?:at|on|with|in))?(?=\\s)))`,
+  "gi"
+);
+const DATE_TOKEN_RE = regExp(
+  `\\d|\\b(?:${MONTH}|${WD}|today|yesterday|tomorrow|tonight|now|noon|midnight|last|this|next|previous)\\b`,
+  "i"
+);
+
+function openedRanges(source: Rewritten): Rewritten {
+  const spans: Span[] = [];
+  for (const match of source.text.matchAll(OPENED_RANGE_RE)) {
+    const [whole, middle, closer] = match;
+    if (!DATE_TOKEN_RE.test(middle)) continue;
+    const middleAt = match.index + whole.length - closer.length - middle.length;
+    const closerAt = middleAt + middle.length;
+    spans.push(
+      { from: match.index, to: middleAt, text: "from " },
+      {
+        from: closerAt,
+        to: closerAt + closer.length,
+        text: /\b(?:end|stop|finish|clos)/i.test(closer) ? " to" : ""
+      }
+    );
+  }
+  return replaceSpans(source, spans);
+}
+
 export function normaliseDateWords(source: Rewritten): Rewritten {
   let result = rewrite(
-    source,
+    openedRanges(source),
     /(?<=\b(?:UTC|GMT)\s*)\u2212(?=\s*\d)/i,
     () => "-"
   );

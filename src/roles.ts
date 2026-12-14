@@ -3,6 +3,7 @@ import { conventions, type NamedDay } from "./conventions";
 import {
   CODE_NOUN,
   FUNCTION_WORD,
+  GOING_ON,
   LABEL_NOUN,
   LASTING_THING,
   LISTED_WORD,
@@ -542,6 +543,16 @@ const RANGE_WORD_BEFORE = regExp(
   "i"
 );
 
+/** "start on 1 March and run to Friday": the and carries one range on. */
+const GOING_ON_BEFORE = regExp(
+  `\\band\\s+(?:then\\s+)?${GOING_ON}(?:\\s+(?:right|straight|on|onwards?|all\\s+the\\s+way))*\\s+$`,
+  "i"
+);
+const RANGE_OPENED = regExp(
+  `\\b(?:start(?:s|ed|ing)?|begin(?:s|ning)?|began|commenc(?:e|es|ed|ing))\\s+[^,;.?!]{0,80}?(?:\\d|\\b(?:${MONTH}|${WD}|today|yesterday|tomorrow|tonight|last|this|next|previous)\\b)`,
+  "i"
+);
+
 const PART_NAME = /^(?:dawn|dusk|noon|summer|autumn|winter|eve)$/i;
 const MINUTES = `(?:\\d{1,2}|(?:a\\s+)?quarter|half|${NUMBER_WORD})(?:\\s+minutes?)?`;
 /** "Five to Noon" is a clock time, not a message to someone named Noon. */
@@ -577,6 +588,11 @@ function people(text: string): string {
     if (!named(match[1])) continue;
     if (DATE_PART_AHEAD.test(text.slice(end))) continue;
     if (RANGE_WORD_BEFORE.test(before)) continue;
+    if (
+      GOING_ON_BEFORE.test(before) &&
+      RANGE_OPENED.test(clauseOf(match.index))
+    )
+      continue;
     if (/^(?:noon|midnight)$/i.test(match[1]) && MINUTES_BEFORE.test(before))
       continue;
     if (!COMMUNICATION.test(clauseOf(match.index))) continue;

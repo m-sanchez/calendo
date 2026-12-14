@@ -221,6 +221,9 @@ export const SPAN_EDGE =
 const SPAN_DAY = `(?:the\\s+)?(?:\\d|(?:${MONTH})(?![\\w])|${WD}\\b|(?:today|yesterday|tomorrow|tonight|now|last|this|next)\\b)`;
 /** From or to a day, after a thing that lasts: "a 4 week course from 2 November". */
 export const SPAN_JOIN = `(?:from\\s+(?![^,.;?!]*\\b(?:to|until|till|through|thru)\\s+${SPAN_DAY})|(?:to|until|till|through|thru)\\s+)${SPAN_DAY}`;
+/** A verb that carries a range on to its end: "start on 1 March and carry on through May". */
+export const GOING_ON =
+  "(?:go(?:es|ing)?|went|run(?:s|ning)?|ran|continu(?:e|es|ed|ing)|carr(?:y|ies|ied|ying)\\s+on|keep(?:s|ing)?\\s+(?:going|on)|kept\\s+(?:going|on)|stretch(?:es|ed|ing)?|extend(?:s|ed|ing)?)";
 /** Verbs that quote what a screen or a record shows. */
 export const SHOWING_VERB = "(?:says|reads|shows|showed|displays|displayed)";
 /** A time word comes next, after its articles. */

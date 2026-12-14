@@ -3136,3 +3136,169 @@ describe("A four-digit hour with hours before a day is that clock", () => {
     expect(misread(cases)).toEqual([]);
   });
 });
+
+describe("A range opened by a start verb reads as from the start to the end", () => {
+  const openers = [
+    "begin on",
+    "begin",
+    "started",
+    "starting on",
+    "commence on",
+    "began"
+  ];
+  const closers = [
+    ["and run to", "to"],
+    ["and keep going until", "until"],
+    ["and go through", "through"],
+    ["and continue up to", "up to"],
+    ["and carry on right through", "through"],
+    ["and then run to", "to"],
+    ["and end on", "to"],
+    ["and stop at", "to"]
+  ] as const;
+  const ends = [
+    ["last Monday", "Thursday"],
+    ["2 May", "9 May"],
+    ["9am yesterday", "5pm"],
+    ["March 2025", "May"],
+    ["1 March", "the 9th"],
+    ["Monday", "Thursday"],
+    ["yesterday", "today"]
+  ] as const;
+  const subjects = ["texts", "calls", "Omar's location"];
+
+  for (const at of CLOCKS)
+    it(`whatever the verb, its tense or the words that carry it on, at ${at.clock.toISOString()}`, () => {
+      const differ = closers.flatMap(([closer, joiner], turn) =>
+        ends.flatMap(([start, end], step) => {
+          const opener = openers[(turn + step) % openers.length];
+          const subject = subjects[(turn + step) % subjects.length];
+          const said = `${subject} ${opener} ${start} ${closer} ${end}`;
+          const plain = `${subject} from ${start} ${joiner} ${end}`;
+          return shown(said, at) === shown(plain, at)
+            ? []
+            : [`${said}: ${shown(said, at)}, ${plain}: ${shown(plain, at)}`];
+        })
+      );
+      expect(differ).toEqual([]);
+    });
+
+  it("reads the dates the from form reads", () => {
+    expect(
+      misread([
+        [
+          "texts begin last Monday and run to Thursday",
+          span("2026-11-30", "2026-12-04", "day")
+        ],
+        [
+          "texts begin on 30 November and run to Friday",
+          span("2026-11-30", "2026-12-05", "day")
+        ],
+        [
+          "calls start at 9am yesterday and run until 5pm",
+          span("2026-12-06 09:00", "2026-12-06 17:00", "minute")
+        ],
+        [
+          "texts start in March 2025 and run through May",
+          span("2025-03-01", "2025-06-01", "month")
+        ]
+      ])
+    ).toEqual([]);
+  });
+
+  it("a message to a person after a verb that goes on stays a message", () => {
+    expect(
+      misread([
+        ["the texts from Omar go to May", "none"],
+        ["texts start going to May", "none"],
+        ["texts from Omar and run to May", "none"]
+      ])
+    ).toEqual([]);
+  });
+});
+
+describe("An end that names only a day or a month is the first one from the start", () => {
+  it("however the two ends are joined", () => {
+    const starts = [
+      ["1 March 2025", "2025-03-01"],
+      ["25 March 2025", "2025-03-25"],
+      ["3 November 2025", "2025-11-03"],
+      ["2 June 2026", "2026-06-02"]
+    ] as const;
+    const forms = [
+      (start: string, day: string) => `texts from ${start} to the ${day}`,
+      (start: string, day: string) =>
+        `texts from ${start} through to the ${day}`,
+      (start: string, day: string) =>
+        `texts from ${start} right up to the ${day}`,
+      (start: string, day: string) =>
+        `texts from ${start} and running to the ${day}`,
+      (start: string, day: string) =>
+        `texts starting on ${start} to the ${day}`,
+      (start: string, day: string) => `texts starting ${start} until the ${day}`
+    ];
+    const months = [
+      ["March 2025", "May", "2025-03-01", "2025-06-01"],
+      ["November 2025", "February", "2025-11-01", "2026-03-01"],
+      ["June 2024", "June", "2024-06-01", "2024-07-01"]
+    ] as const;
+    const monthForms = [
+      (start: string, end: string) => `texts from ${start} through ${end}`,
+      (start: string, end: string) => `texts starting ${start} through ${end}`,
+      (start: string, end: string) =>
+        `texts starting in ${start} and running through ${end}`,
+      (start: string, end: string) => `texts beginning ${start} to ${end}`
+    ];
+    for (const at of CLOCKS) {
+      const cases = [
+        ...starts.flatMap(([start, first]) =>
+          [3, 9, 28].flatMap((day) => {
+            const end = moment.utc(first).date(1);
+            if (day < moment.utc(first).date()) end.add(1, "month");
+            end.date(day + 1);
+            return forms.map(
+              (form) =>
+                [
+                  form(start, `${day}${day === 3 ? "rd" : "th"}`),
+                  span(first, end.format("YYYY-MM-DD"), "day")
+                ] as const
+            );
+          })
+        ),
+        ...months.flatMap(([start, end, first, after]) =>
+          monthForms.map(
+            (form) => [form(start, end), span(first, after, "month")] as const
+          )
+        )
+      ];
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+
+  it("unless that is after today", () => {
+    const ahead = [
+      "texts from 5 December to the 3rd",
+      "texts starting on 5 December to the 3rd",
+      "texts from November 2026 to February",
+      "texts from October to the end of January"
+    ].filter((text) => {
+      const reading = read(text);
+      return (
+        reading?.kind === "period" &&
+        Date.parse(reading.end) > Date.parse(MONDAY.inView.end) + 1
+      );
+    });
+    expect(ahead).toEqual([]);
+  });
+
+  it("with a clock on each end", () => {
+    expect(
+      misread([
+        [
+          "texts from 1 March at 9am to the 9th at 5pm",
+          span("2026-03-01 09:00", "2026-03-09 17:00", "minute")
+        ]
+      ])
+    ).toEqual([]);
+  });
+});
