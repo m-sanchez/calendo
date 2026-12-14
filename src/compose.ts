@@ -78,6 +78,8 @@ interface Anchor extends Span {
   readonly kind: "instant" | "day" | "period";
   /** The start or the end of a period, named as such. */
   readonly edge?: "start" | "end";
+  /** The precision of the period whose edge this is. */
+  readonly edged?: Grain;
   /** The request clock itself. */
   readonly now?: boolean;
 }
@@ -183,6 +185,17 @@ const UNIT_ORDER: readonly Unit[] = [
 ];
 const unitOf = (raw: string): Unit =>
   raw.toLowerCase().replace(/s$/, "") as Unit;
+/** Ends on year edges give year, on month or year edges month, others day. */
+const boundary = (first: Anchor, second: Anchor): Grain => {
+  const [one, two] = [first, second].map(
+    (anchor) =>
+      anchor.edged ?? (anchor.kind === "instant" ? "day" : anchor.precision)
+  );
+  if (one === two) return one;
+  return [one, two].every((grain) => grain === "month" || grain === "year")
+    ? "month"
+    : "day";
+};
 const small = (unit: Unit): boolean =>
   unit === "second" || unit === "minute" || unit === "hour";
 
@@ -573,7 +586,12 @@ class Composer {
         start,
         end: inner.end,
         kind: "instant",
-        ...(edge[1] ? {} : { edge: instant === inner.lower ? "start" : "end" })
+        ...(edge[1]
+          ? {}
+          : {
+              edge: instant === inner.lower ? "start" : "end",
+              edged: inner.precision
+            })
       };
     }
     return this.readFrom(start, after, to);
@@ -1293,17 +1311,11 @@ class Composer {
       const seconds = [first, second].some(
         (anchor) => anchor.precision === "second"
       );
-      const stops =
-        second.edge === "start" && !/\b(?:through|thru)\b/i.test(join[0]);
       const precision: Grain = seconds
         ? "second"
-        : clocked || stops
+        : clocked
           ? "minute"
-          : first.kind === "period" &&
-              second.kind === "period" &&
-              first.precision === second.precision
-            ? first.precision
-            : "day";
+          : boundary(first, second);
       return this.span(
         first.lower,
         upper,
@@ -1342,7 +1354,11 @@ class Composer {
         `${START}(?:from|(?:starting|beginning|commencing)(?:\\s+(?:at|on|from|in))?|(?:start|begin|commence)(?:s|ed)?\\s+(?:at|on|from|in)|began\\s+(?:at|on|from|in))\\s+`,
         false
       ],
-      [`${START}between\\s+`, true]
+      [`${START}between\\s+`, true],
+      [
+        `${START}(?<!\\b(?:from|between|since|until|till|to|through|thru|after|before|of|and)\\s+)(?=(?:the\\s+)?(?:very\\s+)?(?:start|beginning|end)\\s+of\\s)`,
+        false
+      ]
     ] as const)
       this.each(source, (match, end) =>
         this.range(match.index, end, [

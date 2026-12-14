@@ -357,3 +357,128 @@ describe("Speed idioms stay no date and no question", () => {
     );
   });
 });
+
+/** Sentences whose reading is not the one wanted, with what they read as. */
+const misread = (
+  cases: readonly (readonly [string, string])[],
+  at: At = MONDAY
+): string[] =>
+  cases
+    .map(([text, want]) => [text, want, shown(text, at)])
+    .filter(([, want, got]) => want !== got)
+    .map(([text, want, got]) => `${text}: wanted ${want}, read ${got}`);
+
+describe("The precision of a range whose ends are boundaries", () => {
+  const months = ["January", "March", "May", "August", "October"];
+  const opens = [
+    "from the start of",
+    "from the beginning of",
+    "start of",
+    "the start of"
+  ];
+  const joins = [
+    "until the end of",
+    "to the end of",
+    "through the end of",
+    "to end of"
+  ];
+
+  it("both ends at month boundaries give month", () => {
+    const cases: [string, string][] = [];
+    months.forEach((first, index) =>
+      months.slice(index).forEach((last, turn) => {
+        const year = 2020 + ((index + turn) % 5);
+        const text = `${opens[(index + turn) % opens.length]} ${first} ${joins[(index + 2 * turn) % joins.length]} ${last} ${year}`;
+        const from = moment.tz(`${first} ${year}`, "MMMM YYYY", ZONE);
+        const to = moment
+          .tz(`${last} ${year}`, "MMMM YYYY", ZONE)
+          .add(1, "month");
+        cases.push([text, `${from.toISOString()} ${to.toISOString()} month`]);
+      })
+    );
+    cases.push(
+      [
+        "from the start of March until the end of May last year",
+        span("2025-03-01", "2025-06-01", "month")
+      ],
+      [
+        "from the beginning of last month until the end of this month",
+        span("2026-11-01", "2027-01-01", "month")
+      ],
+      [
+        "from the start of last year to the end of last month",
+        span("2025-01-01", "2026-12-01", "month")
+      ],
+      [
+        "from the end of March to the start of May",
+        span("2026-04-01", "2026-05-01", "month")
+      ],
+      [
+        "from the start of Q2 2025 to the end of Q3 2025",
+        span("2025-04-01", "2025-10-01", "month")
+      ]
+    );
+    expect(misread(cases)).toEqual([]);
+  });
+
+  it("both ends at year boundaries give year", () => {
+    const cases: [string, string][] = [];
+    for (const first of [2019, 2021, 2023])
+      for (const last of [first + 1, first + 2]) {
+        const want = span(`${first}-01-01`, `${last + 1}-01-01`, "year");
+        cases.push(
+          [
+            `from the start of ${first} up to but not including the start of ${last + 1}`,
+            want
+          ],
+          [`from the beginning of ${first} to the end of ${last}`, want],
+          [`between the start of ${first} and the end of ${last}`, want],
+          [`the start of ${first} to the end of ${last}`, want]
+        );
+      }
+    cases.push([
+      "from the start of last year until the start of this year",
+      span("2025-01-01", "2026-01-01", "year")
+    ]);
+    expect(misread(cases)).toEqual([]);
+  });
+
+  it("mixed units or a plain day give day, a clock or now gives minute", () => {
+    expect(
+      misread([
+        [
+          "start of last quarter to end of last week",
+          span("2026-07-01", "2026-12-07", "day")
+        ],
+        [
+          "start of last month to yesterday",
+          span("2026-11-01", "2026-12-07", "day")
+        ],
+        [
+          "from 3 May until the start of June",
+          span("2026-05-03", "2026-06-01", "day")
+        ],
+        [
+          "from the start of the year to the end of last week",
+          span("2026-01-01", "2026-12-07", "day")
+        ],
+        [
+          "from the start of June 2025 to 3 July 2025",
+          span("2025-06-01", "2025-07-04", "day")
+        ],
+        [
+          "from the start of last week until now",
+          span("2026-11-30", "2026-12-07 12:00", "minute")
+        ],
+        [
+          "end of last year to now",
+          span("2026-01-01", "2026-12-07 12:00", "minute")
+        ],
+        [
+          "from the start of March to 3pm yesterday",
+          span("2026-03-01", "2026-12-06 15:00", "minute")
+        ]
+      ])
+    ).toEqual([]);
+  });
+});

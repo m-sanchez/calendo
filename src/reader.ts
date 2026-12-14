@@ -571,7 +571,7 @@ const VAGUE_RE = regExp(
 const NAMED_RE =
   /\b(?:(?:on|during|at|over|around|for|in|since|before|after|until|through|throughout)\s+(?:the\s+)?(?:summer|winter|spring|autumn|fall|holidays?|festive\s+season|school\s+(?:holidays?|break))|(?:christmas(?:\s+(?:day|eve))?|new\s+year['’]?s?(?:\s+(?:day|eve))?|easter(?:\s+(?:sunday|monday))?|eid(?:\s+al[-\s]?(?:fitr|adha))?|diwali|thanksgiving|halloween|valentine['’]?s\s+day|national\s+day))\b/i;
 const PART_OF_PERIOD_RE = regExp(
-  `\\b(?:(?:at|in|around|during)\\s+)?(?:the\\s+)?(?:middle\\s+of\\s+(?:the\\s+)?(?:${MONTH}(?:,?\\s+${YEAR})?|${YEAR}|(?:this|last|next|previous|current)\\s+(?:month|year|quarter|week)|(?:month|year|quarter|week))|(?<!\\b(?:since|from|before|after|until|till|through|thru|to|by|of|as\\s+of|up\\s+to|starting)\\s+(?:the\\s+)?)(?:start|beginning|end)\\s+of\\s+(?:the\\s+)?(?:${MONTH}(?:,?\\s+${YEAR})?|${YEAR}|(?:this|last|next|previous|current)\\s+(?:month|year|quarter|week)|(?:month|year|quarter|week))|mid[\\s-]*(?:${MONTH}|${YEAR}))`,
+  `\\b(?:(?:at|in|around|during)\\s+)?(?:the\\s+)?(?:middle\\s+of\\s+(?:the\\s+)?(?:${MONTH}(?:,?\\s+${YEAR})?|${YEAR}|(?:this|last|next|previous|current)\\s+(?:month|year|quarter|week)|(?:month|year|quarter|week))|(?<!\\b(?:since|from|between|before|after|until|till|through|thru|to|by|of|as\\s+of|up\\s+to|starting)\\s+(?:the\\s+)?)(?:start|beginning|end)\\s+of\\s+(?:the\\s+)?(?:${MONTH}(?:,?\\s+${YEAR})?|${YEAR}|(?:this|last|next|previous|current)\\s+(?:month|year|quarter|week)|(?:month|year|quarter|week))\\b(?!\\s*,?\\s*(?:to|until|till|through|thru|up\\s+to)\\s+(?:the\\s+)?(?:(?:very\\s+)?(?:start|beginning|end)\\s+of\\b|${MONTH}|${YEAR}|(?:last|this|next|yesterday|today|now)\\b|\\d))|mid[\\s-]*(?:${MONTH}|${YEAR}))`,
   "i"
 );
 const MONTH_THEN_WORD_RE = regExp(
@@ -1096,6 +1096,8 @@ interface DayRead {
   readonly relative: boolean;
   readonly inferred?: number;
   readonly rule?: string;
+  /** The unit this day starts or ends: "the end of this month". */
+  readonly edge?: "week" | "month" | "year";
 }
 
 const ask = (reason: QuestionReason, choices?: readonly string[]): Reading => ({
@@ -1931,10 +1933,18 @@ function composedDay(
       which === "current" ? 0 : (WEEK_OFFSETS[which] ?? 0),
       today
     );
-    return dayOf(
+    const unit = unitEdge[3].toLowerCase();
+    const day = dayOf(
       start ? first : last,
-      `the ${start ? "first" : "last"} day of ${which} ${unitEdge[3].toLowerCase()}`
+      `the ${start ? "first" : "last"} day of ${which} ${unit}`
     );
+    return isDay(day)
+      ? {
+          ...day,
+          edge:
+            unit === "quarter" ? "month" : (unit as "week" | "month" | "year")
+        }
+      : day;
   }
   return undefined;
 }
@@ -2338,10 +2348,15 @@ function dayRange(
     return ask("backwards", [
       `from ${dayText(last.civil)} to ${dayText(first.civil)}`
     ]);
+  const edges = [first.edge, last.edge];
   return period(
     wholeDays(first.civil, last.civil, ctx.zone),
     clause,
-    "day",
+    edges[0] && edges[0] === edges[1]
+      ? edges[0]
+      : edges.every((edge) => edge === "month" || edge === "year")
+        ? "month"
+        : "day",
     first.relative || last.relative,
     [dayRule(last) ?? dayRule(first)],
     first.inferred !== undefined || last.inferred !== undefined
