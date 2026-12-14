@@ -2014,3 +2014,32 @@ describe("A count before a thing is not a clock", () => {
     );
   });
 });
+
+describe("A month used as a name next to a date", () => {
+  it("reads a month after from as a sender before a weekday or a full date", () => {
+    const months = ["June", "May", "April", "june"];
+    const records = ["Calls", "Texts", "messages", "emails"];
+    const days = [
+      [
+        "at 10 am on Saturday",
+        span("2026-12-05 10:00", "2026-12-05 10:01", "minute")
+      ],
+      ["on Friday", daySpan("2026-12-04")],
+      ["on 2 May 2024", daySpan("2024-05-02")],
+      [
+        "at 9pm on last friday",
+        span("2026-12-04 21:00", "2026-12-04 21:01", "minute")
+      ]
+    ] as const;
+    const cases = months.flatMap((month, row) =>
+      records.map((record, turn) => {
+        const [day, want] = days[(row + turn) % days.length];
+        return [`${record} from ${month} ${day}`, want] as const;
+      })
+    );
+    expect(misread(cases)).toEqual([]);
+    expect(shown("calls from June to August")).toBe(
+      span("2026-06-01", "2026-09-01", "month")
+    );
+  });
+});

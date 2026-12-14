@@ -436,6 +436,10 @@ function neverPatterns(): RegExp[] {
       `\\bat\\s+(?:\\d{1,2}|${NUMBER_WORD})\\s+(?!(?:minutes?|mins?|hours?|hrs?|seconds?|secs?|days?|weeks?|months?|years?|o['’]?clock|past|to|in|on|at|and|or|[ap]m|sharp|exactly|precisely|tonight|today|tomorrow|yesterday|this|that|the|last|next|calls|texts|messages|sms|e-?mails|voicemails|${WD}|${MONTH})\\b)[a-z]+s\\b`,
       "gi"
     ),
+    regExp(
+      `(?<=\\b(?:calls?|texts?|sms|messages?|e-?mails?|voicemails?|payments?|transfers?)\\s+)from\\s+(?:${MONTH})(?=\\s+(?:at\\s+[^,;.?!]{1,25}?\\s+)?on\\s+(?:(?:(?:last|this|next)\\s+)?(?:${WD})\\b|(?:the\\s+)?\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?(?:${MONTH})\\b))`,
+      "gi"
+    ),
     /\bgood\s+(?:morning|afternoon|evening|night|day)\b/gi,
     /\b(?:night|day|dark|sleep|weekend|holiday)[\s-]mode\b/gi,
     /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec|mon|tue|wed|thu|fri|sat|sun)[-_/](?:\d{3}|\d{5,})(?![\w/-])/gi,

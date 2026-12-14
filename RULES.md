@@ -560,6 +560,9 @@ Left alone, with no question:
 - A count before a thing is not a clock: "at five numbers", "at 3 phones";
   "Looking at five numbers here, which one texted her a week ago yesterday?" is
   29 November.
+- A month after "from" between a record and a weekday, or a date with its own
+  month, names a sender: "Calls from June at 10 am on Saturday" is Saturday at
+  10:00, "calls from June on 2 May 2024" is 2 May 2024.
 
 ## The picker: options and suggestions
 
