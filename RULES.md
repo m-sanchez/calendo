@@ -557,6 +557,9 @@ Left alone, with no question:
   clock is "until" ("as of 7am on Saturday" is Saturday up to 07:00), and
   "went through", "came through" or "got through" is a verb, not a range end
   ("the payment went through two days after last Monday" is 2 December).
+- A count before a thing is not a clock: "at five numbers", "at 3 phones";
+  "Looking at five numbers here, which one texted her a week ago yesterday?" is
+  29 November.
 
 ## The picker: options and suggestions
 

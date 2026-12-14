@@ -432,6 +432,10 @@ function neverPatterns(): RegExp[] {
       `\\b(?<!:\\d{0,2})(?:[2-9]|\\d{2,}|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|sixty|ninety)[\\s-](?:second|minute|hour|day|week|month|year)\\s+(?!(?:ago|back|before|after|from|later|earlier|prior|hence|todate|span|window|period|block|interval|stretch|slot|slice|chunk|range|gap|and|or|to|of|in|on|at|the|ending|starting|beginning|up|until|till|last|this|next|since|during|within|over|for|is|was|that|which|either|centred|centered|immediately|right|leading)\\b)(?!(?:[a-z][a-z-]*\\s+){0,2}(?:${LASTING_THING}|month)\\s+(?:${SPAN_EDGE}\\b|${SPAN_JOIN}))[a-z]+`,
       "gi"
     ),
+    regExp(
+      `\\bat\\s+(?:\\d{1,2}|${NUMBER_WORD})\\s+(?!(?:minutes?|mins?|hours?|hrs?|seconds?|secs?|days?|weeks?|months?|years?|o['’]?clock|past|to|in|on|at|and|or|[ap]m|sharp|exactly|precisely|tonight|today|tomorrow|yesterday|this|that|the|last|next|calls|texts|messages|sms|e-?mails|voicemails|${WD}|${MONTH})\\b)[a-z]+s\\b`,
+      "gi"
+    ),
     /\bgood\s+(?:morning|afternoon|evening|night|day)\b/gi,
     /\b(?:night|day|dark|sleep|weekend|holiday)[\s-]mode\b/gi,
     /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec|mon|tue|wed|thu|fri|sat|sun)[-_/](?:\d{3}|\d{5,})(?![\w/-])/gi,

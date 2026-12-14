@@ -1990,3 +1990,27 @@ describe("The asker's own words are not events or ranges", () => {
     expect(shown("I'm after 5pm today")).toBe(shown("after 5pm today"));
   });
 });
+
+describe("A count before a thing is not a clock", () => {
+  it("reads at a count of things as no clock", () => {
+    const counts = ["five", "3", "two", "twelve"];
+    const things = ["numbers", "phones", "handsets", "accounts"];
+    const asks = [
+      ["which one texted her a week ago yesterday?", "2026-11-29"],
+      ["which one rang her on Friday?", "2026-12-04"]
+    ] as const;
+    const cases = counts.flatMap((count, row) =>
+      things.map((thing, turn) => {
+        const [ask, day] = asks[(row + turn) % asks.length];
+        return [
+          `Looking at ${count} ${thing} here, ${ask}`,
+          daySpan(day)
+        ] as const;
+      })
+    );
+    expect(misread(cases)).toEqual([]);
+    expect(shown("at five tomorrow evening")).toBe(
+      span("2026-12-08 17:00", "2026-12-08 17:01", "minute")
+    );
+  });
+});
