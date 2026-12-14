@@ -8067,6 +8067,12 @@ function listedLeftover(
         };
       continue;
     }
+    if (
+      /^terms$/i.test(match[0]) &&
+      /\bin\s+$/i.test(before) &&
+      /^\s+of\b/i.test(after)
+    )
+      continue;
     const late =
       decision.reason === "vague-period" || decision.reason === "from-when";
     if (

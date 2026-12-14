@@ -2412,3 +2412,60 @@ describe("Date parts split across the sentence read as one date", () => {
     }
   });
 });
+
+describe("Spoken and short forms read as their full form", () => {
+  const SUNDAY = {
+    clock: new Date("2026-12-06T11:00:00.000Z"),
+    inView: {
+      start: "2026-11-29T23:00:00.000Z",
+      end: "2026-12-06T22:59:59.999Z"
+    }
+  };
+
+  it("reads half an hour written short", () => {
+    for (const at of CLOCKS) {
+      const now = moment.tz(at.clock, ZONE);
+      const half = `${now.clone().subtract(30, "minutes").toISOString()} ${now.toISOString()} minute`;
+      const cases: readonly (readonly [string, string])[] = [
+        ["calls in the last half hr", half],
+        ["calls the last half hr", half],
+        ["calls in the past half hr", half]
+      ];
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+
+  it("reads the last completed weekend as the most recent weekend that has ended", () => {
+    for (const at of [...CLOCKS, SUNDAY]) {
+      const saturday = moment
+        .tz(at.clock, ZONE)
+        .startOf("isoWeek")
+        .subtract(2, "days");
+      const weekend = span(
+        saturday.format("YYYY-MM-DD"),
+        saturday.clone().add(2, "days").format("YYYY-MM-DD"),
+        "day"
+      );
+      const cases: readonly (readonly [string, string])[] = [
+        ["calls last completed wknd", weekend],
+        ["calls the last full weekend", weekend],
+        ["calls the most recent complete weekend", weekend]
+      ];
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+
+  it("leaves the saying in terms of alone", () => {
+    for (const at of CLOCKS) {
+      const day = span("2024-04-02", "2024-04-03", "day");
+      const cases: readonly (readonly [string, string])[] = [
+        [
+          "calls on the second of April twenty twenty-four in terms of activity",
+          day
+        ],
+        ["calls on 2 April 2024 in terms of activity", day]
+      ];
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+});

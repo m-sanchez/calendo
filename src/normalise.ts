@@ -291,7 +291,10 @@ const WORDS: readonly (readonly [RegExp, string])[] = [
   ],
   [/\b(2[4-9]|[3-9]\d|\d{3,4})\s*h\b/i, "$1 hours"],
   [/\bhrs\b/i, "hours"],
-  [/(?<=\b(?:\d{1,4}|an?|one|first|last|final|the|this|that)\s*)hr\b/i, "hour"],
+  [
+    /(?<=\b(?:\d{1,4}|an?|one|first|last|final|the|this|that|half)\s*)hr\b/i,
+    "hour"
+  ],
   [/\b(?:btwn|btw)\b(?=\s+\d)|\bbtwn\b/i, "between"],
   [
     /(?<=\b(?:and|to|until|till|through|from|since|up\s+to|as\s+of|ending|starting)\s+)rn\b/i,
@@ -324,6 +327,10 @@ const WORDS: readonly (readonly [RegExp, string])[] = [
   [/(?<=\d)\s+\/\s+(?=\d)/, "/"],
   [/\b(UTC|GMT)\s+(\d{1,2}:\d{2}(?::\d{2})?)(?![\d:])/i, "$2 $1"],
   [/\b(?:wkend|wknd)\b/i, "weekend"],
+  [
+    /\b(?:the\s+)?(?:last|latest|most\s+recent|previous)\s+(?:full|whole|complete|completed|entire|finished)\s+(?:weekend|wkend|wknd)\b/i,
+    "last weekend"
+  ],
   [/\btodate\b/i, "to date"],
   [/\bcalendar\s+(?=year\b|month\b|quarter\b|half\b)/i, ""],
   [
