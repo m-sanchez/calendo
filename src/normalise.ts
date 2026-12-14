@@ -730,6 +730,16 @@ const WORDS: readonly (readonly [RegExp, string])[] = [
     "last weekend"
   ],
   [/\btodate\b/i, "to date"],
+  [
+    /(?<=^|\b(?:of|in|for|during|over|throughout|across)\s+)calendar\s+(?=(?:19|20)\d{2}\b)/i,
+    ""
+  ],
+  [/\bCY\s?((?:19|20)\d{2})\b/i, "$1"],
+  [/(?<=\b(?:year|month|week|quarter)['’]s\s+)opening(?=\s+day\b)/i, "first"],
+  [
+    /\bthe\s+opening\s+day\s+of\s+(?=(?:this|last|next|the)\s+(?:year|month|week|quarter)\b)/i,
+    "the first day of "
+  ],
   [/\bcalendar\s+(?=year\b|month\b|quarter\b|half\b)/i, ""],
   [
     /(?<=\b(?:last|this|next|previous|past|current|the|a|one|whole|full)\s+)calendar\s+(?=weeks?\b(?!\s*(?:no\.?|number|#)?\s*\d))/i,

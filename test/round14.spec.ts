@@ -1426,3 +1426,62 @@ describe("A month, day or weekday of a counted unit", () => {
     expect(shown("the first 3 weeks of Feb 2025")).toBe("ask month-week");
   });
 });
+
+type Said = { q: string; nth: string; y: number };
+
+describe("Quarters said in other words", () => {
+  const quarter = (year: number, number: number): string => {
+    const from = `${year}-${String(number * 3 - 2).padStart(2, "0")}-01`;
+    const to =
+      number === 4
+        ? `${year + 1}-01-01`
+        : `${year}-${String(number * 3 + 1).padStart(2, "0")}-01`;
+    return span(from, to, "month");
+  };
+
+  it("reads a quarter of a calendar year or CY year", () => {
+    const names = [
+      [1, "Q1", "first"],
+      [2, "Q2", "2nd"],
+      [3, "Q3", "third"],
+      [4, "Q4", "fourth"]
+    ] as const;
+    const forms = [
+      (said: Said) => `${said.q} of calendar ${said.y}`,
+      (said: Said) => `calls in ${said.q} of CY ${said.y}`,
+      (said: Said) => `the ${said.nth} quarter of CY${said.y}`,
+      (said: Said) => `texts in the ${said.nth} quarter of calendar ${said.y}`,
+      (said: Said) => `${said.q} in calendar ${said.y}`,
+      (said: Said) => `the ${said.nth} trimester of ${said.y}`
+    ];
+    const cases: [string, string][] = [];
+    [2022, 2024, 2025].forEach((year, row) =>
+      names.forEach(([number, q, nth], turn) => {
+        const form = forms[(row * 4 + turn) % forms.length];
+        cases.push([form({ q, nth, y: year }), quarter(year, number)]);
+      })
+    );
+    expect(misread(cases)).toEqual([]);
+  });
+
+  it("reads a quarter counted back and the opening day of a unit", () => {
+    expect(
+      misread([
+        ["Q3 two years ago", quarter(2024, 3)],
+        ["Q1 three years ago", quarter(2023, 1)],
+        ["2024 qtr 2", quarter(2024, 2)],
+        ["qtr 4 of last year", quarter(2025, 4)],
+        [
+          "from this year's opening day through last Friday",
+          span("2026-01-01", "2026-12-05", "day")
+        ],
+        [
+          "from this month's opening day to yesterday",
+          span("2026-12-01", "2026-12-07", "day")
+        ],
+        ["the opening day of last month", daySpan("2026-11-01")],
+        ["The opening day of this quarter", daySpan("2026-10-01")]
+      ])
+    ).toEqual([]);
+  });
+});
