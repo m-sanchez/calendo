@@ -346,7 +346,7 @@ export const TIME_WORDS: ReadonlyMap<string, TimeWordDecision> = new Map([
   ...asked(
     "vague-period",
     true,
-    "nowadays|these days|this day and age|previously|formerly|back then|back in the day|in the past|long ago|a long time ago|ages ago|way back|yesteryear|in future|in the future|lately|recently|of late|latterly|in recent times|the other day|the other week|the other month|the other night|some time ago|a while ago|a while back|a moment ago|moments ago|a moment back|a little while ago|not long ago|at some point|at one point|once upon a time|in days gone by|olden days|the old days|around then|about then|by then|since then|until then|earlier"
+    "nowadays|these days|this day and age|previously|formerly|back then|back in the day|in the past|long ago|a long time ago|ages ago|way back|yesteryear|in future|in the future|lately|recently|recentish|recent-ish|recent ish|of late|latterly|in recent times|the other day|the other week|the other month|the other night|some time ago|a while ago|a while back|a moment ago|moments ago|a moment back|a little while ago|not long ago|at some point|at one point|once upon a time|in days gone by|olden days|the old days|around then|about then|by then|since then|until then|earlier"
   ),
   ...asked(
     "from-when",

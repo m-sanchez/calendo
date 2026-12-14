@@ -2746,3 +2746,36 @@ describe("A folk time of day is asked about, never dropped", () => {
     expect(misread(cases)).toEqual([]);
   });
 });
+
+describe("A vague time is asked about, never dropped", () => {
+  it("asks which period a hedge, a comparison or a usual time means", () => {
+    for (const at of CLOCKS) {
+      const cases: readonly (readonly [string, string])[] = [
+        ["calls recently-ish", "ask vague-period"],
+        ["anything recentish from Omar?", "ask vague-period"],
+        ["calls a little further back than that", "ask vague-period"],
+        ["texts from a bit earlier than that", "ask vague-period"],
+        ["calls later than that", "ask vague-period"],
+        ["calls around the start of 2024, maybe late 2023", "ask vague-period"],
+        ["calls at the usual time", "ask vague-period"],
+        ["did Omar ring at the usual time?", "ask vague-period"],
+        ["calls at the usual time yesterday", "ask vague-period"],
+        ["calls during his usual hours", "ask vague-period"],
+        ["calls at the same time as usual", "ask vague-period"]
+      ];
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+
+  it("a statistic, a length or a recent thing stays as it was", () => {
+    const cases: readonly (readonly [string, string])[] = [
+      ["what is his usual time of day", "none"],
+      ["his usual hours for calls", "none"],
+      ["calls longer than that", "none"],
+      ["more calls than that", "none"],
+      ["his recent calls", "none"],
+      ["anything recent?", "none"]
+    ];
+    expect(misread(cases)).toEqual([]);
+  });
+});
