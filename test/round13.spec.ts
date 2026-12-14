@@ -2779,3 +2779,53 @@ describe("A vague time is asked about, never dropped", () => {
     expect(misread(cases)).toEqual([]);
   });
 });
+
+describe("A time word with an event asks which date when no date is said", () => {
+  it("asks about what a named person did, a stay elsewhere, a game moment or that week", () => {
+    for (const at of CLOCKS) {
+      const cases: readonly (readonly [string, string])[] = [
+        ["calls since Lina went offline", "ask event-relative"],
+        ["texts since Omar got back", "ask event-relative"],
+        ["Since Lina went offline, who called?", "ask event-relative"],
+        [
+          "calls before Omar was arrested and texts after",
+          "ask event-relative"
+        ],
+        [
+          "calls while the spare handset was at the repair shop",
+          "ask event-relative"
+        ],
+        ["calls while he was in Dubai", "ask event-relative"],
+        ["calls while Lina was abroad", "ask event-relative"],
+        ["texts at the final whistle", "ask event-relative"],
+        ["calls during the interval", "ask event-relative"],
+        ["texts that same week", "ask event-relative"],
+        ["calls that week", "ask event-relative"]
+      ];
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+
+  it("names the whole event in the question", () => {
+    const reading = read(
+      "calls while the spare handset was at the repair shop"
+    );
+    expect(reading?.kind === "question" && reading.words).toBe(
+      "while the spare handset was at the repair shop"
+    );
+  });
+
+  it("a date beside the event, the records themselves or a day word stays as it was", () => {
+    const cases: readonly (readonly [string, string])[] = [
+      ["at halftime on 6 May 2026", shown("on 6 May 2026")],
+      ["calls on 3 May and texts that same day", shown("on 3 May")],
+      ["calls since Friday was over", shown("calls since Friday")],
+      ["Which mast served it while it was online?", "none"],
+      ["texts sent while calls were in progress", "none"],
+      ["the halftime score", "none"],
+      ["calls from full-time staff", "none"],
+      ["A year glued to a month is that month", "ask unread"]
+    ];
+    expect(misread(cases)).toEqual([]);
+  });
+});

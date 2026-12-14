@@ -501,6 +501,41 @@ const NAMED_PERIOD_WORD = `(?:${[...TIME_WORDS]
   .map(([word]) => word.replace(/[\s-]+/g, "[\\s-]+"))
   .sort((a, b) => b.length - a.length)
   .join("|")})(?![\\w'’-])`;
+const EVENT_LEAD = [
+  "after",
+  "before",
+  "since",
+  "until",
+  "till",
+  "once",
+  "while",
+  "whilst",
+  "ever since",
+  "by the time",
+  "as soon as",
+  "the moment"
+]
+  .map((words) => words.split(" ").map(caseless).join("\\s+"))
+  .join("|");
+/** The rest of an event clause, so the question names the whole event. */
+const EVENT_TAIL =
+  "(?:\\s+(?!(?:and|or|but|please|pls|who|which|whose|that|did|does|do|was|were|is|are|from|to|for|with|between|if|so|then|on|during)(?![\\p{L}'’-]))[\\p{L}'’-]+){0,4}";
+/** "Since Lina went offline": what a named person did sets the time. */
+const NAMED_EVENT_RE = regExp(
+  `(?<![\\p{L}'’-])(?:${EVENT_LEAD})\\s+(?<event>\\p{Lu}\\p{Ll}+(?:[\\s-]\\p{Lu}\\p{Ll}+)?)\\s+(?:had\\s+|has\\s+)?(?:went|got|was|were|left|came|arrived|landed|returned|moved|switched|turned|logged|rang|texted|messaged|met|saw|spoke|sent|took|made|flew|drove|ran|fell|lost|bought|sold|changed|stopped|started|joined|quit|died|disappeared|vanished|woke|slept|[\\p{Ll}]+ed)(?![\\p{L}'’-])${EVENT_TAIL}`,
+  "u"
+);
+/** "While the spare handset was at the repair shop": a stay elsewhere is an event. */
+const WHILE_ELSEWHERE_RE = regExp(
+  `\\b(?:while|whilst)\\s+(?:he|she|they|we|i|you|(?:the|his|her|their|its|our|my|this|that)(?:\\s+[a-z]+){1,3}?)\\s+(?:was|were|is|are|had\\s+been|stayed|remained)\\s+(?:still\\s+)?(?:at|in|on|inside|outside|near|abroad|overseas|away|out\\s+of)\\b${EVENT_TAIL}`,
+  "iu"
+);
+/** "That same week" with no date in the sentence refers to something unsaid. */
+const UNSAID_PERIOD_RE =
+  /(?<!\b(?:is|was|are|were|be|been|being)\s+)\bthat\s+(?:same\s+|very\s+)?(?:day|week|weekend|month|year|night|morning|afternoon|evening|fortnight|quarter)(?![\w-])/i;
+/** "At the final whistle": a moment of a game or a show is an event. */
+const GAME_MOMENT_RE =
+  /\b(?:at|in|during|before|after|until|till|since|by|around|from|through|throughout)\s+(?:the\s+)?(?:half[\s-]?time|full[\s-]time(?!\s+(?:job|work|staff|employee|role|position|contract)\b)|(?:stoppage|injury|extra|added)[\s-]time|intermission|interval(?!\s+(?:of|between|from)\b)|kick[\s-]?off|tip[\s-]?off|face[\s-]?off|(?:final|half[\s-]time|full[\s-]time|opening|first)\s+whistle|penalty\s+shoot[\s-]?out|(?:pre|post)[\s-]?(?:game|match|show|fight|race)(?:\s+(?:show|interviews?|build[\s-]?up|coverage))?|(?:commercial|ad|advert|advertising)\s+break|curtain\s+call|(?:opening|closing)\s+ceremony|(?:bottom|top)\s+of\s+the\s+(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|\d(?:st|nd|rd|th))|seventh[\s-]inning\s+stretch|(?:first|second|third|fourth|fifth|final|last|opening|closing|1st|2nd|3rd|4th|5th)\s+(?:over|innings|inning|frame|chukka))\b/i;
 const EVENT_RE = regExp(
   `\\b(?:after|before|since|until|till|following|prior\\s+to|ahead\\s+of|during)\\s+(?:(?:the|his|her|their|its|this|that|our|my|a|an)\\s+(?!${PERIOD_WORDS})(?!${NAMED_PERIOD_WORD})(?:(?:last|first|next|previous|final|same)\\s+)?(?!${FUNCTION_WORD}\\b)[a-z][a-z'’]*|(?:he|she|they|we|i|you)\\s+[a-z]+|it\\s+(?:was|is|went|got|came|had|has|did|does|lost|died|broke|fell|left|rang|[a-z]+ed)\\b)`,
   "i"
@@ -722,7 +757,10 @@ const EARLY_ASKS: readonly (readonly [RegExp, QuestionReason])[] = [
   [MONTH_THEN_WORD_RE, "part-of-period"],
   [PART_OF_DAY_RE, "part-of-day"],
   [EVENT_WINDOW_RE, "event-relative"],
-  [EVENT_RE, "event-relative"]
+  [EVENT_RE, "event-relative"],
+  [WHILE_ELSEWHERE_RE, "event-relative"],
+  [NAMED_EVENT_RE, "event-relative"],
+  [UNSAID_PERIOD_RE, "event-relative"]
 ];
 /** The baseline of a comparison is the period before the one in view, not a date. */
 const COMPARISON_RE = regExp(
@@ -6619,12 +6657,18 @@ const blanked = (text: string, start: number, end: number): string =>
 
 /** These narrow a date said before them, so alone they ask nothing. */
 const AFTER_A_DATE: ReadonlySet<RegExp> = new Set([CONDITION_RE]);
+const WITH_NO_DATE: ReadonlySet<RegExp> = new Set([
+  UNSAID_PERIOD_RE,
+  NAMED_EVENT_RE,
+  WHILE_ELSEWHERE_RE
+]);
 const EARLY_ASKS_EACH = EARLY_ASKS.map(
   ([pattern, reason]) =>
     [
       regExp(pattern.source, `${pattern.flags.replace("g", "")}g`),
       reason,
-      AFTER_A_DATE.has(pattern)
+      AFTER_A_DATE.has(pattern),
+      WITH_NO_DATE.has(pattern)
     ] as const
 );
 
@@ -6634,10 +6678,18 @@ function earlyAsk(
   found: readonly Found[]
 ): readonly [RegExpExecArray, QuestionReason] | undefined {
   const composed = found.filter((entry) => entry.composed);
-  for (const [pattern, reason, afterDate] of EARLY_ASKS_EACH)
+  for (const [pattern, reason, afterDate, noDate] of EARLY_ASKS_EACH)
     for (const match of text.matchAll(pattern)) {
       const end = match.index + match[0].length;
       if (afterDate && !found.some((entry) => entry.end <= match.index))
+        continue;
+      if (noDate && found.length) continue;
+      const event = match.groups?.event;
+      if (
+        event &&
+        (startsWithNamedDay(event) ||
+          found.some((entry) => entry.start < end && entry.end > match.index))
+      )
         continue;
       if (
         !composed.some(
@@ -8263,6 +8315,7 @@ function readOutcome(
     );
   if (COMPARISON_RE.test(visible) || comparedBaseline(visible))
     return undefined;
+  const moment = GAME_MOMENT_RE.exec(typed);
   const everyDay =
     /\b(?:daily|nightly|every\s+(?:day|night)|each\s+(?:day|night))\s+(?:at|around|from)\s+\S+/i.exec(
       visible
@@ -8428,6 +8481,7 @@ function readOutcome(
       early[1],
       earlyChoices(early[1], early[0][0], base)
     );
+  if (moment && !found.length) return clarifyOf(moment[0], "event-relative");
   const residue = RESIDUE_RE.exec(rest);
   const leftover = listedLeftover(text, rest, !found.length);
   if (leftover?.reason === "now") {

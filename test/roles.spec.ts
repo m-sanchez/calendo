@@ -4,6 +4,7 @@ import {
   CARRIERS,
   FOLLOWED,
   GAME_PARTS,
+  GAME_ROUNDS,
   IDIOMS,
   LABELS,
   NAME_WORDS,
@@ -84,8 +85,18 @@ describe("A person named like a month, a weekday or a part of the day is never a
   );
 });
 
-describe("Idioms and the parts of a game or a show are never a date", () => {
-  it.each([...IDIOMS, ...GAME_PARTS].map((phrase) => [phrase] as const))(
+describe("A moment of a game or a show is an event, never a date", () => {
+  it.each(GAME_PARTS.map((phrase) => [phrase] as const))("%s", (phrase) =>
+    expect(
+      CARRIERS.map((carrier) => carrier(phrase)).filter(
+        (text) => outcome(text) !== "ask event-relative"
+      )
+    ).toEqual([])
+  );
+});
+
+describe("Idioms and the rounds of a game are never a date", () => {
+  it.each([...IDIOMS, ...GAME_ROUNDS].map((phrase) => [phrase] as const))(
     "%s",
     (phrase) =>
       expect(

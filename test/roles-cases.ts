@@ -218,12 +218,18 @@ export const GAME_PARTS: readonly string[] = [
   "during the interval",
   "in the first over",
   "in the second innings",
-  "in the final round",
   "after the final whistle",
   "at kick-off",
   "during the commercial break",
   "in the bottom of the ninth",
   "during the pre-game show"
+];
+
+/** Rounds and sets that may count other things than a game. */
+export const GAME_ROUNDS: readonly string[] = [
+  "in the final round",
+  "in the first round of calls",
+  "in the second set"
 ];
 
 /** Expressions that keep their reading whatever words follow them. */
