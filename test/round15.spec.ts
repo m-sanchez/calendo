@@ -333,3 +333,154 @@ describe("The same period a year back", () => {
     expect(shownAlone("this period last year")).toBe("ask vague-period");
   });
 });
+
+describe("The period before the caller's period", () => {
+  const nouns = [
+    "period",
+    "time period",
+    "date range",
+    "range",
+    "window",
+    "timeframe"
+  ];
+  const leads = [
+    "the previous",
+    "previous",
+    "the prior",
+    "prior",
+    "the preceding",
+    "last",
+    "the last"
+  ];
+  const befores = [
+    "",
+    "calls in ",
+    "texts during ",
+    "how many sms ",
+    "show me pings for ",
+    "messages over "
+  ];
+  const said = [
+    ...leads.flatMap((lead) => nouns.map((noun) => `${lead} ${noun}`)),
+    "the period before",
+    "the range before",
+    "the window before"
+  ];
+
+  it("reads the period as long as the range in view that ends where it starts", () => {
+    const cases = said.flatMap((text, at) =>
+      spellings(`${befores[at % befores.length]}${text}`)
+    );
+    expect(
+      misread(
+        cases.map((text) => [text, span("2026-11-24", "2026-12-01", "day")])
+      )
+    ).toEqual([]);
+    expect(
+      misread(
+        said.map((text) => [text, span("2026-10-02", "2026-10-09", "day")]),
+        (text) => shown(text, THURSDAY)
+      )
+    ).toEqual([]);
+    expect(
+      misread(
+        cases.map((text) => [text, "ask vague-period"]),
+        (text) => shownAlone(text)
+      )
+    ).toEqual([]);
+  });
+
+  it("goes back two lengths for the period before last", () => {
+    const cases = [
+      "the period before last",
+      "the range before last",
+      "calls in the window before last"
+    ].flatMap(spellings);
+    expect(
+      misread(
+        cases.map((text) => [text, span("2026-11-17", "2026-11-24", "day")])
+      )
+    ).toEqual([]);
+    expect(
+      misread(
+        cases.map((text) => [text, span("2026-09-25", "2026-10-02", "day")]),
+        (text) => shown(text, THURSDAY)
+      )
+    ).toEqual([]);
+    expect(
+      misread(
+        cases.map((text) => [text, "ask vague-period"]),
+        (text) => shownAlone(text)
+      )
+    ).toEqual([]);
+  });
+
+  it("keeps whole days across a clock change and the hours of a shorter range", () => {
+    const autumn = {
+      clock: new Date("2026-11-02T11:00:00.000Z"),
+      inView: {
+        start: "2026-10-25T23:00:00.000Z",
+        end: "2026-11-01T22:59:59.999Z"
+      }
+    };
+    expect(shown("the previous period", autumn)).toBe(
+      span("2026-10-19", "2026-10-26", "day")
+    );
+    const hours = {
+      clock: MONDAY.clock,
+      inView: {
+        start: "2026-12-07T08:30:00.000Z",
+        end: "2026-12-07T16:44:59.999Z"
+      }
+    };
+    expect(shown("the previous period", hours)).toBe(
+      span("2026-12-07 01:15", "2026-12-07 09:30", "minute")
+    );
+    expect(shown("the period before last", hours)).toBe(
+      span("2026-12-06 17:00", "2026-12-07 01:15", "minute")
+    );
+  });
+
+  it("a sentence comparing two periods, a period of a game or someone's own stays none", () => {
+    const cases = [
+      "this period compared with the previous period",
+      "compare calls this period to the previous period",
+      "calls this week vs last week",
+      "compare last week with the week before",
+      "the previous period vs this period",
+      "calls this period versus last period",
+      "how does this period compare to the previous one",
+      "comparing texts this period with the prior period",
+      "SMS volume vs the period before",
+      "How did the call volume change against the period before?",
+      "compare this week with the same week last year",
+      "her last period",
+      "his previous period",
+      "the last period of the hockey game"
+    ].flatMap(spellings);
+    for (const at of CLOCKS)
+      expect(
+        cases.filter(
+          (text) =>
+            shown(text, at) !== "none" || shownAlone(text, at) !== "none"
+        )
+      ).toEqual([]);
+  });
+
+  it("the examples", () => {
+    expect(
+      misread(
+        [
+          "the previous period",
+          "the prior period",
+          "the period before",
+          "last period"
+        ].map((text) => [text, span("2026-11-24", "2026-12-01", "day")])
+      )
+    ).toEqual([]);
+    expect(shown("the period before last")).toBe(
+      span("2026-11-17", "2026-11-24", "day")
+    );
+    expect(shownAlone("the previous period")).toBe("ask vague-period");
+  });
+});

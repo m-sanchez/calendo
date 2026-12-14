@@ -576,7 +576,7 @@ const UNSAID_PERIOD_RE =
 const GAME_MOMENT_RE =
   /\b(?:at|in|during|before|after|until|till|since|by|around|from|through|throughout|on|upon)\s+(?:the\s+)?(?:kick[\s-]?off|tip[\s-]?off|face[\s-]?off|puck[\s-]?drop|(?:(?:final|half[\s-]?time|full[\s-]?time|opening|starting|first|last|closing|end)\s+)?(?:whistle|buzzer|siren|hooter)|(?:opening|closing|final|starting|first|last)\s+bell|(?:starting|starter['’]?s)\s+(?:gun|pistol)|full[\s-]time(?!\s+(?:job|work|staff|employee|role|position|contract)\b)|curtain\s+call|(?:opening|closing)\s+ceremony|re-?play|re-?match|(?:return|first|second|home|away)\s+leg|decider)\b/i;
 const EVENT_RE = regExp(
-  `\\b(?:after|before|since|until|till|following|prior\\s+to|ahead\\s+of|during)\\s+(?:(?:the|his|her|their|its|this|that|our|my|a|an)\\s+(?!${PERIOD_WORDS})(?!${NAMED_PERIOD_WORD})(?:(?:last|first|next|previous|final|same)\\s+)?(?!${FUNCTION_WORD}\\b)[a-z][a-z'’]*|(?:he|she|they|we|i|you)\\s+[a-z]+|it\\s+(?:was|is|went|got|came|had|has|did|does|lost|died|broke|fell|left|rang|[a-z]+ed)\\b)`,
+  `\\b(?:after|before|since|until|till|following|prior\\s+to|ahead\\s+of|during)\\s+(?:(?:the|his|her|their|its|this|that|our|my|a|an)\\s+(?!${PERIOD_WORDS})(?!${NAMED_PERIOD_WORD})(?!(?:prior|preceding)\\s+(?:(?:time|date)\\s+)?(?:period|range|window|time\\s*frame)\\b)(?:(?:last|first|next|previous|final|same)\\s+)?(?!${FUNCTION_WORD}\\b)[a-z][a-z'’]*|(?:he|she|they|we|i|you)\\s+[a-z]+|it\\s+(?:was|is|went|got|came|had|has|did|does|lost|died|broke|fell|left|rang|[a-z]+ed)\\b)`,
   "i"
 );
 const EVENT_WINDOW_RE = regExp(
@@ -913,11 +913,11 @@ const EARLY_ASKS: readonly (readonly [RegExp, QuestionReason])[] = [
 ];
 /** The baseline of a comparison is the period before the one in view, not a date. */
 const COMPARISON_RE = regExp(
-  `\\b(?:(?:compared\\s+(?:with|to)|in\\s+comparison\\s+(?:with|to)|versus|vs\\.?|relative\\s+to|change[sd]?\\s+from)(?=\\s+(?:(?:the|an?|that|this|what|how|it|in|on|during|for|his|her|their|\\d{1,2}(?:st|nd|rd|th)?|to|and|-)\\s+)*(?:previous|prior|preceding|earlier|last|same|usual|normal|typical|average|before|then|now|today|yesterday|tomorrow|weeks?|months?|years?|quarters?|periods?|days?|weekends?|one\\s+before|${MONTH}(?![\\w])|${WD}(?![\\w])|(?:19|20)\\d{2}\\b|\\d{1,2}[/.-]\\d))|(?<!\\b(?:other|rather)\\s+)(?:than|against)\\s+(?:in\\s+|during\\s+|on\\s+)?(?:the\\s+)?(?:previous|prior|preceding|earlier|last|same|one\\s+before|(?:week|month|year|quarter|period|day)\\s+before|${DAY}|${MONTH}|${WD}))(?![\\w])`,
+  `\\bcompar(?:e|es|ing)\\b[^.?!;]*?\\b(?:to|with|against|and)\\s+(?:(?:the|that|this|it|in|on|during|for)\\s+)*(?:previous|prior|preceding|earlier|last|same|one\\s+before|(?:week|month|year|quarter|fortnight|day|period|range|window)\\s+before)(?![\\w])|\\b(?:(?:compared\\s+(?:with|to)|in\\s+comparison\\s+(?:with|to)|versus|vs\\.?|relative\\s+to|change[sd]?\\s+from)(?=\\s+(?:(?:the|an?|that|this|what|how|it|in|on|during|for|his|her|their|\\d{1,2}(?:st|nd|rd|th)?|to|and|-)\\s+)*(?:previous|prior|preceding|earlier|last|same|usual|normal|typical|average|before|then|now|today|yesterday|tomorrow|weeks?|months?|years?|quarters?|periods?|days?|weekends?|one\\s+before|${MONTH}(?![\\w])|${WD}(?![\\w])|(?:19|20)\\d{2}\\b|\\d{1,2}[/.-]\\d))|(?<!\\b(?:other|rather)\\s+)(?:than|against)\\s+(?:in\\s+|during\\s+|on\\s+)?(?:the\\s+)?(?:previous|prior|preceding|earlier|last|same|one\\s+before|(?:week|month|year|quarter|period|day)\\s+before|${DAY}|${MONTH}|${WD}))(?![\\w])`,
   "i"
 );
 const BASELINE_RE = regExp(
-  `(?<!\\b(?:yesterday|today|tomorrow|${WD})\\s+and\\s+)(?<!\\b(?:same|this|corresponding|equivalent|comparable)\\s+(?:(?:time|date)\\s+)?(?:period|range|window|time\\s*frame|span|dates|day|date|week|month|quarter|qtr)\\s+(?:(?:of|in|from|during)\\s+)?)\\bthe\\s+(?:week|month|day|year|fortnight|period|quarter)\\s+before(?:\\s+that|\\s+it)?\\b(?!\\s+(?:l\\w*st\\b|las\\b|y\\w*|t\\w*day|tom\\w*|tmr?w|2mor\\w*|this|next|the\\s+(?:last|\\d)|\\d|${MONTH}|${WD}))`,
+  `(?<!\\b(?:yesterday|today|tomorrow|${WD})\\s+and\\s+)(?<!\\b(?:same|this|corresponding|equivalent|comparable)\\s+(?:(?:time|date)\\s+)?(?:period|range|window|time\\s*frame|span|dates|day|date|week|month|quarter|qtr)\\s+(?:(?:of|in|from|during)\\s+)?)\\bthe\\s+(?:week|month|day|year|fortnight|quarter)\\s+before(?:\\s+that|\\s+it)?\\b(?!\\s+(?:l\\w*st\\b|las\\b|y\\w*|t\\w*day|tom\\w*|tmr?w|2mor\\w*|this|next|the\\s+(?:last|\\d)|\\d|${MONTH}|${WD}))`,
   "i"
 );
 
@@ -5746,6 +5746,20 @@ const yearsBack = (said: string): number =>
         )?.[1]
       );
 
+/** The range in view in local time, its end exclusive, at the precision its edges allow. */
+function viewEdges(view: ContextRange, zone: string) {
+  const start = inZone(view.start, zone);
+  const end = inZone(shifted(view.end, 1), zone);
+  const precision: Precision = [start, end].every(
+    (edge) => edge.format("HH:mm:ss.SSS") === "00:00:00.000"
+  )
+    ? "day"
+    : [start, end].some((edge) => edge.format("ss.SSS") !== "00.000")
+      ? "second"
+      : "minute";
+  return { start, end, precision };
+}
+
 /** The range in view, or the current day, week, month or quarter, a year back. */
 function yearBackRules(): Rule[] {
   const back = `(?:(?:of|in|from|during)\\s+)?(?<back>${YEAR_BACK})`;
@@ -5757,21 +5771,14 @@ function yearBackRules(): Rule[] {
       read: (match, clause, ctx) => {
         const years = yearsBack(groupsOf(match).back ?? "");
         if (!ctx.inView || !(years >= 1)) return ask("vague-period");
-        const start = inZone(ctx.inView.start, ctx.zone);
-        const end = inZone(shifted(ctx.inView.end, 1), ctx.zone);
-        const whole = [start, end].every(
-          (edge) => edge.format("HH:mm:ss.SSS") === "00:00:00.000"
-        );
-        const seconds = [start, end].some(
-          (edge) => edge.format("ss.SSS") !== "00.000"
-        );
+        const { start, end, precision } = viewEdges(ctx.inView, ctx.zone);
         return period(
           {
             lower: start.subtract(years, "years").toISOString(),
             upper: end.subtract(years, "years").toISOString()
           },
           clause,
-          whole ? "day" : seconds ? "second" : "minute",
+          precision,
           false,
           [
             `the range in view, ${years === 1 ? "one year" : `${years} years`} back`
@@ -5834,8 +5841,58 @@ function yearBackRules(): Rule[] {
   ];
 }
 
+/** The period as long as the range in view that ends where it starts. */
+const periodBeforeRule: Rule = {
+  pattern: g(
+    `${B}(?<!\\b(?:his|her|my|their|your|its|our|whose)\\s+)(?<!['’]s\\s+)(?:(?:the\\s+)?(?:previous|prior|preceding|last)\\s+(?:(?:time|date)\\s+)?(?:period|range|window|time\\s*frame)|the\\s+(?:(?:time|date)\\s+)?(?:period|range|window|time\\s*frame)\\s+before(?<last>\\s+last)?)(?!\\s+of\\b)${E}`
+  ),
+  read: (match, clause, ctx) => {
+    if (!ctx.inView) return ask("vague-period");
+    const steps = groupsOf(match).last ? 2 : 1;
+    const { start, end, precision } = viewEdges(ctx.inView, ctx.zone);
+    const rule =
+      steps === 2
+        ? "two lengths of the range in view, before it"
+        : "as long as the range in view, ending where it starts";
+    if (precision === "day") {
+      const first = {
+        year: start.year(),
+        month: start.month() + 1,
+        day: start.date()
+      };
+      const days =
+        (stamp({ year: end.year(), month: end.month() + 1, day: end.date() }) -
+          stamp(first)) /
+        86_400_000;
+      return period(
+        wholeDays(
+          shiftDays(first, -days * steps),
+          shiftDays(first, -days * (steps - 1) - 1),
+          ctx.zone
+        ),
+        clause,
+        "day",
+        false,
+        [rule]
+      );
+    }
+    const length = end.valueOf() - start.valueOf();
+    return period(
+      {
+        lower: shifted(start.toISOString(), -length * steps),
+        upper: shifted(start.toISOString(), -length * (steps - 1))
+      },
+      clause,
+      precision,
+      false,
+      [rule]
+    );
+  }
+};
+
 const RULES: readonly Rule[] = [
   ...yearBackRules(),
+  periodBeforeRule,
   {
     pattern: g(
       `${B}(?:on\\s+)?(?:the\\s+)?(?<wd>${WD})\\s+of\\s+the\\s+week\\s+(?:that\\s+is\\s+)?(?<n>${COUNT_WORD})\\s+weeks?\\s+(?<dir>from\\s+(?:now|today)|ahead|hence|later|ago|back|earlier)${E}`
