@@ -287,7 +287,10 @@ const ASKING: Readonly<Record<QuestionReason, readonly string[]>> = {
   country: ["calls on Thanksgiving", "texts on Independence Day 2025"],
   "month-week": ["calls in the first week of May"],
   "part-of-period": ["calls at the end of May", "mid April texts"],
-  alternatives: ["three weeks or maybe four weeks ago"],
+  alternatives: [
+    "three weeks or maybe four weeks ago",
+    "last month or was it the month before"
+  ],
   "time-zone": [
     "calls at 14:00 CST on 3 March 2026",
     "her logins yesterday Tokyo time",

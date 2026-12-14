@@ -323,7 +323,7 @@ describe("Until or by a weekday alone asks which one", () => {
 
 describe("Alternatives ask which one", () => {
   check([
-    ["Calls at 9 or 10 this morning", { ask: "several-dates" }],
+    ["Calls at 9 or 10 this morning", { ask: "alternatives" }],
     ["Calls a month ago, maybe two", { ask: "alternatives" }],
     ["Calls at 18:00 on 2 March 2026, our time or his?", { ask: "time-zone" }]
   ]);

@@ -8248,6 +8248,131 @@ function restatement(
   return undefined;
 }
 
+/** "Last month, or was it the month before": both readings are offered. */
+const OR_SAID_RE =
+  /^(?<first>.*?\S)\s*,?\s+(?:or(?:\s+(?:was\s+it|maybe|perhaps|possibly))?|possibly|maybe|perhaps)\s+(?:(?:it\s+was|was\s+it)\s+)?(?<second>\S.*?)\s*[.?!]*$/i;
+const TWO_COUNTS_RE = regExp(
+  `^(?<lead>.*?)(?<![\\w:/.-])(?<low>\\d{1,3}|${NUMBER_WORD})(?:\\s*(?:to|or(?:\\s+(?:maybe|perhaps|possibly))?)\\s*|(?<=\\d)\\s*[-–]\\s*(?=\\d))(?<high>\\d{1,3}|${NUMBER_WORD})(?<tail>\\s+(?:seconds?|minutes?|hours?|days?|nights?|weeks?|fortnights?|months?|years?)\\b.*)$`,
+  "i"
+);
+const COUNTED_TWICE_RE = regExp(
+  `^(?<lead>.*?)(?<![\\w:/.-])(?<low>(?:\\d{1,3}|${NUMBER_WORD})\\s+(?:seconds?|minutes?|hours?|days?|nights?|weeks?|fortnights?|months?|years?))\\s*,?\\s+or(?:\\s+(?:maybe|perhaps|possibly))?\\s+(?<high>(?:\\d{1,3}|${NUMBER_WORD})\\s+(?:seconds?|minutes?|hours?|days?|nights?|weeks?|fortnights?|months?|years?))(?<tail>\\s.*)?$`,
+  "i"
+);
+const COUNT_ALONE_RE = regExp(`^(?:\\d{1,3}|${NUMBER_WORD})$`, "i");
+const COUNTED_RE = regExp(
+  `\\b(?:an?|\\d{1,3}|${NUMBER_WORD})\\s+(seconds?|minutes?|hours?|days?|nights?|weeks?|fortnights?|months?|years?)\\b`,
+  "i"
+);
+const YEAR_SAID_RE = /\b(?:19|20)\d{2}\b/;
+const NEIGHBOUR_RE =
+  /^(?:the\s+)?(?:(?<unit>day|week|month|year)|one)\s+(?<side>before|after)(?:\s+(?:that|it|then))?$/i;
+const CLOCK_AGAIN_RE =
+  /^(?:at\s+)?(?:\d{1,2}(?:[:.]\d{2})?(?:\s*[ap]\.?m\.?|\s+in\s+the\s+(?:morning|afternoon|evening)|\s+at\s+night)?|noon|midnight)$/i;
+const CLOCK_TO_SWAP_RE =
+  /(?<![\w:.])\d{1,2}(?:[:.]\d{2})?(?:\s*[ap]\.?m\.?)?(?![\w:])/i;
+const CLOCK_LEAD_RE =
+  /^(?:at\s+)?(?<clock>\d{1,2}(?:[:.]\d{2})?(?:\s*[ap]\.?m\.?)?)(?<tail>\s+\S.*)$/i;
+const LISTED_BEFORE_RE =
+  /\b\d{1,2}(?:st|nd|rd|th)?\s*,\s*\d{1,2}(?:st|nd|rd|th)?$/i;
+const CLOCK_END_RE = /(?<![\w:.])\d{1,2}(?:[:.]\d{2})?(?:\s*[ap]\.?m\.?)?$/i;
+
+function alternativesSaid(
+  original: string,
+  read: (text: string) => Outcome | undefined
+): Outcome | undefined {
+  const counts = TWO_COUNTS_RE.exec(original)?.groups;
+  const twice = COUNTED_TWICE_RE.exec(original)?.groups;
+  const said = counts
+    ? {
+        first: `${counts.lead}${counts.low}${counts.tail}`,
+        second: `${counts.lead}${counts.high}${counts.tail}`
+      }
+    : twice
+      ? {
+          first: `${twice.lead}${twice.low}${twice.tail ?? ""}`,
+          second: `${twice.lead}${twice.high}${twice.tail ?? ""}`
+        }
+      : OR_SAID_RE.exec(original)?.groups;
+  // "4, 5 or 8 March" lists more readings than two.
+  if (!said || LISTED_BEFORE_RE.test(said.first)) return undefined;
+  const lead = CLOCK_END_RE.test(said.first)
+    ? CLOCK_LEAD_RE.exec(said.second)?.groups
+    : undefined;
+  // "At 9 or 10 this morning": the words after the second clock fit both.
+  const shared = lead && {
+    first: `${said.first}${lead.tail}`,
+    second: `${said.first.replace(CLOCK_END_RE, () => lead.clock)}${lead.tail}`
+  };
+  const year = YEAR_SAID_RE.exec(said.second);
+  const first =
+    (shared && read(shared.first)) ||
+    (year &&
+      !YEAR_SAID_RE.test(said.first) &&
+      read(`${said.first} ${year[0]}`)) ||
+    read(said.first);
+  if (first?.status !== "resolved" && first?.reason !== "bare-hour")
+    return undefined;
+  const neighbour = NEIGHBOUR_RE.exec(said.second)?.groups;
+  const unit =
+    first.status === "resolved" &&
+    (neighbour?.unit ??
+      (["day", "week", "month", "year"].includes(first.range.precision)
+        ? first.range.precision
+        : undefined));
+  const second = read(
+    shared
+      ? shared.second
+      : neighbour && unit && first.status === "resolved"
+        ? `the ${unit} ${neighbour.side} ${first.clause.replace(/^(?:in|on|during|for)\s+/i, "")}`
+        : COUNT_ALONE_RE.test(said.second) && COUNTED_RE.test(said.first)
+          ? said.first.replace(
+              COUNTED_RE,
+              (_counted, unit: string) =>
+                `${said.second} ${unit.replace(/(?<!s)$/i, "s")}`
+            )
+          : CLOCK_AGAIN_RE.test(said.second) &&
+              CLOCK_TO_SWAP_RE.test(said.first)
+            ? said.first.replace(CLOCK_TO_SWAP_RE, () =>
+                said.second.replace(/^at\s+/i, "")
+              )
+            : said.second
+  );
+  if (
+    second?.status !== "resolved" &&
+    !(shared && second?.reason === "bare-hour" && first.status !== "resolved")
+  )
+    return undefined;
+  const ranges: CalendarRange[] = [];
+  for (const outcome of [first, second])
+    for (const range of outcome?.status === "resolved"
+      ? [outcome.range]
+      : (outcome?.choices ?? []).flatMap((choice) => {
+          const chosen = read(choice);
+          return chosen?.status === "resolved" ? [chosen.range] : [];
+        }))
+      if (
+        !ranges.some(
+          (kept) =>
+            kept.start === range.start &&
+            kept.endExclusive === range.endExclusive
+        )
+      )
+        ranges.push(range);
+  if (ranges.length < 2) return undefined;
+  const clause = first.status === "resolved" ? first.clause : first.span;
+  const from = [clause, clause.split(/\s+/).slice(0, 2).join(" ")]
+    .map((part) => original.indexOf(part))
+    .find((at) => at >= 0);
+  return {
+    status: "clarify",
+    span: original.slice(from ?? 0).replace(/[\s.?!]+$/, ""),
+    reason: "alternatives",
+    choices: ranges.map((range) => range.label),
+    offered: ranges.map((range) => ({ label: range.label, range }))
+  };
+}
+
 function readDatesOnce(
   original: string,
   zone: string,
@@ -8262,16 +8387,25 @@ function readDatesOnce(
       readDates(text, zone, referenceClock, inView)
     );
   if (again) return again;
-  if (!MARKER_RE.test(original)) return plain();
-  const spent = anchors;
-  try {
-    return correction(original, zone, referenceClock, inView, plain);
-  } catch (error) {
-    if (!(error instanceof CalendoError) || error.code !== "complexity-limit")
-      throw error;
-    // A correction that runs out of work falls back to the reading without it.
-    anchors = spent;
-    return plain();
+  const outcome = MARKER_RE.test(original) ? corrected() : plain();
+  // "Two or maybe three weeks ago" is never one of the two counts.
+  if (outcome?.status === "resolved" && !TWO_COUNTS_RE.test(original))
+    return outcome;
+  const reread = (text: string): Outcome | undefined =>
+    readDates(text, zone, referenceClock, inView);
+  return alternativesSaid(original, reread) ?? outcome;
+
+  function corrected(): Outcome | undefined {
+    const spent = anchors;
+    try {
+      return correction(original, zone, referenceClock, inView, plain);
+    } catch (error) {
+      if (!(error instanceof CalendoError) || error.code !== "complexity-limit")
+        throw error;
+      // A correction that runs out of work falls back to the reading without it.
+      anchors = spent;
+      return plain();
+    }
   }
 }
 
@@ -9290,7 +9424,9 @@ export function questionText(
         ? `${span} can be a name or the day ${choices}. Which do you mean?`
         : `${span} can be a name or a day. Which do you mean? ${example.dates}`;
     case "alternatives":
-      return `${span} gives more than one possible time. Which one do you mean? ${example.dates}`;
+      return choices
+        ? `${span} can mean ${choices}. Which one do you mean?`
+        : `${span} gives more than one possible time. Which one do you mean? ${example.dates}`;
     case "time-zone":
       return choices
         ? `${span} names a time zone, and the period depends on it. It can mean ${choices}. Which do you mean?`

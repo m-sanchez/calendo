@@ -2234,3 +2234,185 @@ describe("Records left out by kind are not an exclusion", () => {
     ).toEqual([]);
   });
 });
+
+describe("Two readings offered side by side", () => {
+  const offered = (text: string): string => {
+    const reading = read(text);
+    return reading?.kind === "question"
+      ? [
+          `ask ${reading.reason}`,
+          ...reading.options.map(({ start, end }) => `${start} ${end}`)
+        ].join(" | ")
+      : shown(text);
+  };
+  const both = (...pairs: readonly (readonly [string, string])[]): string =>
+    [
+      "ask alternatives",
+      ...pairs.map(([from, to]) => `${local(from)} ${local(to)}`)
+    ].join(" | ");
+
+  it("offers both readings after or, maybe and possibly", () => {
+    const joins = [
+      " or was it ",
+      " or maybe ",
+      " or possibly ",
+      " or perhaps ",
+      ", possibly ",
+      ", maybe ",
+      ", or was it ",
+      " or maybe it was "
+    ];
+    const pairs = [
+      [
+        "last month",
+        "the month before",
+        both(["2026-11-01", "2026-12-01"], ["2026-10-01", "2026-11-01"])
+      ],
+      [
+        "last year",
+        "the year before",
+        both(["2025-01-01", "2026-01-01"], ["2024-01-01", "2025-01-01"])
+      ],
+      [
+        "last week",
+        "the week before",
+        both(["2026-11-30", "2026-12-07"], ["2026-11-23", "2026-11-30"])
+      ],
+      [
+        "yesterday",
+        "the day before",
+        both(["2026-12-06", "2026-12-07"], ["2026-12-05", "2026-12-06"])
+      ],
+      [
+        "on Tuesday",
+        "Wednesday",
+        both(["2026-12-01", "2026-12-02"], ["2026-12-02", "2026-12-03"])
+      ],
+      [
+        "10am last wed",
+        "10pm",
+        both(
+          ["2026-12-02 10:00", "2026-12-02 10:01"],
+          ["2026-12-02 22:00", "2026-12-02 22:01"]
+        )
+      ],
+      [
+        "6pm Friday",
+        "6pm Thursday",
+        both(
+          ["2026-12-04 18:00", "2026-12-04 18:01"],
+          ["2026-12-03 18:00", "2026-12-03 18:01"]
+        )
+      ],
+      [
+        "at 6 on Friday",
+        "6 in the evening",
+        both(
+          ["2026-12-04 06:00", "2026-12-04 06:01"],
+          ["2026-12-04 18:00", "2026-12-04 18:01"]
+        )
+      ]
+    ] as const;
+    const wrong = pairs.flatMap(([first, second, want]) =>
+      joins
+        .map((join) => `${first}${join}${second}`)
+        .filter((text) => offered(text) !== want)
+        .map((text) => `${text}: ${offered(text)}`)
+    );
+    expect(wrong).toEqual([]);
+    expect(offered("the month before last or the one before that")).toBe(
+      both(["2026-10-01", "2026-11-01"], ["2026-09-01", "2026-10-01"])
+    );
+  });
+
+  it("offers both counts of a range of two counts", () => {
+    expect(offered("the past 2 to 3 days")).toBe(
+      both(["2026-12-06", "2026-12-08"], ["2026-12-05", "2026-12-08"])
+    );
+    expect(offered("texts the last 7-10 days")).toBe(
+      both(["2026-12-01", "2026-12-08"], ["2026-11-28", "2026-12-08"])
+    );
+    for (const text of [
+      "three or four days ago",
+      "calls 3-4 days ago",
+      "texts 3 to 4 days back",
+      "three or maybe four days ago"
+    ])
+      expect(offered(text)).toBe(
+        both(["2026-12-04", "2026-12-05"], ["2026-12-03", "2026-12-04"])
+      );
+    expect(offered("two or perhaps three weeks back")).toBe(
+      both(["2026-11-23", "2026-11-24"], ["2026-11-16", "2026-11-17"])
+    );
+  });
+
+  it("keeps a reading where or joins things that are not times", () => {
+    expect(
+      misread([
+        [
+          "texts from Ali or Omar last week",
+          span("2026-11-30", "2026-12-07", "week")
+        ],
+        ["calls with mum or dad yesterday", daySpan("2026-12-06")]
+      ])
+    ).toEqual([]);
+    expect(offered("the past 40ish minutes, or was it hours")).toBe(
+      "ask alternatives"
+    );
+  });
+
+  it("offers nothing when more than two readings are listed", () => {
+    for (const text of [
+      "calls on 4, 5 or 8 March",
+      "texts on 1st, 2nd or 3rd May",
+      "calls on the 4th, 5th or 8th"
+    ]) {
+      const reading = read(text);
+      expect(
+        reading?.kind === "question" && [reading.reason, reading.options]
+      ).toEqual(["alternatives", []]);
+    }
+  });
+
+  it("shares the words after the second clock with the first", () => {
+    const tails = [
+      ["this morning", "2026-12-07"],
+      ["on Friday", "2026-12-04"],
+      ["yesterday", "2026-12-06"],
+      ["on 3 May", "2026-05-03"]
+    ] as const;
+    const clocks = [
+      ["at 9am", "10am", "09:00", "10:00"],
+      ["at 9:30am", "10:15am", "09:30", "10:15"],
+      ["9am", "10am", "09:00", "10:00"]
+    ] as const;
+    const minuteOf = (day: string, clock: string): [string, string] => {
+      const start = moment.tz(`${day} ${clock}`, "YYYY-MM-DD HH:mm", ZONE);
+      return [
+        start.format("YYYY-MM-DD HH:mm"),
+        start.add(1, "minute").format("YYYY-MM-DD HH:mm")
+      ];
+    };
+    const wrong = tails.flatMap(([tail, day]) =>
+      clocks
+        .map(
+          ([first, second, from, to]) =>
+            [
+              `calls ${first} or ${second} ${tail}`,
+              both(minuteOf(day, from), minuteOf(day, to))
+            ] as const
+        )
+        .filter(([text, want]) => offered(text) !== want)
+        .map(([text]) => `${text}: ${offered(text)}`)
+    );
+    expect(wrong).toEqual([]);
+    expect(offered("texts at 4 or 5 yesterday")).toBe(
+      both(
+        ["2026-12-06 04:00", "2026-12-06 04:01"],
+        ["2026-12-06 16:00", "2026-12-06 16:01"],
+        ["2026-12-06 05:00", "2026-12-06 05:01"],
+        ["2026-12-06 17:00", "2026-12-06 17:01"]
+      )
+    );
+  });
+});
