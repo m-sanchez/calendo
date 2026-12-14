@@ -382,7 +382,7 @@ const NOT_DATES = [
   /\b[Tt]he\s+(?:band|group|film|movie|game|show|series|song|album|book|app|musical|novel|podcast|play)\s+(?:called\s+|named\s+)?[A-Z][\w'’]*(?:\s+[A-Z][\w'’]*)*/g,
   ...neverPatterns(),
   regExp(
-    `\\bfrom\\s+(?:(?:this|that|these|those|his|her|their|its|my|our|your|the|an?|one|another|(?!(?:today|yesterday|tomorrow|tonight|${WD}|${MONTH})['’]s)[\\p{L}][\\p{L}-]*['’]s)\\s+)?(?:(?!(?:when|while|after|before|since|until|till|then|now|today|yesterday|tomorrow|tonight|last|this|next|previous|time|times|day|days|night|week|month|year|moment|start|beginning|end|morning|afternoon|evening|${WD}|${MONTH})(?![\\p{L}-]))[\\p{L}][\\p{L}-]*\\s+){0,2}?${SOURCE_NOUN}(?![\\p{L}'’-])(?!\\s+(?:was|were|is|are|being|been|went|came|got|switched|turned|died|broke|stopped|started|began|activated|reset|replaced|lost|stolen|seized)\\b)`,
+    `\\bfrom\\s+(?:(?:this|that|these|those|his|her|their|its|my|our|your|the|an?|one|another|(?!(?:today|yesterday|tomorrow|tonight|${WD}|${MONTH})['’]s)[\\p{L}][\\p{L}-]*['’]s)\\s+)?(?:(?!(?:when|while|after|before|since|until|till|then|now|today|yesterday|tomorrow|tonight|last|this|next|previous|time|times|day|days|night|week|month|year|moment|start|beginning|end|morning|afternoon|evening|${WD}|${MONTH})(?![\\p{L}-]))[\\p{L}][\\p{L}-]*\\s+){0,2}?${SOURCE_NOUN}(?![\\p{L}'’-])(?!\\s+(?:\\d|${NUMBER_WORD}\\b)(?!\\S*\\s+(?:secs?|seconds?|mins?|minutes?|h|hrs?|hours?|d|dys?|days?|wks?|weeks?|fortnights?|mths?|mos?|months?|qtrs?|quarters?|yrs?|years?)\\s+(?:ago|back)\\b))(?!\\s+(?:was|were|is|are|being|been|went|came|got|switched|turned|died|broke|stopped|started|began|activated|reset|replaced|lost|stolen|seized)\\b)`,
     "giu"
   )
 ];
