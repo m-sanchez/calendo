@@ -1341,7 +1341,7 @@ class Composer {
           before || second.kind === "instant" ? second.lower : second.upper,
           ends.some((anchor) => anchor.precision === "second")
             ? "second"
-            : ends.some((anchor) => anchor.kind === "instant")
+            : ends.some((anchor) => anchor.kind === "instant" && !anchor.edge)
               ? "minute"
               : "day",
           match.index,

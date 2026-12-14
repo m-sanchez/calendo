@@ -2296,6 +2296,34 @@ describe("A window at an anchor reads as that window", () => {
     }
   });
 
+  it("reads after the end or start of a period as from that point on", () => {
+    for (const at of CLOCKS) {
+      const tomorrow = dayOf(at, 1);
+      const cases: readonly (readonly [string, string])[] = [
+        ["calls after end of march 2024", span("2024-04-01", tomorrow, "day")],
+        [
+          "texts after the end of March 2024",
+          span("2024-04-01", tomorrow, "day")
+        ],
+        ["calls after the start of May", span("2026-05-01", tomorrow, "day")],
+        [
+          "calls after the end of March 2024 but before June",
+          span("2024-04-01", "2024-06-01", "day")
+        ],
+        [
+          "calls after 3 May 2024 and before August",
+          span("2024-05-04", "2024-08-01", "day")
+        ],
+        [
+          "What did I spend in the first calendar month after the end of 2024?",
+          span("2025-01-01", "2025-02-01", "month")
+        ],
+        ["calls a little after the start of this quarter", "ask vague-period"]
+      ];
+      expect(misread(cases, at)).toEqual([]);
+    }
+  });
+
   it("reads the hour after a clock and midnight in UTC at the start of today", () => {
     for (const at of CLOCKS) {
       const today = dayOf(at, 0);

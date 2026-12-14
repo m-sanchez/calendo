@@ -5364,7 +5364,8 @@ function lateCoverageRules(): Rule[] {
       ),
       read: (match, clause, ctx) => {
         const raw = groupsOf(match).m ?? groupsOf(match).m2 ?? "";
-        if (/^(?:April|June|August)$/.test(raw)) return ask("unread");
+        if (/^(?:April|June|August)$/.test(raw) && !ctx.after)
+          return ask("unread");
         const month = monthIndex(raw);
         const carried = ctx.after
           ? laterYear(ctx.after, ctx.today, month)

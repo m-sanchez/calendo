@@ -1,6 +1,7 @@
 import {
   FUNCTION_WORD,
   MEAL_WORD,
+  MONTH,
   NUMBER_WORD,
   ORDINAL_THING,
   ORDINAL_WORDS,
@@ -240,6 +241,13 @@ const YEAR_FORMS: readonly (readonly [RegExp, string])[] = [
   [
     /\bmidnight(\s+(?:UTC|GMT|Z))?\s+(?:ending|closing|that\s+(?:ends|closes))\s+(?:on\s+)?/i,
     "midnight$1 at the end of "
+  ],
+  [
+    regExp(
+      `(?<!\\b(?:little|bit|shortly|just|soon|right|immediately|directly|straight|long|well|way|sometime|not|times?|ones?|seconds?|secs?|minutes?|mins?|hours?|hrs?|days?|nights?|mornings?|afternoons?|evenings?|weeks?|wks?|weekends?|fortnights?|months?|quarters?|years?|yrs?|${WD}s?|\\d+)\\s+)\\bafter\\s+(?:the\\s+)?(end|close|start|beginning)\\s+of\\s+(?=(?:(?:this|last|next|previous)\\s+)?(?:${MONTH}|(?:19|20)\\d{2}\\b|q[1-4]\\b|today\\b|yesterday\\b|tomorrow\\b|${WD}\\b|(?:week(?:end)?|month|quarter|year)\\b))(?![^,;.?!]*\\b(?:before|until|till|through|thru)\\b)`,
+      "i"
+    ),
+    "since the $1 of "
   ]
 ];
 
