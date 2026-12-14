@@ -10,6 +10,7 @@ import {
   TIME_WORDS,
   UNIT_WORDS,
   WD,
+  numberOf,
   spokenYear,
   timeWordDecision
 } from "./lexicon";
@@ -321,6 +322,12 @@ const NIGHT_INTO =
   "(?:overnight|(?:(?:on|during|over)\\s+)?the\\s+night)\\s+(?:into|before|leading\\s+into|going\\s+into)";
 const NIGHT_OF =
   "(?:(?:on|during|over)\\s+)?the\\s+night\\s+of|overnight\\s+on";
+const SPAN_COUNT = `(?:\\d{1,4}|${NUMBER_WORD})`;
+/** "Between 8 and 3 hours ago": the larger count is the earlier end. */
+const BETWEEN_AGO_RE = regExp(
+  `\\bbetween\\s+(?<one>${SPAN_COUNT})\\s+and\\s+(?<two>${SPAN_COUNT})\\s*(?<unit>hours?|hrs?|minutes?|mins?|days?|weeks?)\\s+(?<ago>ago|back)\\b`,
+  "i"
+);
 /** "Overnight into 4 May, from 10pm to 4am": a range over midnight starts the day before. */
 const NIGHT_INTO_RE = regExp(
   `\\b(?:(?<into>${NIGHT_INTO})|${NIGHT_OF})\\s+(?<day>${NIGHT_DAY}),?\\s+(?:from\\s+)?(?<from>${NIGHT_CLOCK})\\s*(?:to|until|till|-|–)\\s*(?<to>${NIGHT_CLOCK})(?![\\w:])|\\b(?:from\\s+)?(?<from2>${NIGHT_CLOCK})\\s*(?:to|until|till|-|–)\\s*(?<to2>${NIGHT_CLOCK}),?\\s+(?:(?<into2>${NIGHT_INTO})|${NIGHT_OF})\\s+(?<day2>${NIGHT_DAY})(?![\\w])`,
@@ -345,6 +352,8 @@ const START_ROLE =
 const END_ROLE = "(?:for|as)\\s+(?:the\\s+)?end(?:\\s+(?:time|date|point))?";
 const ROLE_JOIN = "\\s*[,;]?\\s+(?:and\\s+)?";
 const ROLE_SAID = "(?:\\s+(?:time|date|point))?\\s*(?:is|=|:|at|on)?\\s*";
+const SPAN_UNIT = "(?:hours?|hrs?|minutes?|mins?|seconds?|secs?|days?|weeks?)";
+const SPAN_LENGTH = `(?:${SPAN_COUNT}(?:\\s+and\\s+a\\s+half)?|half\\s+an?)\\s*${SPAN_UNIT}`;
 const WORDS: readonly (readonly [RegExp, string])[] = [
   [
     regExp(
@@ -386,6 +395,93 @@ const WORDS: readonly (readonly [RegExp, string])[] = [
       "i"
     ),
     "$1 $2$3$4 $5 $2"
+  ],
+  [
+    /(?<![\d,.])(\d{1,3}),(\d{3})(?=\s*(?:seconds?|secs?|minutes?|mins?|hours?|hrs?|days?|weeks?)\b)/i,
+    "$1$2"
+  ],
+  [
+    /(?<=\b(?:past|last|previous|preceding|next|coming|nxt)\s+)(?:three|3)\s+quarters\s+of\s+an?\s+hour\b|\b(?:three|3)\s+quarters\s+of\s+an?\s+hour(?=\s+(?:ago|back|earlier|before|after|later|from)\b)/i,
+    "45 minutes"
+  ],
+  [
+    /(?<=\b(?:past|last|previous|preceding|next|coming|nxt)\s+)(?:(?:a|one|1)\s+)?quarter\s+of\s+an?\s+hour\b/i,
+    "15 minutes"
+  ],
+  [
+    regExp(
+      `\\b(${SPAN_COUNT})\\s*(?:hours?|hrs?|h)\\s*,?\\s*(\\d{1,2})\\s*(?:minutes?|mins?|m)\\b`,
+      "i"
+    ),
+    "$1 hour and $2 minutes"
+  ],
+  [
+    regExp(
+      `\\b(${SPAN_COUNT})\\s+and\\s+a\\s+half\\s+days?\\s+(?=(?:ago|back|earlier)\\b)`,
+      "i"
+    ),
+    "$1 days and 12 hours "
+  ],
+  [
+    /\b(?:a|one|1)\s+day\s+and\s+a\s+half\s+(?=(?:ago|back|earlier)\b)/i,
+    "a day and 12 hours "
+  ],
+  [
+    regExp(
+      `(?<=\\b(?:from|at|starting|since|until|till)\\s+)([01]\\d|2[0-3])([0-5]\\d)(?=\\s+(?:on\\s+(?:the\\s+)?(?:${WD}|\\d)|yesterday|today|tonight|(?:last|this)\\s+${WD})\\b)`,
+      "i"
+    ),
+    "$1:$2"
+  ],
+  [
+    regExp(
+      `(\\b(?:starting|beginning)\\s+[^,;.?!]{1,60}?),\\s+(?!for\\b)(?=${SPAN_LENGTH}(?:\\s+of\\b|\\s*(?:$|[,.;!?])))`,
+      "i"
+    ),
+    "$1, for "
+  ],
+  [
+    regExp(
+      `\\bfrom\\s+([^,;.?!]{1,60}?)\\s*,?\\s+(?:and\\s+)?for\\s+the\\s+(?:following|next|subsequent)\\s+(${SPAN_LENGTH})\\b`,
+      "i"
+    ),
+    "the $2 after $1"
+  ],
+  [
+    regExp(
+      `(?<!\\b(?:plus|and|then|with)\\s+(?:the\\s+)?)\\b(?:the\\s+)?(?:next|nxt|coming)\\s+(${SPAN_COUNT})\\s*(hours?|hrs?|minutes?|mins?|seconds?|secs?)\\b(?!\\s+(?:from|after|before|of|ago|later|following|starting|beginning|since|until|till|to)\\b)`,
+      "i"
+    ),
+    "the next $1 $2 from now"
+  ],
+  [
+    /\bhalf\s+a\s+dozen(?=\s+(?:days?|weeks?|months?|years?|hours?|minutes?)\b)/i,
+    "six"
+  ],
+  [
+    /\ba\s+dozen(?=\s+(?:days?|weeks?|months?|years?|hours?|minutes?)\b)/i,
+    "twelve"
+  ],
+  [
+    regExp(
+      `\\b(?:an?\\s+)?rolling\\s+(${SPAN_COUNT})[\\s-](day|week|month|year)s?(?:\\s+(?:period|window|span))?\\s*,?\\s*(?:(?:that|which)\\s+)?(?:ends?|ending)\\s+(?:right\\s+)?now\\b`,
+      "i"
+    ),
+    "the last $1 $2s"
+  ],
+  [
+    regExp(
+      `\\b(?:the\\s+)?(?:(?:last|past)\\s+)?(${SPAN_COUNT})\\s+(days?|weeks?|months?|years?)\\s+(?:(?:that|which)\\s+)?(?:ending|ends?|counted\\s+back\\s+from|up\\s+to|until|till)\\s+(?:right\\s+)?now\\b`,
+      "i"
+    ),
+    "the last $1 $2"
+  ],
+  [
+    regExp(
+      `\\b(the\\s+(?:last|past)\\s+${SPAN_COUNT}\\s+(?:days?|weeks?|months?|years?))\\s+from\\s+(?:right\\s+)?now\\b`,
+      "i"
+    ),
+    "$1"
   ],
   [
     /\bthe\s+very\s+(?=(?:first|last|start|beginning|end|earliest|latest)\b)/i,
@@ -1057,6 +1153,12 @@ export function normaliseDateWords(source: Rewritten): Rewritten {
       return `the ${century + decade * 10}s`;
     }
   );
+  result = rewrite(result, BETWEEN_AGO_RE, (match) => {
+    const { one = "", two = "", unit = "", ago = "" } = match.groups ?? {};
+    const [far, near] =
+      numberOf(one) >= numberOf(two) ? [one, two] : [two, one];
+    return `between ${far} ${unit} ${ago} and ${near} ${unit} ${ago}`;
+  });
   result = rewrite(result, NIGHT_INTO_RE, (match) => {
     const day = match.groups?.day ?? match.groups?.day2 ?? "";
     const from = match.groups?.from ?? match.groups?.from2 ?? "";

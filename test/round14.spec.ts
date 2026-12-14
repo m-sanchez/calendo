@@ -944,3 +944,186 @@ describe("Now, the current time and onwards end a range at the request clock", (
     ).toEqual([]);
   });
 });
+
+describe("Windows in hours, minutes and seconds", () => {
+  const back = (at: At, minutes: number, precision = "minute"): string =>
+    `${moment.utc(at.clock).subtract(minutes, "minutes").toISOString()} ${at.clock.toISOString()} ${precision}`;
+  const ahead = (at: At, minutes: number, precision = "minute"): string =>
+    `${at.clock.toISOString()} ${moment.utc(at.clock).add(minutes, "minutes").toISOString()} ${precision}`;
+  const instantBack = (at: At, hours: number): string => {
+    const point = moment.utc(at.clock).subtract(hours, "hours");
+    return `${point.toISOString()} ${point.add(1, "minute").toISOString()} minute`;
+  };
+
+  it("reads a length in hours and minutes said without and", () => {
+    const forms = [
+      (h: number, m: number) =>
+        `the past ${h} hour${h > 1 ? "s" : ""} ${m} minutes`,
+      (h: number, m: number) => `the last ${h} hr ${m} mins`,
+      (h: number, m: number) => `the past ${h}h${m}m`,
+      (h: number, m: number) => `the previous ${h} hours, ${m} minutes`,
+      (h: number, m: number) => `in the past ${h} hrs ${m} min`
+    ];
+    for (const clock of CLOCKS) {
+      const cases: [string, string][] = [];
+      [1, 2, 3].forEach((hours, row) =>
+        [15, 45, 5].forEach((minutes, turn) =>
+          cases.push([
+            forms[(row + turn) % forms.length](hours, minutes),
+            back(clock, hours * 60 + minutes)
+          ])
+        )
+      );
+      expect(misread(cases, clock)).toEqual([]);
+    }
+  });
+
+  it("reads quarters of an hour, half days ago and counts with a thousands comma", () => {
+    for (const clock of CLOCKS)
+      expect(
+        misread(
+          [
+            ["the past three quarters of an hour", back(clock, 45)],
+            ["the last 3 quarters of an hour", back(clock, 45)],
+            ["the past quarter of an hour", back(clock, 15)],
+            ["two and a half days ago", instantBack(clock, 60)],
+            ["3 and a half days ago", instantBack(clock, 84)],
+            ["a day and a half ago", instantBack(clock, 36)],
+            ["the preceding 7,200 seconds", back(clock, 120, "second")],
+            ["the last 1,800 seconds", back(clock, 30, "second")],
+            ["the past 1,440 minutes", back(clock, 1440)]
+          ],
+          clock
+        )
+      ).toEqual([]);
+  });
+
+  it("reads between two counts ago in either order", () => {
+    const units = [
+      ["hours", 60],
+      ["hrs", 60],
+      ["minutes", 1],
+      ["mins", 1]
+    ] as const;
+    const pairs = [
+      [8, 3],
+      [3, 8],
+      [30, 10],
+      [2, 12]
+    ] as const;
+    for (const clock of CLOCKS) {
+      const cases: [string, string][] = [];
+      pairs.forEach(([one, two], row) =>
+        units.forEach(([unit, size], turn) => {
+          if ((row + turn) % 2) return;
+          const [far, near] = [Math.max(one, two), Math.min(one, two)];
+          const from = moment.utc(clock.clock).subtract(far * size, "minutes");
+          const to = moment.utc(clock.clock).subtract(near * size, "minutes");
+          cases.push([
+            `between ${one} and ${two} ${unit} ago`,
+            `${from.toISOString()} ${to.toISOString()} minute`
+          ]);
+        })
+      );
+      cases.push([
+        "between 2 and 5 days ago",
+        span(dayOf(clock, -5), dayOf(clock, -1), "day")
+      ]);
+      expect(misread(cases, clock)).toEqual([]);
+    }
+  });
+
+  it("runs the next or coming hours, minutes and seconds forward from now", () => {
+    for (const clock of CLOCKS)
+      expect(
+        misread(
+          [
+            ["nxt 4hrs", ahead(clock, 240)],
+            ["the next 4 hours", ahead(clock, 240)],
+            ["the coming 30 hrs", ahead(clock, 1800)],
+            ["in the next 20 minutes", ahead(clock, 20)],
+            ["within the next 45 mins", ahead(clock, 45)],
+            ["over the next six hours", ahead(clock, 360)],
+            ["next 90 seconds", ahead(clock, 1.5, "second")],
+            [
+              "the next 2 hours after 9pm yesterday",
+              span(
+                `${dayOf(clock, -1)} 21:00`,
+                `${dayOf(clock, -1)} 23:00`,
+                "minute"
+              )
+            ],
+            ["the next 3 days", "ask part-of-period"]
+          ],
+          clock
+        )
+      ).toEqual([]);
+  });
+
+  it("reads a window counted from a point said before its length", () => {
+    expect(
+      misread([
+        [
+          "90 mins from 2230 on sat",
+          span("2026-12-05 22:30", "2026-12-06 00:00", "minute")
+        ],
+        [
+          "90 minutes from 2230 on saturday",
+          span("2026-12-05 22:30", "2026-12-06 00:00", "minute")
+        ],
+        [
+          "starting 14:45 last Thursday, two and a half hours of his data",
+          span("2026-12-03 14:45", "2026-12-03 17:15", "minute")
+        ],
+        [
+          "starting 9am yesterday, 3 hours",
+          span("2026-12-06 09:00", "2026-12-06 12:00", "minute")
+        ],
+        [
+          "from the start of yesterday and for the following four hours",
+          span("2026-12-06 00:00", "2026-12-06 04:00", "minute")
+        ],
+        [
+          "from 9pm yesterday and for the following 2 hours",
+          span("2026-12-06 21:00", "2026-12-06 23:00", "minute")
+        ],
+        [
+          "a 2-day window from fri 6pm",
+          span("2026-12-04 18:00", "2026-12-06 18:00", "minute")
+        ],
+        [
+          "the 30 minutes following 09:15 yesterday",
+          span("2026-12-06 09:15", "2026-12-06 09:45", "minute")
+        ]
+      ])
+    ).toEqual([]);
+  });
+
+  it("reads rolling periods that end now as the matching rolling period", () => {
+    const same = (pairs: readonly (readonly [string, string])[], at: At) =>
+      pairs
+        .map(([said, plain]) => [said, shown(plain, at), shown(said, at)])
+        .filter(([, want, got]) => want !== got || want.startsWith("ask"))
+        .map(([said, want, got]) => `${said}: wanted ${want}, read ${got}`);
+    for (const clock of CLOCKS)
+      expect(
+        same(
+          [
+            ["a rolling 14-day period that ends now", "the last 14 days"],
+            ["a rolling 7 day window ending now", "the last 7 days"],
+            ["the 10 days ending now", "the last 10 days"],
+            ["the 3 weeks up to now", "the last 3 weeks"],
+            ["three months counted back from now", "the last three months"],
+            ["half a dozen weeks ending now", "the last 6 weeks"],
+            ["a dozen weeks ending now", "the last 12 weeks"],
+            [
+              "the last 7 days from now rather than last week",
+              "the last 7 days"
+            ],
+            ["the past 30 days from now", "the last 30 days"]
+          ],
+          clock
+        )
+      ).toEqual([]);
+  });
+});

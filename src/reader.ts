@@ -7564,6 +7564,11 @@ const LENGTH_JOIN_RE = regExp(
   `\\b(?:an?|${COUNT_WORD})\\s*${LIST_UNIT}\\s*,?\\s+(?:and|&)\\s+(?:an?|${COUNT_WORD})\\s*${LIST_UNIT}\\b`,
   "i"
 );
+/** "Yesterday and the next 2 hours": the length extends the period before it. */
+const NEXT_LENGTH_RE = regExp(
+  `^(?:the\\s+)?(?:next|following|coming|subsequent)\\s+(?:an?|${COUNT_WORD})\\s*${LIST_UNIT}$`,
+  "i"
+);
 const LENGTH_SIDE_RE = regExp(
   `^(?:(?:the|a|an)\\s+)?(?:(?:last|past|next|previous|first|coming)\\s+)?(?:an?|${COUNT_WORD}|\\d+)?\\s*(?:${LEN_UNIT})s?$`,
   "i"
@@ -7624,6 +7629,7 @@ function listedPeriods(
     (opens.test(left) && closes.test(right)) ||
     (closes.test(left) && opens.test(right)) ||
     LENGTH_SIDE_RE.test(left) ||
+    NEXT_LENGTH_RE.test(right) ||
     GOING_ON_RE.test(right) ||
     left.toLowerCase() === right.toLowerCase()
   )
