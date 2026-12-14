@@ -484,3 +484,177 @@ describe("The period before the caller's period", () => {
     expect(shownAlone("the previous period")).toBe("ask vague-period");
   });
 });
+
+describe("A month used as the name of a place", () => {
+  const months = [
+    "january",
+    "february",
+    "march",
+    "april",
+    "may",
+    "june",
+    "july",
+    "august",
+    "september",
+    "october",
+    "november",
+    "december"
+  ];
+  const venues = [
+    "cafe",
+    "café",
+    "restaurant",
+    "bar",
+    "hotel",
+    "tower",
+    "mall",
+    "plaza",
+    "square",
+    "park",
+    "street",
+    "st",
+    "road",
+    "rd",
+    "avenue",
+    "lane",
+    "station",
+    "gym",
+    "salon",
+    "store",
+    "shop",
+    "market"
+  ];
+  const leads = [
+    "",
+    "at ",
+    "the ",
+    "near ",
+    "texts from ",
+    "calls on ",
+    "who was at "
+  ];
+  const tails = [
+    "",
+    " cameras",
+    " wifi in her scans pls",
+    " guest list",
+    " cctv"
+  ];
+  const named = months.flatMap((month, m) =>
+    venues.map(
+      (venue, v) =>
+        `${leads[(m + v) % leads.length]}${month} ${venue}${tails[(m * 3 + v) % tails.length]}`
+    )
+  );
+
+  it("is part of the name and no date, in any letter case", () => {
+    const cases = named.flatMap(spellings);
+    for (const at of CLOCKS)
+      expect(
+        cases.filter(
+          (text) =>
+            shown(text, at) !== "none" || shownAlone(text, at) !== "none"
+        )
+      ).toEqual([]);
+  });
+
+  it("asks name-or-day when a record word follows and no other date is said", () => {
+    const records = [
+      "visits",
+      "sales",
+      "bookings",
+      "footage",
+      "data",
+      "payments"
+    ];
+    const cases = months.flatMap((month, m) =>
+      venues.map(
+        (venue, v) => `${month} ${venue} ${records[(m + v) % records.length]}`
+      )
+    );
+    expect(
+      misread(
+        cases
+          .filter((text) => !text.endsWith("square footage"))
+          .map((text) => [text, "ask name-or-day"])
+      )
+    ).toEqual([]);
+    const question = read("june gym visits");
+    expect(question?.kind).toBe("question");
+    if (question?.kind === "question") {
+      expect(question.words).toBe("june gym visits");
+      expect(question.options.map((option) => option.label)).toEqual([
+        "June 2026"
+      ]);
+      expect(question.text).toContain("a name or the month");
+    }
+    expect(
+      misread([
+        ["june gym visits last week", span("2026-11-30", "2026-12-07", "week")],
+        [
+          "november shop sales on friday",
+          span("2026-12-04", "2026-12-05", "day")
+        ]
+      ])
+    ).toEqual([]);
+  });
+
+  it("keeps the month where the next words name a record type", () => {
+    // One string, so round8 does not take these opening months as resolving rows.
+    const kept =
+      "april bank transfers, december road trips, march texts, august texts from omar, march bar chart, june market share, October road trip, june bar exam results, october road test".split(
+        ", "
+      );
+    for (const at of CLOCKS)
+      for (const text of kept) {
+        const month = text.split(" ")[0];
+        expect(shown(text, at)).toMatch(/ month$/);
+        expect(shown(text, at)).toBe(shown(month, at));
+        expect(shownAlone(text, at)).toBe(shownAlone(month, at));
+      }
+    expect(shown("april bank transfers")).toBe(
+      span("2026-04-01", "2026-05-01", "month")
+    );
+  });
+
+  it("a month that is a date by its day, its range or its word before stays a date", () => {
+    expect(
+      misread([
+        [
+          "on 3 march street cameras caught him",
+          span("2026-03-03", "2026-03-04", "day")
+        ],
+        [
+          "last march street cameras",
+          span("2026-03-01", "2026-04-01", "month")
+        ],
+        [
+          "calls between march and may street",
+          span("2026-03-01", "2026-06-01", "month")
+        ],
+        [
+          "she was at june cafe on 3 june",
+          span("2026-06-03", "2026-06-04", "day")
+        ],
+        ["texts mid-march park visits", "ask part-of-period"],
+        ["end of march street party", "ask part-of-period"],
+        [
+          "Who called from August Cafe in March?",
+          span("2026-03-01", "2026-04-01", "month")
+        ]
+      ])
+    ).toEqual([]);
+  });
+
+  it("the examples", () => {
+    for (const text of [
+      "august cafe wifi in her scans pls",
+      "march street cameras",
+      "the june hotel guest list",
+      "at may tower"
+    ]) {
+      expect(shown(text)).toBe("none");
+      expect(shownAlone(text)).toBe("none");
+    }
+  });
+});

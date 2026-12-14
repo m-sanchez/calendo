@@ -281,6 +281,26 @@ const YEAR_BACK = `(?:last\\s+(?:year|yr)|(?:the\\s+)?(?:previous|prior|precedin
 /** The caller's own period: "calls this period", "texts in the current period". */
 const OWN_PERIOD = `\\b(?:this|(?:the\\s+)?(?:current|present|selected|chosen|displayed|active))\\s+(?:(?:time|date)\\s+)?(?:period|range|window|time\\s*frame|span|interval|view)\\b(?:\\s+(?:so\\s+far|to\\s+date|until\\s+now|till\\s+now|up\\s+(?:to|till|until)\\s+now)\\b)?(?!\\s+(?:(?:of|in|from)\\s+)?${YEAR_BACK}(?![\\w]))|\\bthe\\s+(?:(?:time|date)\\s+)?(?:period|range|window|time\\s*frame|dates)\\s+(?:shown|selected|chosen|displayed|in\\s+view|on\\s+(?:the\\s+)?screen)\\b`;
 
+/** A place a month word can name: "august cafe", "march street", "may tower". */
+const VENUE_NOUN =
+  "(?:caf[eé]|restaurant|bar|hotel|tower|mall|plaza|square|park|street|st|road|rd|avenue|lane|station|gym|salon|store|shop|market)(?:['’]s)?";
+/** A venue word that starts a record word, as in "road trips", names no place. */
+const VENUE_COMPOUND =
+  "(?:road\\s+(?:trips?|tests?)|bar\\s+(?:charts?|graphs?|exams?)|market\\s+(?:share|cap)|square\\s+(?:feet|foot|footage|met(?:re|er)s?|miles?))";
+const VENUE_RECORD =
+  "(?:calls?|texts?|messages?|sms|e-?mails?|payments?|transfers?|transactions?|purchases?|sales|orders?|receipts?|bookings?|reservations?|visits?|check-?ins?|deliveries|footage|logins?|withdrawals?|deposits?|takings|revenue|spending|invoices?|bills?|data|records?|logs?|activity|reports?)";
+const MONTH_BEFORE_VENUE = `(?<!\\b\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?)(?<!\\b(?:last|this|next|early|mid|late|(?:end|start|beginning|middle)\\s+of)[\\s-]+)(?<!\\b${MONTH}\\s*(?:and|to|until|till|through|thru|-|–)\\s*)\\b${MONTH}(?=\\s+(?!${VENUE_COMPOUND}(?![\\w]))${VENUE_NOUN}(?![\\w]))`;
+/** A month before a venue and then a record word may be either: "june gym visits". */
+const MONTH_VENUE_RE = regExp(
+  `${MONTH_BEFORE_VENUE}\\s+${VENUE_NOUN}\\s+${VENUE_RECORD}(?![\\w])`,
+  "i"
+);
+const VENUE_MONTH_RE = regExp(MONTH_BEFORE_VENUE, "gi");
+const VENUE_RECORD_AHEAD_RE = regExp(
+  `^${MONTH}\\s+${VENUE_NOUN}\\s+${VENUE_RECORD}(?![\\w])`,
+  "i"
+);
+
 const NOT_DATES = [
   regExp(OWN_PERIOD, "gi"),
   regExp(
@@ -847,6 +867,7 @@ const EARLY_ASKS: readonly (readonly [RegExp, QuestionReason])[] = [
   [IMPOSSIBLE_TIME_RE, "invalid-date"],
   [RECURRING_HOURS_RE, "recurring"],
   [NAME_OR_DAY_RE, "name-or-day"],
+  [MONTH_VENUE_RE, "name-or-day"],
   [PORTION_RE, "vague-period"],
   [CLOCK_INVALID_RE, "clock-invalid"],
   [EXCLUDED_PART_RE, "exclusion"],
@@ -991,11 +1012,24 @@ const DATE_TITLE_RE = regExp(
 /** In title case, a capitalised small word after a weekday is no surname. */
 const SMALL_WORD_RE = regExp(`^${FUNCTION_WORD}$`, "i");
 
+/** A month before a venue names it; before a record word too, only beside another date. */
+function maskVenueMonths(text: string): string {
+  return text.replace(VENUE_MONTH_RE, (month: string, offset: number) => {
+    const either = VENUE_RECORD_AHEAD_RE.exec(text.slice(offset));
+    if (!either) return " ".repeat(month.length);
+    const rest =
+      text.slice(0, offset) +
+      " ".repeat(either[0].length) +
+      text.slice(offset + either[0].length);
+    return DAY_WORD_RE.test(rest) ? " ".repeat(month.length) : month;
+  });
+}
+
 /** A weekday or month used as a name, or as part of a brand. */
 function maskNames(text: string): string {
   const named = namedDayRanges(text);
   const titled = !sentenceCase(text);
-  return text
+  return maskVenueMonths(text)
     .replace(BRAND_RE, (found) => " ".repeat(found.length))
     .replace(NAME_AFTER_WORD_RE, (found) => " ".repeat(found.length))
     .replace(NAME_WORD_RE, (found, offset: number) => {
@@ -8877,6 +8911,11 @@ function earlyChoices(
     return [`${20 + unit} ${month}`, `${month} ${2020 + unit}`];
   }
   if (reason === "name-or-day") {
+    const month = regExp(`\\b(${MONTH})(?![\\w])`, "i").exec(span);
+    if (month && !regExp(`\\b${WD}['’]s`, "i").test(span)) {
+      const index = monthIndex(month[1]);
+      return [`${monthTitle(index)} ${monthYear(index, ctx.today)}`];
+    }
     const named = regExp(`\\b(${WD})`, "i").exec(span);
     if (!named) return undefined;
     const index = weekdayIndex(named[1]);
@@ -9786,10 +9825,14 @@ export function questionText(
         : `${span} can mean seven days counted from the edge of the month or a ${weekSpanText()} week. Which do you mean? ${example.dates}`;
     case "part-of-period":
       return `${span} does not say which days, so no period is assumed. Which days do you mean? ${example.dates}`;
-    case "name-or-day":
+    case "name-or-day": {
+      const unit = regExp(`\\b${WD}['’]s`, "i").test(asked.span)
+        ? "day"
+        : "month";
       return choices
-        ? `${span} can be a name or the day ${choices}. Which do you mean?`
-        : `${span} can be a name or a day. Which do you mean? ${example.dates}`;
+        ? `${span} can be a name or the ${unit} ${choices}. Which do you mean?`
+        : `${span} can be a name or a ${unit}. Which do you mean? ${example.dates}`;
+    }
     case "alternatives":
       return choices
         ? `${span} can mean ${choices}. Which one do you mean?`
