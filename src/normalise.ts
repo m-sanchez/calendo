@@ -1,4 +1,5 @@
 import {
+  BELOW_HUNDRED,
   FUNCTION_WORD,
   GOING_ON,
   MEAL_WORD,
@@ -323,6 +324,56 @@ const NIGHT_INTO =
 const NIGHT_OF =
   "(?:(?:on|during|over)\\s+)?the\\s+night\\s+of|overnight\\s+on";
 const SPAN_COUNT = `(?:\\d{1,4}|${NUMBER_WORD})`;
+const SPOKEN_HOUR =
+  "(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)";
+const ORDINAL_DAY = `(?:${ORDINAL_WORD}|\\d{1,2}(?:st|nd|rd|th))`;
+const ordinalOf = (raw: string): number =>
+  /^\d/.test(raw) ? parseInt(raw, 10) : ordinalNumber(raw);
+/** Spoken words heard as other words: "ate" for eight, "for" for four, "to" for two. */
+const MISHEARD: readonly (readonly [RegExp, string])[] = [
+  [
+    regExp(
+      `(?<=\\b${MONTH}\\s+(?:the\\s+)?)ate\\b(?=,?\\s+(?:${SPOKEN_YEAR}|(?:19|20)\\d{2})\\b)`,
+      "i"
+    ),
+    "eight"
+  ],
+  [
+    /\bate(?=\s+(?:days?|weeks?|months?|years?|hours?|minutes?)\s+(?:ago|back)\b)/i,
+    "eight"
+  ],
+  [regExp(`(?<=\\bthe\\s+)ate(?=\\s+of\\s+${MONTH})`, "i"), "eighth"],
+  [/\bfor(?=\s+(?:days|weeks|months|years)\s+ago\b)/i, "four"],
+  [
+    regExp(
+      `(?<!\\b(?:from|between|since|starting|through|thru)\\s+(?:the\\s+)?${MONTH}\\s+)(?<=\\b${MONTH}\\s+)to(?=\\s+${SPOKEN_YEAR}\\b)`,
+      "i"
+    ),
+    "two"
+  ],
+  [
+    regExp(
+      `(?<=\\bfrom\\s+${SPOKEN_HOUR}\\s+)two(?=\\s+${SPOKEN_HOUR}\\b)`,
+      "i"
+    ),
+    "to"
+  ]
+];
+/** "October eight twenty nineteen": a spoken day between a month and a spoken year. */
+const SPOKEN_DAY_RE = regExp(
+  `(?<=\\b${MONTH}\\s+(?:the\\s+)?)(?<day>${BELOW_HUNDRED})(?=\\s+${SPOKEN_YEAR}\\b)`,
+  "i"
+);
+/** "The ninth of the ninth": a month said by its number. */
+const NTH_OF_NTH_RE = regExp(
+  `\\bthe\\s+(?<day>${ORDINAL_DAY})\\s+of\\s+the\\s+(?<month>${ORDINAL_DAY})\\b(?!\\s+(?:week|month|day|year|quarter|half|hour)s?\\b)`,
+  "i"
+);
+/** "August 2 twenty fifteen, meaning August the second": the day said again settles it. */
+const MEANING_DAY_RE = regExp(
+  `\\b(?<month>${MONTH})\\s+(?:the\\s+)?\\S+\\s+(?<year>${SPOKEN_YEAR}|\\d{4})\\s*,?\\s+(?:meaning|i\\s+mean|that\\s+is)\\s+\\k<month>\\s+(?:the\\s+)?(?<day>${ORDINAL_DAY})\\b`,
+  "i"
+);
 /** "Between 8 and 3 hours ago": the larger count is the earlier end. */
 const BETWEEN_AGO_RE = regExp(
   `\\bbetween\\s+(?<one>${SPAN_COUNT})\\s+and\\s+(?<two>${SPAN_COUNT})\\s*(?<unit>hours?|hrs?|minutes?|mins?|days?|weeks?)\\s+(?<ago>ago|back)\\b`,
@@ -355,6 +406,20 @@ const ROLE_SAID = "(?:\\s+(?:time|date|point))?\\s*(?:is|=|:|at|on)?\\s*";
 const SPAN_UNIT = "(?:hours?|hrs?|minutes?|mins?|seconds?|secs?|days?|weeks?)";
 const SPAN_LENGTH = `(?:${SPAN_COUNT}(?:\\s+and\\s+a\\s+half)?|half\\s+an?)\\s*${SPAN_UNIT}`;
 const WORDS: readonly (readonly [RegExp, string])[] = [
+  [
+    regExp(
+      `(?<=\\b(?:in|during|for|over|throughout|from|since|until|till|by|of|to|through)\\s+)(?:the\\s+)?(?:(?:full|whole|entire|complete)\\s+)?month\\s+of\\s+(?=${MONTH}(?![\\w]))`,
+      "i"
+    ),
+    ""
+  ],
+  [
+    regExp(
+      `\\b(?:the\\s+)?(?:(?:full|whole|entire|complete)\\s+)?month\\s+of\\s+(?=${MONTH}(?![\\w]))`,
+      "i"
+    ),
+    "in "
+  ],
   [
     regExp(
       `\\b(?:(?:use|take|with)\\s+)?(${SAID_POINT})\\s+${START_ROLE}${ROLE_JOIN}(${SAID_POINT})\\s+${END_ROLE}\\b`,
@@ -1152,6 +1217,24 @@ export function normaliseDateWords(source: Rewritten): Rewritten {
           : 2000;
       return `the ${century + decade * 10}s`;
     }
+  );
+  for (const [pattern, word] of MISHEARD)
+    result = rewrite(result, pattern, () => word);
+  result = rewrite(result, SPOKEN_DAY_RE, (match) => {
+    const day = numberOf(match.groups?.day ?? "");
+    return day >= 1 && day <= 31 ? String(day) : undefined;
+  });
+  result = rewrite(result, NTH_OF_NTH_RE, (match) => {
+    const month = ordinalOf(match.groups?.month ?? "");
+    return month >= 1 && month <= 12
+      ? `the ${match.groups?.day} of ${MONTH_NAMES.split("|")[month - 1]}`
+      : undefined;
+  });
+  result = rewrite(
+    result,
+    MEANING_DAY_RE,
+    (match) =>
+      `${match.groups?.month} the ${match.groups?.day} ${match.groups?.year}`
   );
   result = rewrite(result, BETWEEN_AGO_RE, (match) => {
     const { one = "", two = "", unit = "", ago = "" } = match.groups ?? {};

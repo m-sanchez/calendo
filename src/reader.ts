@@ -5513,7 +5513,7 @@ function lateCoverageRules(): Rule[] {
     },
     {
       pattern: g(
-        `(?<!\\b(?:of|to|from|with|for|by|named|called|and|or|last|this|next|since|until|till|in|during|before|after|through|thru|on)\\s+)(?<!\\d(?:st|nd|rd|th)?\\s*)${B}(?:(?<m>jan|mar|apr|january|march|april|june|august)\\.?${ALONE_AFTER}|(?<m2>feb|jun|jul|aug|sept?|oct|nov|dec|february|july|september|october|november|december)(?![\\w'’])(?!\\.?,?\\s*(?:\\d|[-–/&+]|(?:last|this|next|of|ago|back|before|after)\\b|(?:to|thru|through|until|till|and|or|plus)\\s+${TIME_AHEAD}|${COUNT_WORD}\\s+years?\\b)))`
+        `(?<!\\b(?:of|to|from|with|for|by|named|called|and|or|last|this|next|since|until|till|in|during|before|after|through|thru|on)\\s+)(?<!\\d(?:st|nd|rd|th)?\\s*)${B}(?:(?<m>jan|mar|apr|january|march|april|june|august)\\.?${ALONE_AFTER}|(?<m2>feb|jun|jul|aug|sept?|oct|nov|dec|february|july|september|october|november|december)(?![\\w'’])(?!\\.?,?\\s*(?:\\d|the\\s+\\d|[-–/&+]|(?:last|this|next|of|ago|back|before|after)\\b|(?:to|thru|through|until|till|and|or|plus)\\s+${TIME_AHEAD}|${COUNT_WORD}\\s+years?\\b)))`
       ),
       read: (match, clause, ctx) => {
         const raw = groupsOf(match).m ?? groupsOf(match).m2 ?? "";

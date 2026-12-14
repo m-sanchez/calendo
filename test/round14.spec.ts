@@ -1129,3 +1129,133 @@ describe("Windows in hours, minutes and seconds", () => {
       ).toEqual([]);
   });
 });
+
+describe("Spoken dates, clocks and misheard numbers", () => {
+  const ORDINALS =
+    "first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth".split(
+      " "
+    );
+  const YEARS: readonly (readonly [number, string])[] = [
+    [2019, "twenty nineteen"],
+    [2009, "two thousand and nine"],
+    [2022, "twenty twenty-two"],
+    [2021, "2021"]
+  ];
+  const MONTHS =
+    "January February March April May June July August September October November December".split(
+      " "
+    );
+  const dated = (year: number, month: number, day: number): string =>
+    daySpan(
+      `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`
+    );
+
+  it("reads a month said by its number after the day", () => {
+    const cases: [string, string][] = [];
+    [1, 3, 9, 12].forEach((month, row) =>
+      YEARS.forEach(([value, year], turn) => {
+        const day = [9, 21, 3, 15][(row + turn) % 4];
+        const dayWord =
+          (row + turn) % 2
+            ? `${day}${day === 21 ? "st" : day === 3 ? "rd" : "th"}`
+            : day === 21
+              ? "twenty-first"
+              : (ORDINALS[day - 1] ?? "fifteenth");
+        cases.push([
+          `the ${dayWord} of the ${ORDINALS[month - 1]} ${year}`,
+          dated(value, month, day)
+        ]);
+      })
+    );
+    cases.push(["The Ninth Of The Ninth Twenty Nineteen", dated(2019, 9, 9)]);
+    cases.push(["calls on the 3rd of the 2nd 2021", dated(2021, 2, 3)]);
+    expect(misread(cases)).toEqual([]);
+    expect(shown("the fifth of the thirteenth twenty twenty")).toMatch(/^ask /);
+  });
+
+  it("reads a spoken day between a month and a spoken year", () => {
+    const cases: [string, string][] = [];
+    MONTHS.forEach((month, index) => {
+      if (index % 3) return;
+      const [day, word] = (
+        [
+          [8, "eight"],
+          [21, "twenty one"],
+          [4, "the fourth"],
+          [30, "thirty"]
+        ] as const
+      )[index / 3];
+      const [value, year] = YEARS[(index / 3) % 3];
+      cases.push([`${month} ${word} ${year}`, dated(value, index + 1, day)]);
+      cases.push([
+        `${month.toLowerCase()} ${word} ${year}`,
+        dated(value, index + 1, day)
+      ]);
+    });
+    cases.push([
+      "the month of March twenty twenty-four",
+      span("2024-03-01", "2024-04-01", "month")
+    ]);
+    cases.push([
+      "in the whole month of May 2023",
+      span("2023-05-01", "2023-06-01", "month")
+    ]);
+    expect(misread(cases)).toEqual([]);
+  });
+
+  it("reads ate, for and to where a count or day goes", () => {
+    const back = (count: number, unit: "days" | "weeks"): string =>
+      daySpan(dayOf(MONDAY, unit === "days" ? -count : -7 * count));
+    expect(
+      misread([
+        ["October ate twenty nineteen", dated(2019, 10, 8)],
+        ["october the ate twenty nineteen", dated(2019, 10, 8)],
+        ["ate weeks ago", back(8, "weeks")],
+        ["ate days ago", back(8, "days")],
+        ["for weeks ago did he call her", back(4, "weeks")],
+        ["for days ago who texted her", back(4, "days")],
+        ["for months ago was it", span("2026-08-01", "2026-09-01", "month")],
+        ["the ate of May twenty twenty", dated(2020, 5, 8)],
+        [
+          "from the second to the ate of July twenty twenty-two",
+          span("2022-07-02", "2022-07-09", "day")
+        ],
+        [
+          "August to twenty fifteen, meaning August the second",
+          dated(2015, 8, 2)
+        ],
+        ["June to twenty twenty", dated(2020, 6, 2)],
+        [
+          "from eight two ten on Saturday morning",
+          span("2026-12-05 08:00", "2026-12-05 10:00", "minute")
+        ],
+        ["calls for yesterday", daySpan(dayOf(MONDAY, -1))],
+        [
+          "from June to twenty twenty one",
+          span("2020-06-01", "2022-01-01", "month")
+        ]
+      ])
+    ).toEqual([]);
+  });
+
+  it("reads spoken clocks with a spoken date", () => {
+    expect(
+      misread([
+        [
+          "at nineteen fifteen on the second of May twenty twenty-three",
+          span("2023-05-02 19:15", "2023-05-02 19:16", "minute")
+        ],
+        [
+          "from oh nine hundred to eleven hundred yesterday",
+          span("2026-12-06 09:00", "2026-12-06 11:00", "minute")
+        ],
+        ["the third day of July in two thousand and nine", dated(2009, 7, 3)],
+        ["March the thirtieth twenty twenty-five", dated(2025, 3, 30)],
+        [
+          "between the twenty-ninth of August and the fourth of September twenty twenty-one",
+          span("2021-08-29", "2021-09-05", "day")
+        ]
+      ])
+    ).toEqual([]);
+  });
+});

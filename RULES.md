@@ -123,6 +123,10 @@ carries the rule it used in `rule`, so the reading can be shown and corrected.
 - Spoken numbers, years and clock times read as digits: "July fourth twenty
   nineteen", "two thousand and twenty-four", "half past ten in the morning",
   "eleven oh one last night", "eighteen hundred hours", "three thirty pee em".
+  A month may be said by its number ("the ninth of the ninth twenty nineteen"
+  is 9 September 2019), a day by a plain number between a month and a spoken
+  year ("October eight twenty nineteen"), and "the month of March twenty
+  twenty-four" is March 2024. A day said again after "meaning" settles it.
   Four digits right after a day word are a 24-hour time ("today 1430"), but a
   year said with thousand there stays a year: "today two thousand and five"
   reads as "today in 2005" does, and asks which is meant.
@@ -138,8 +142,11 @@ carries the rule it used in `rule`, so the reading can be shown and corrected.
   08:00 to 10:00, "the last ate hours" is eight hours, "at for yesterday" asks
   04:00 or 16:00, "at five to for" asks 03:55 or 15:55, "at to twenty in the morning
   yesterday" is 02:20, and before am or pm "from for PM to six PM yesterday" is
-  16:00 to 18:00. Anywhere else they stay words: "calls for yesterday", "for two
-  days", "he ate at 8".
+  16:00 to 18:00. "October ate twenty nineteen" is 8 October 2019, "ate weeks
+  ago" is eight weeks ago, "for weeks ago did he call" is four weeks ago, "the
+  ate of July" is the eighth, "August to twenty fifteen" is 2 August 2015, and
+  "from eight two ten on Saturday morning" is 08:00 to 10:00. Anywhere else they
+  stay words: "calls for yesterday", "for two days", "he ate at 8".
 - Glued and shortened forms: "sofar" is so far, "sec" is second, "TTM" is the
   trailing twelve months, "14x24hrs" is 336 hours, and a dash before now is "to
   now" ("yday noon-now").
