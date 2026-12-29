@@ -266,6 +266,34 @@ describe("weekStart", () => {
     });
   });
 
+  it.each(["monday", "sunday", "saturday"] as const)(
+    "places weekdays and ranges within a named week starting on %s",
+    (weekStart) => {
+      for (const text of ["Friday last week", "last week on Friday"]) {
+        expect(period(text, { weekStart })).toEqual([
+          ...day("2026-12-04"),
+          "day"
+        ]);
+      }
+      for (const text of [
+        "Tue to Fri next week",
+        "next week Tuesday to Friday"
+      ]) {
+        expect(period(text, { weekStart }).slice(0, 2)).toEqual([
+          day("2026-12-15")[0],
+          day("2026-12-18")[1]
+        ]);
+      }
+    }
+  );
+
+  it("includes Sunday at the start of a Sunday-based week", () => {
+    expect(period("Sunday next week", { weekStart: "sunday" })).toEqual([
+      ...day("2026-12-13"),
+      "day"
+    ]);
+  });
+
   it("can start weeks on Saturday", () => {
     expect(period("this week", { weekStart: "saturday" })).toEqual([
       "2026-12-05T00:00:00+01:00",
