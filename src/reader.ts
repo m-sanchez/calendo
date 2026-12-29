@@ -1451,8 +1451,11 @@ const WEEK_OFFSETS: Readonly<Record<string, number>> = {
   next: 1
 };
 
+const weekdayOffset = (weekday: number): number =>
+  (weekday - weekStartIndex() + 7) % 7;
+
 const weekStartOf = (civil: Civil): Civil =>
-  shiftDays(civil, -((weekdayOf(civil) - weekStartIndex() + 7) % 7));
+  shiftDays(civil, -weekdayOffset(weekdayOf(civil)));
 const titled = (name: string): string =>
   `${name[0].toUpperCase()}${name.slice(1)}`;
 const weekStartName = (): string => titled(WEEKDAYS[weekStartIndex()]);
@@ -1951,7 +1954,7 @@ function composedDay(
       ? dayOf(
           shiftDays(
             weekStartOf(ctx.after),
-            (weekdayIndex(sameWeek[1]) - weekStartIndex() + 7) % 7
+            weekdayOffset(weekdayIndex(sameWeek[1]))
           ),
           "that day of the week named before"
         )
@@ -1994,14 +1997,14 @@ function composedDay(
     const wanted = weekdayIndex(inWeek[1] ?? inWeek[6]);
     const which = (inWeek[2] ?? inWeek[4])?.toLowerCase();
     const count = inWeek[3] ?? inWeek[5];
-    const monday =
+    const weekStart =
       which !== undefined
         ? shiftDays(weekStartOf(today), 7 * WEEK_OFFSETS[which])
         : count !== undefined
           ? weekStartOf(shiftDays(today, -7 * numberOf(count)))
           : shiftDays(weekStartOf(today), -14);
     return dayOf(
-      shiftDays(monday, (wanted + 6) % 7),
+      shiftDays(weekStart, weekdayOffset(wanted)),
       `that day of the ${weekSpanText()} week named`
     );
   }
@@ -5067,14 +5070,17 @@ const COVERAGE_RULES: readonly Rule[] = [
     read: (match, clause, ctx) => {
       const groups = groupsOf(match);
       const which = (groups.rel ?? groups.rel2 ?? "this").toLowerCase();
-      const monday = shiftDays(weekStartOf(ctx.today), 7 * WEEK_OFFSETS[which]);
+      const weekStart = shiftDays(
+        weekStartOf(ctx.today),
+        7 * WEEK_OFFSETS[which]
+      );
       const first = shiftDays(
-        monday,
-        (weekdayIndex(groups.a ?? groups.c ?? "") + 6) % 7
+        weekStart,
+        weekdayOffset(weekdayIndex(groups.a ?? groups.c ?? ""))
       );
       const last = shiftDays(
-        monday,
-        (weekdayIndex(groups.b ?? groups.d ?? "") + 6) % 7
+        weekStart,
+        weekdayOffset(weekdayIndex(groups.b ?? groups.d ?? ""))
       );
       return dayRange(
         { civil: first, relative: true },
